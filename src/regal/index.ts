@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word } from "./print";
 import { BOARD, FRONT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
+import { STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import type { Item, Regal, Setup } from "./types";
 
 /** Höhe des Ausschnitts, den die Kamera am Regal zeigt. */
@@ -21,6 +22,8 @@ const LIFT = 1.66;
 const SPINE_PX = 300;
 const HELD_PX = 400;
 const COVER_PX = 900;
+/** Auf der Bühne stehen alle Cover gleichzeitig. */
+const STAGE_COVER_PX = 700;
 /** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
 const SPINES_PER_FRAME = 12;
 /** So viele Bretter liegen über und unter dem gewählten bereit. */
@@ -115,7 +118,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let items: Case3d[] = [];
   let rows: Row[] = [];
   let selected = 0;
-  let set = false;
+  /** Die Staffeln einer Serie statt des Schranks. */
+  let stage: Stage | undefined;
+  let backdrop: string[] = [];
+  let seasons: Item[] = [];
   let width = 12;
   let shelf = new T.Group();
   let bodies = new T.InstancedMesh(rounded, light.body, 0);
@@ -202,7 +208,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   function arrange(list: Item[]) {
     passing = false;
-    const spare = set ? 0.3 : 0.42;
+    const spare = 0.42;
     items = list.map((x) => {
       const n = hash(x.name);
       return { ...x, n, j: hash(x.name + (x.label ?? "")), row: 0, tall: x.case.height * [1, 1, 1, 1, 0.99, 0.985, 0.972][n % 7], left: 0, depthOffset: 0, lean: 0, yaw: 0, x: 0, base: new T.Matrix4() };
@@ -220,7 +226,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         rows.push(row);
         x = 0.09;
         since = 0;
-      } else if (!set && since > 13 && it.j % 9 === 0 && x + w + 0.3 < width - spare) {
+      } else if (since > 13 && it.j % 9 === 0 && x + w + 0.3 < width - spare) {
         // Ab und zu lehnt mitten in der Reihe eine an der vorigen.
         lean = 0.045 + ((it.j >> 6) % 5) * 0.012;
         x += it.tall * Math.sin(lean);
@@ -313,7 +319,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       bodies.setColorAt(i, color.set(it.case.plastic));
     });
     shelf.add(bodies);
-    if (!set) signs();
+    signs();
   }
   /** Messingschilder, wo ein Buchstabe beginnt. */
   function signs() {
@@ -334,6 +340,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     });
   }
   function clear() {
+    stage?.dispose();
+    stage = undefined;
     held.forEach(drop);
     held = [];
     peeks = new Map();
@@ -494,14 +502,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     g.fillRect(0, 0, 128, 128);
     return new T.CanvasTexture(g.canvas);
   })();
-  function take(i: number): Held {
-    const known = held.find((x) => x.i === i);
-    if (known) return known;
-    const it = items[i];
+  /** Alles, woraus eine Hülle zum Anfassen besteht; das Cover zeigt nach rechts. */
+  function makeCase(it: Pick<Case3d, "n" | "tall"> & Item, px: number) {
     const { width: w, depth: d, band, foot } = it.case;
     const tall = it.tall - band - foot;
     const back = context(Math.ceil(w * HELD_PX), Math.round(tall * HELD_PX));
-    const cover = context(COVER_PX, Math.round((COVER_PX * tall) / (d - 0.05)));
+    const cover = context(px, Math.round((px * tall) / (d - 0.05)));
     const text = context(512, 44);
     word(text, it.case);
     const textures = [colored(cover), colored(back), colored(text)];
@@ -510,13 +516,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const print = (p: HTMLImageElement | undefined, large: boolean) => {
       if (large) whole = !!p;
       if (large && !p) return;
-      if (large || !whole) front(cover, look(it, p));
-      if (!large) paper(back, look(it, p), 0, 0, back.canvas.width, back.canvas.height);
+      if (large || !whole) front(cover, look(it as Case3d, p));
+      if (!large) paper(back, look(it as Case3d, p), 0, 0, back.canvas.width, back.canvas.height);
       textures.forEach((t) => (t.needsUpdate = true));
       wake();
     };
     print(undefined, false);
-    void small(it).then((p) => p && !closed && print(p, false));
+    void small(it as Case3d).then((p) => p && !closed && print(p, false));
     void picture(it.large).then((p) => !closed && print(p, true));
 
     const group = new T.Group();
@@ -543,24 +549,79 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       name.rotation.y = Math.PI / 2;
       name.position.set(w / 2 + 0.002, it.tall / 2 - band / 2 - 0.004, 0);
     }
+    return { group, shell, body, prints, label, textures };
+  }
+  type Parts = ReturnType<typeof makeCase>;
+  function scrapCase({ group, shell, body, prints, label, textures }: Pick<Held, "group" | "shell" | "body" | "prints" | "label" | "textures">) {
+    group.removeFromParent();
+    shell.geometry.dispose();
+    [body, label, ...prints, ...textures].forEach((x) => x.dispose());
+  }
+  function take(i: number): Held {
+    const known = held.find((x) => x.i === i);
+    if (known) return known;
+    const it = items[i];
+    const parts = makeCase(it, COVER_PX);
+    const { group } = parts;
     const shade = new T.Mesh(plane, new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, opacity: 0 }));
     shade.renderOrder = 5;
     shelf.add(group, shade);
     // Was schon ein Stück vorsteht, kommt von dort weiter.
     const p = peeks.get(i)?.p ?? 0;
     peeks.delete(i);
-    const h: Held = { i, group, shell, shade, body, prints, label, textures, start: startOf(it), p, v: 0, q: p, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0 };
+    const h: Held = { ...parts, i, shade, start: startOf(it), p, v: 0, q: p, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0 };
     held.push(h);
     put(i, false);
     pose(h);
     return h;
   }
   function drop(h: Held) {
-    h.group.removeFromParent();
+    scrapCase(h);
     h.shade.removeFromParent();
-    h.shell.geometry.dispose();
-    [h.body, h.label, h.shade.material, ...h.prints, ...h.textures].forEach((x) => x.dispose());
+    h.shade.material.dispose();
   }
+  /** Im Regal so matt wie die Nachbarn, draußen im vollen Licht. */
+  function shine({ body, prints }: Pick<Parts, "body" | "prints">, plastic: string, lit: number) {
+    body.envMapIntensity = 0.05 + 0.95 * lit;
+    body.clearcoat = 0.7 * (0.2 + 0.8 * lit);
+    body.color.set(plastic).multiplyScalar(0.45 + 0.55 * lit);
+    for (const m of prints) {
+      m.envMapIntensity = 0.22 + 0.78 * lit;
+      m.clearcoat = 0.2 + 0.8 * lit;
+      m.color.setScalar(0.95 + 0.05 * lit);
+    }
+  }
+  function openStage(at: number) {
+    build([]);
+    const mine = shelf;
+    const boxes = seasons.map((x): Box => {
+      const tall = x.case.height;
+      const parts = makeCase({ ...x, n: hash(x.name), tall }, STAGE_COVER_PX);
+      const lit = (k: number) => {
+        shine(parts, x.case.plastic, k);
+        for (const m of parts.prints) m.color.setScalar(0.25 + 0.75 * k);
+      };
+      return { group: parts.group, tall, lit, dispose: () => scrapCase(parts) };
+    });
+    stage = createStage(shelf, boxes, width, plane, shadow, spring);
+    selected = clamp(at, 0, boxes.length - 1);
+    Object.assign(cam, { x: 0, mx: 0, y: STAGE_MIDDLE, my: STAGE_MIDDLE, z: 2.2, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
+    void picture(backdrop).then((p) => {
+      if (!p || closed || shelf !== mine) return;
+      const g = context(2048, Math.round((2048 * (PITCH - BOARD)) / width));
+      poster(g, p);
+      const sheet = new T.Mesh(plane, new T.MeshBasicMaterial({ map: colored(g), toneMapped: false }));
+      sheet.scale.set(width, PITCH - BOARD, 1);
+      sheet.position.set(0, (PITCH - BOARD) / 2, WALL + 0.02);
+      sheet.renderOrder = 3.4;
+      mine.add(sheet);
+      wake();
+    });
+    wake();
+    tell();
+  }
+  /** Die Folgen stehen fest am rechten Rand, also ist nur wichtig, welche Staffel gewählt ist. */
+  const tell = () => onHeld({ id: selected, left: 0, right: 0 });
 
   /* ---------- Bewegung ---------- */
   const goalY = (i = selected) => rows[items[i].row].y + MIDDLE;
@@ -599,28 +660,25 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const it = items[h.i];
     const p = clamp(h.p, 0, 1);
     const near = (DISTANCE - PULL) / DISTANCE;
-    const halfHeight = (DISTANCE - PULL) * Math.tan((FOV * Math.PI) / 360);
-    const half = halfHeight * camera.aspect;
+    const half = (DISTANCE - PULL) * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
     const middle = goalX();
     const [first, last] = [middle - half + 1.15, middle + half - 1.5];
-    const end = items[items.length - 1];
-    h.x = set
-      ? clamp(middle + (end.left + end.case.width - middle) * near + 0.95, first, Math.max(first, middle + half - 1 - 1.36 * halfHeight))
-      : clamp(middle + (it.x - middle) * near, first, last);
+    h.x = clamp(middle + (it.x - middle) * near, first, last);
     const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, h.start);
-    // Im Regal so matt wie die Nachbarn, draußen im vollen Licht
-    const lit = smooth(0.08, 0.6, p);
-    h.body.envMapIntensity = 0.05 + 0.95 * lit;
-    h.body.clearcoat = 0.7 * (0.2 + 0.8 * lit);
-    h.body.color.set(it.case.plastic).multiplyScalar(0.45 + 0.55 * lit);
-    for (const m of h.prints) {
-      m.envMapIntensity = 0.22 + 0.78 * lit;
-      m.clearcoat = 0.2 + 0.8 * lit;
-      m.color.setScalar(0.95 + 0.05 * lit);
-    }
+    shine(h, it.case.plastic, smooth(0.08, 0.6, p));
     h.shade.position.set(x + 0.1, h.start.y - 0.1, 0.075);
     h.shade.scale.set(it.case.width * 2.2 + 2.5 * turn + 0.6 * out, it.tall * (1.15 + 0.35 * out), 1);
     h.shade.material.opacity = 0.9 * smooth(0.04, 0.45, p);
+  }
+  function stepStage(on: Stage, dt: number): boolean {
+    spring(cam, "z", "vz", 0, 0.42, dt);
+    spring(cam, "x", "vx", (selected / Math.max(1, on.boxes.length - 1) - 0.5) * 0.35, 0.4, dt);
+    uniforms.dim.value = 0;
+    uniforms.focus.value = STAGE_MIDDLE;
+    camera.position.set(cam.x, STAGE_MIDDLE + 0.42, STAGE_VIEW / 2 / Math.tan((FOV * Math.PI) / 360) + cam.z);
+    camera.lookAt(cam.x * 0.5, STAGE_MIDDLE, 0);
+    camera.updateMatrixWorld();
+    return on.step(selected, dt) || Math.abs(cam.vz) > 0.002 || Math.abs(cam.vx) > 0.002;
   }
   function step(dt: number): boolean {
     spring(cam, "my", "wy", goalY(), 0.25, dt);
@@ -706,11 +764,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     view.requestAnimationFrame(tick);
   }
   function tick(t: number) {
-    if (closed || !items.length || !canvas.isConnected) return void (running = false);
+    if (closed || !(items.length || stage) || !canvas.isConnected) return void (running = false);
     const dt = last ? Math.min(0.034, (t - last) / 1000) : 0.016;
     last = t;
-    const working = Math.abs(cam.vy) < FAST || slots.length < 2 * ROWS_AHEAD ? stream() : false;
-    const busy = step(dt);
+    const working = !stage && (Math.abs(cam.vy) < FAST || slots.length < 2 * ROWS_AHEAD) ? stream() : false;
+    const busy = stage ? stepStage(stage, dt) : step(dt);
     renderer.render(scene, camera);
     calm = working || busy ? 0 : calm + 1;
     if (calm < 40) view.requestAnimationFrame(tick);
@@ -723,7 +781,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    width = Math.max(2, VIEW * camera.aspect * 0.985 - 1.15);
+    width = seasons.length ? STAGE_VIEW * camera.aspect * 0.985 - 0.35 : Math.max(2, VIEW * camera.aspect * 0.985 - 1.15);
   }
   /** Holt die gewählte Hülle ganz heraus. */
   function pull() {
@@ -736,6 +794,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     wake();
   }
   function choose(i: number, down = false) {
+    if (stage) {
+      selected = clamp(i, 0, stage.boxes.length - 1);
+      tell();
+      return wake();
+    }
     if (!items.length) return;
     selected = clamp(i, 0, items.length - 1);
     for (const h of held) if (h.i !== selected) h.goal = 0;
@@ -750,9 +813,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     wake();
   }
   function open(list: Item[], at: number) {
-    build(list);
     reported = -1;
     onHeld(undefined);
+    if (seasons.length) return openStage(at);
+    build(list);
     if (!items.length) return;
     selected = clamp(at, 0, items.length - 1);
     Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
@@ -765,8 +829,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   return {
     canvas,
     show(next, at, options = {}) {
+      seasons = options.stage ? next : [];
+      backdrop = options.stage?.backdrop ?? [];
       list = next;
-      set = !!options.set;
       size();
       open(next, at);
     },
@@ -782,6 +847,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     },
     hit(x, y) {
       ray.setFromCamera(new T.Vector2((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2), camera);
+      if (stage) {
+        const boxes = stage.boxes.map((b) => b.group);
+        const found = ray.intersectObjects(boxes)[0]?.object.parent;
+        return found ? boxes.indexOf(found as T.Group) : undefined;
+      }
       const now = held.find((h) => h.i === selected);
       if (now && ray.intersectObject(now.shell).length) return selected;
       return ray.intersectObject(bodies)[0]?.instanceId;

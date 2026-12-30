@@ -44,7 +44,12 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
 
   const seasons = useMemo((): { id: number; episodes: F[] }[] => details?.seasons?.map((s) => ({ id: s.season, episodes: s.episodes })) ?? [], [details?.seasons]);
   const all = useMemo(() => seasons.flatMap((s) => s.episodes), [seasons]);
-  const next = useMemo(() => nextEpisode(all, q.last), [all, q.version]);
+  const next = useMemo(() => {
+    const on = nextEpisode(all, q.last);
+    // Wer eine Staffel ausgesucht hat, will auch in ihr anfangen.
+    const own = q.season === undefined || on?.season === q.season ? undefined : seasons.find((s) => s.id === q.season)?.episodes;
+    return own?.find((e) => !q.standOf(e)?.watched) ?? own?.[0] ?? on;
+  }, [all, q.version]);
   const shown = seasons.find((s) => s.id === (season ?? next?.season)) ?? seasons[0];
   const episode = picked === undefined ? undefined : shown?.episodes[picked];
 

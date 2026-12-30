@@ -15,6 +15,11 @@ export function filmCase(name: string, year?: number | null, quality?: string): 
   const modern = (n >>> 8) % 10 < ((year ?? 0) >= 2007 ? 7 : 2);
   return modern ? { ...BLURAY, width } : { ...DVD, plastic: PLASTICS[(n >>> 12) % PLASTICS.length], width };
 }
-/** Serien: ein Schuber, umso dicker, je mehr Staffeln darin stecken. */
-export const seriesCase = (name: string, seasons: number): Case => ({ ...DVD, plastic: PLASTICS[(hash(name) >>> 12) % 8], word: undefined, width: Math.min(0.62, 0.25 + seasons * 0.04) });
-export const seasonCase = (name: string): Case => ({ ...DVD, plastic: PLASTICS[(hash(name) >>> 12) % 8], width: 0.3 });
+/** Serien: ein Schuber, umso dicker, je mehr Staffeln darin stecken; neuere öfter auf Blu-ray. */
+export function seriesCase(name: string, seasons: number, year?: number | null): Case {
+  const n = hash(name);
+  const width = Math.min(0.62, 0.25 + seasons * 0.04);
+  return (n >>> 8) % 10 < ((year ?? 0) >= 2010 ? 4 : 1) ? { ...BLURAY, width } : { ...DVD, plastic: PLASTICS[(n >>> 12) % PLASTICS.length], width };
+}
+/** Eine einzelne Staffel, passend zum Schuber. */
+export const seasonCase = (name: string, year?: number | null): Case => ({ ...seriesCase(name, 1, year), width: 0.3 });

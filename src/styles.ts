@@ -194,6 +194,8 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 }
 .hs-aslist .hs-glow img { padding: 12vh 6vw 45vh 24vw; }
 .hs-abc { position: absolute; right: 0.9vw; top: 12vh; bottom: 11vh; z-index: 6; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+/* Vor den Staffeln einer Serie gibt es keine Buchstaben. */
+.hs-abc:has(~ .hs-inside) { display: none; }
 .hs-abc .hs-key { margin: 0.6vh 0; padding: 0.1vh 0.6vh; font-size: 1.3vh; }
 .hs-abc span:not(.hs-key) { width: 2.8vh; height: 2.5vh; display: grid; place-items: center; font-size: 1.55vh; font-weight: 700; color: #ffffff80; text-shadow: 0 1px 4px #000; }
 .hs-abc span.hs-on:not(.hs-key) { background: var(--hs-acc); color: #140800; border-radius: 0.7vh; text-shadow: none; font-size: 1.8vh; }
@@ -265,6 +267,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rcard { position: absolute; top: 50%; width: 62vh; max-width: 46vw; padding: 3vh 3.2vh; border-radius: 1.6vh; z-index: 3; transform: translateY(-50%);
   background: linear-gradient(135deg, #0b0b0ff2, #0b0b0fd0); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rcard 420ms cubic-bezier(0.16, 0.84, 0.3, 1); }
 @keyframes hs-rcard { from { opacity: 0; transform: translateY(-46%); } }
+.hs-rcard.hs-fixed { right: 7vh; width: 58vh; animation-delay: 160ms; animation-fill-mode: backwards; }
 .hs-rcard .hs-title { font-size: 3.6vh; line-height: 1.18; text-wrap: balance; }
 .hs-rcard .hs-meta { margin: 1vh 0 0; }
 .hs-rcard .hs-text { margin-top: 1.4vh; font-size: 1.85vh; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; max-width: none; }

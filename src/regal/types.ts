@@ -41,8 +41,8 @@ export interface Held {
   right: number;
 }
 export interface Options {
-  /** Staffeln einer Serie: Sie bleiben links stehen, die gehaltene Hülle steht rechts daneben. */
-  set?: boolean;
+  /** Staffeln einer Serie: ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild. */
+  stage?: { backdrop: string[] };
 }
 export interface Regal {
   readonly canvas: HTMLCanvasElement;

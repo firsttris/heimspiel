@@ -3,7 +3,7 @@ import { callable } from "@decky/api";
 import { Navigation, Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import type { Inner } from "./Regal";
+import type { Inside } from "./Regal";
 import type { Info } from "./info";
 import type { Item } from "./regal/types";
 import { type Job, isJobRunning, startJob } from "./start";
@@ -73,7 +73,7 @@ export interface Own {
   /** Die Hülle im Regal; ohne sie gibt es diese Ansicht nicht. Cover kommen sonst aus `covers`. */
   shelf?: () => Omit<Item, "id" | "name" | "group" | "small" | "large"> & Partial<Pick<Item, "small" | "large">>;
   /** Was in der Hülle steckt, etwa die Staffeln einer Serie. */
-  inside?: () => Promise<Inner[]>;
+  inside?: () => Promise<Inside>;
   /** Hintergrundbilder einer Konsole. */
   scenes?: () => Promise<string[]>;
   open: () => void;

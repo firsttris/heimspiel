@@ -3,7 +3,7 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import type { Inner } from "./Regal";
+import type { Inside } from "./Regal";
 import { filmCase, seasonCase, seriesCase } from "./cases";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
@@ -53,7 +53,8 @@ export interface Details extends Title {
   /** Ob Namarr Titelmusik dazu hat. */
   theme?: boolean;
   files?: File[];
-  seasons?: { season: number; episodes: Episode[] }[];
+  /** Eigene Cover der Staffeln nennt Namarr erst ab 0.9.3. */
+  seasons?: { season: number; poster?: string | null; episodes: Episode[] }[];
 }
 /** Wie weit ein Film oder eine Folge gesehen ist, in Sekunden, auf allen Geräten. Ohne Stelle ist er gesehen oder ein Teil zu Ende. */
 export interface Stand { titleId: number; season: number | null; episode: number | null; fileId: number; position: number | null; duration: number | null; watched: boolean; at: string }
@@ -322,28 +323,30 @@ function watching(t: Title): boolean {
 }
 
 /** Höchstens so groß, wie es auf der Hülle zu sehen ist. */
-const boxCovers = (t: Title) => ({ small: sized(t.poster, "w185"), large: sized(t.poster, "w500") });
+const boxCovers = (t: Pick<Title, "poster">) => ({ small: sized(t.poster, "w185"), large: sized(t.poster, "w500") });
 const shortSharp = (q?: string | null) => (q === "2160p" ? "4K" : (q ?? undefined));
 function filmShelf(t: Title) {
   const seasons = t.seasonCount ?? 0;
   return {
     ...boxCovers(t),
     genre: t.genres[0],
-    case: t.kind === "series" ? seriesCase(t.title, seasons || Math.ceil((t.episodes ?? 0) / 12)) : filmCase(t.title, t.year, shortSharp(t.quality)),
+    case: t.kind === "series" ? seriesCase(t.title, seasons || Math.ceil((t.episodes ?? 0) / 12), t.year) : filmCase(t.title, t.year, shortSharp(t.quality)),
     facts: [t.year && String(t.year), seasons > 1 ? `1–${seasons}` : t.kind === "movie" && shortSharp(t.quality)].filter((x): x is string => !!x),
     rating: t.rating ? t.rating.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : undefined,
   };
 }
 export const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
-const seasonsInside = (t: Title, d: Details, open: (season: number) => void): Inner[] =>
+const seasonsInside = (t: Title, d: Details, open: (season: number) => void): Inside => ({
+  backdrop: sized(t.backdrop, "w1280"),
   // Extras stehen hinten.
-  [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity)).map(({ season, episodes }) => ({
-    item: { ...boxCovers(t), name: t.title, label: seasonName(season), genre: t.genres[0], case: seasonCase(t.title) },
+  list: [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity)).map(({ season, episodes, poster }) => ({
+    item: { ...boxCovers({ poster: poster ?? t.poster }), name: t.title, label: seasonName(season), genre: t.genres[0], case: seasonCase(t.title, t.year) },
     title: t.title,
     status: `${seasonName(season)}  ·  ${episodes.length} ${episodes.length === 1 ? "Folge" : "Folgen"}`,
     lines: episodes.map((e) => `${e.episode}  ${e.title ?? `Folge ${e.episode}`}`),
     open: () => open(season),
-  }));
+  })),
+});
 
 /** `mixed`: steht neben Spielen und muss zeigen, was es ist. */
 function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {

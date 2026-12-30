@@ -13,6 +13,8 @@ const KEEP_MS = 20_000;
 const FADE_MS = 180;
 const MAX_LINES = 11;
 
+/** Was in einer Hülle steckt, mit einem Bild für die Rückwand. */
+export interface Inside { backdrop: string[]; list: Inner[] }
 /** Eine Hülle in der Hülle: eine Staffel. */
 export interface Inner { item: Omit<Item, "id" | "group">; title: string; status: string; lines: string[]; open: () => void }
 
@@ -66,7 +68,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const nav = useRef<any>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [regal, setRegal] = useState<Engine>();
-  const [inner, setInner] = useState<{ appid: number; list: Inner[] }>();
+  const [inner, setInner] = useState<Inside & { appid: number }>();
   const [hidden, setHidden] = useState(true);
   const [held, setHeld] = useState<Held>();
   const [text, setText] = useState<{ appid: number; text: string }>();
@@ -122,7 +124,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     const first = !shownFor.current;
     shownFor.current = key;
     const show = () => {
-      if (inner) regal.show(inner.list.map((x, id) => ({ ...x.item, id, group: "" })), place.at, { set: true });
+      if (inner) regal.show(inner.list.map((x, id) => ({ ...x.item, id, group: "" })), place.at, { stage: { backdrop: inner.backdrop } });
       else regal.show(apps.map(itemOf), at.current);
       setHidden(false);
     };
@@ -170,14 +172,14 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   useContent(() => nav.current?.TakeFocus?.());
 
   const look = async (app: App, from = 0) => {
-    const list = await app.own?.inside?.().catch(() => undefined);
-    if (!list || list.length < 2) {
+    const inside = await app.own?.inside?.().catch(() => undefined);
+    if (!inside || inside.list.length < 2) {
       place.appid = undefined;
       return openDetails(app);
     }
     place.appid = app.appid;
-    place.at = Math.min(from, list.length - 1);
-    setInner({ appid: app.appid, list });
+    place.at = Math.min(from, inside.list.length - 1);
+    setInner({ appid: app.appid, ...inside });
   };
   const leave = () => {
     place.appid = undefined;
@@ -219,7 +221,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
 
   return (
     <Focusable
-      className="hs-regal"
+      className={`hs-regal ${inner ? "hs-inside" : ""}`}
       focusClassName={FOCUSED}
       noFocusRing
       onActivate={activate}
@@ -240,7 +242,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
       {!regal && <div className="hs-empty hs-pulse">Das Regal wird aufgebaut …</div>}
       {card && held && (
-        <div className="hs-rcard" key={`${inner?.appid}-${held.id}`} style={right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }}>
+        <div className={`hs-rcard ${inner ? "hs-fixed" : ""}`} key={inner ? `innen-${inner.appid}` : held.id} style={inner ? undefined : right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }}>
           <div className="hs-title">{card.title}</div>
           <div className="hs-meta">{card.status}</div>
           {card.text && <div className="hs-text">{card.text}</div>}
