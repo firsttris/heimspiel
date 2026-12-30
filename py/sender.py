@@ -13,7 +13,7 @@ import sys
 import textwrap
 import time
 
-from film import ACCENT, APP, LANGUAGES, MUTED, Pads, RESCAN_S, SHOW_S, SOCKET, box, clean, line
+from film import ACCENT, APP, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
 
 GUIDE_ROWS = 7
 SLOT_S = 1800
@@ -391,7 +391,7 @@ def main():
     if os.path.exists(SOCKET):
         os.remove(SOCKET)
     process = subprocess.Popen(command(job))
-    player, pads = LivePlayer(job, process), Pads()
+    player, pads, awake = LivePlayer(job, process), Pads(), Awake()
     try:
         player.connect()
         while player.sock and process.poll() is None:
@@ -409,6 +409,7 @@ def main():
                 player.do(action)
             player.tick()
             player.draw()
+            awake.set(not player.state["pause"])
     finally:
         player.save()
         if process.poll() is None:

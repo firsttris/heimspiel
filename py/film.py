@@ -163,6 +163,28 @@ class Pads:
         return []
 
 
+class Awake:
+    """Hält Steams Bildschirmschoner und Ruhezustand fern, solange etwas läuft: Beim Schauen drückt lange niemand eine Taste."""
+    def __init__(self):
+        self.on, self.saver, self.cookie = False, None, 0
+
+    def set(self, on: bool):
+        if on == self.on:
+            return
+        self.on = on
+        try:
+            if not self.saver:
+                import dbus
+                self.saver = dbus.Interface(dbus.SessionBus().get_object("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"), "org.freedesktop.ScreenSaver")
+            # Die Sperre gilt, solange diese Verbindung steht, und endet von selbst mit dem Player.
+            if on:
+                self.cookie = self.saver.Inhibit("Heimspiel", "Wiedergabe", timeout=2)
+            else:
+                self.saver.UnInhibit(self.cookie, timeout=2)
+        except Exception as e:  # Ohne dbus oder außerhalb des Game Mode spielt der Film trotzdem.
+            print(f"Bildschirmschoner: {e}", file=sys.stderr)
+
+
 class Player:
     def __init__(self, job: dict, process: subprocess.Popen):
         self.job, self.process = job, process
@@ -453,7 +475,7 @@ def main():
     if os.path.exists(SOCKET):
         os.remove(SOCKET)
     process = subprocess.Popen(command(job))
-    player, pads = Player(job, process), Pads()
+    player, pads, awake = Player(job, process), Pads(), Awake()
     try:
         player.connect()
         while player.sock and process.poll() is None:
@@ -471,6 +493,7 @@ def main():
                 player.do(action)
             player.take_found()
             player.draw()
+            awake.set(not player.state["pause"])
     finally:
         player.save()
         if process.poll() is None:
