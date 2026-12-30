@@ -11,6 +11,7 @@ import shutil
 import signal
 import ssl
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
@@ -49,10 +50,14 @@ def env() -> dict:
 
 
 def cli(*args: str, timeout: int = 30):
-    run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), capture_output=True, text=True, timeout=timeout)
-    if run.returncode != 0:
-        raise RuntimeError(run.stderr.strip()[-300:] or f"Laufzeit endete mit {run.returncode}")
-    return json.loads(run.stdout)
+    # Dateien statt Leitungen: Ein Hilfsprozess des AppImages hält sie nach der Antwort noch sechs Sekunden offen.
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout)
+        out.seek(0)
+        err.seek(0)
+        if run.returncode != 0:
+            raise RuntimeError(err.read().decode(errors="replace").strip()[-300:] or f"Laufzeit endete mit {run.returncode}")
+        return json.load(out)
 
 
 def read_json(path: str, default):
@@ -97,7 +102,7 @@ library_seen = {"state": "", "at": 0.0}
 
 
 def library() -> list:
-    """Laufzeit braucht für jede Antwort mehrere Sekunden; gefragt wird nur, wenn sich etwas geändert hat."""
+    """Jede Frage startet Laufzeit zweimal; gefragt wird deshalb nur, wenn sich etwas geändert hat."""
     with library_lock:
         state = library_state()
         if state == library_seen["state"] and time.monotonic() - library_seen["at"] < LIBRARY_MAX_AGE_S:
