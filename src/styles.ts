@@ -272,6 +272,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-tvlist { display: flex; flex-direction: column; gap: 1.2vh; max-width: 96vh; }
 .hs-tvrow { display: grid; grid-template-columns: 16vh 1fr; gap: 2vh; align-items: start; }
 .hs-tvtime { color: #b5afa8; font-size: 1.9vh; font-variant-numeric: tabular-nums; padding-top: 0.2vh; }
+.hs-tvtime small { display: block; font-size: 1.55vh; opacity: 0.8; margin-top: 0.3vh; }
 .hs-tvrow b { font-size: 2.1vh; display: block; }
 .hs-tvrow p { margin: 0.5vh 0 0; color: #b5afa8; font-size: 1.8vh; line-height: 1.45; }
 
@@ -305,4 +306,19 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-epg.hs-focused .hs-epgcell.hs-on small { color: #140800; }
 .hs-epgnow { position: absolute; top: 3.2vh; bottom: 0; left: var(--hs-chw); right: 0; pointer-events: none; }
 .hs-epgnow i { position: absolute; top: 0; bottom: 0; width: 0.25vh; border-radius: 1vh; background: var(--hs-acc); opacity: 0.6; }
+.hs-mbar { max-width: 52vh; margin: 0.4vh 0 0.8vh; }
+.hs-mrow { transition: transform 0.14s ease, box-shadow 0.14s ease; }
+.hs-mrow.hs-focused { transform: scale(1.015); box-shadow: 0 0 0 0.3vh var(--hs-acc), 0 1vh 3vh #000a; background: #ffffff18; }
+.hs-mstand { display: inline-block; color: var(--hs-acc); font-size: 1.65vh; font-weight: 600; margin-top: 0.3vh; }
+.hs-subs.hs-mfilters { top: 11.4vh; }
+.hs-mfilters .hs-sub { padding: 0.45vh 1.2vh; font-size: 1.65vh; }
+.hs-mfilters ~ .hs-info { top: 15.6vh; height: 25.6vh; gap: 1.2vh; }
+.hs-mfilters ~ .hs-info .hs-title { font-size: 3.8vh; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hs-aslist .hs-mfilters ~ .hs-list { top: 15.6vh; }
+/* Vorschaubilder tragen anders als Plakate keinen Titel. */
+.hs-cap { position: absolute; inset: auto 0 0; padding: 3.4vh 1.2vh 1vh; border-radius: 0 0 1.4vh 1.4vh; font-size: 1.6vh; line-height: 1.25; font-weight: 600; background: linear-gradient(transparent, #000c 55%);
+  text-shadow: 0 1px 4px #000; }
+.hs-cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; }
+.hs-capped .hs-badge { top: 0.8vh; bottom: auto; }
+.hs-capped img { object-fit: cover; }
 `;

@@ -8,6 +8,7 @@ import sys
 
 from filme import Filme
 from konsolen import Fehler, Konsolen
+from mediathek import Mediathek
 from medien import Medien
 from tv import Tv
 
@@ -15,6 +16,7 @@ home, runtime, settings = sys.argv[1:4]
 source = Konsolen(home, runtime, settings)
 films = Filme(home, runtime, settings)
 tv = Tv(home, runtime, settings)
+mediathek = Mediathek(home, runtime, settings)
 
 
 def games(console: str) -> list:
@@ -42,6 +44,8 @@ CALLS = {
     "tv_channels": tv.channels, "tv_channel": tv.channel_details, "tv_favorite": tv.set_favorite,
     "tv_move_favorite": tv.move_favorite, "tv_guide": tv.guide,
     "tv_launch": tv.launch, "tv_setup": tv.setup,
+    "mediathek_list": mediathek.browse, "mediathek_search": mediathek.search,
+    "mediathek_details": mediathek.details, "mediathek_launch": mediathek.launch, "mediathek_mark": mediathek.mark,
 }
 
 
@@ -52,6 +56,6 @@ def call(name: str, args: list) -> dict:
         return {"error": str(e)}
 
 
-media = Medien(source, os.path.join(runtime, "videos"), call, films.music)
+media = Medien(source, os.path.join(runtime, "videos"), call, films.music, mediathek.picture)
 print(json.dumps(media.url), flush=True)
 sys.stdin.read()

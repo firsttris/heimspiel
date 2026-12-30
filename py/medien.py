@@ -22,8 +22,8 @@ CHUNK = 256 * 1024
 
 
 class Medien:
-    def __init__(self, konsolen, cache: str, call, music):
-        self.konsolen, self.cache, self.music = konsolen, cache, music
+    def __init__(self, konsolen, cache: str, call, music, picture):
+        self.konsolen, self.cache, self.music, self.picture = konsolen, cache, music, picture
         self.token = secrets.token_urlsafe(16)
         self.convert = threading.Lock()
         self.shrink = threading.Semaphore(4)
@@ -61,7 +61,7 @@ class Medien:
         self.url = f"http://127.0.0.1:{self.server.server_port}/{self.token}"
 
     def find(self, parts: list[str], client: socket.socket) -> str | None:
-        """/<Schlüssel>/<Art>/<Konsole>/<Spiel ohne Endung> oder /<Schlüssel>/musik/<Titel>"""
+        """/<Schlüssel>/<Art>/<Konsole>/<Spiel ohne Endung> oder /<Schlüssel>/<musik, bild oder kachel>/<Titel>"""
         if len(parts) < 3 or not secrets.compare_digest(parts[0].encode(), self.token.encode()):
             return None
         kind, system, stem = parts[1], parts[2], parts[3] if len(parts) > 3 else ""
@@ -69,6 +69,8 @@ class Medien:
             return self.konsolen.art(system)
         if kind == "musik":
             return self.music(int(system)) if system.isdigit() else None
+        if kind in ("bild", "kachel"):
+            return self.picture(system, kind == "kachel")
         if kind == "videos":
             source = self.konsolen.media(system, "videos", stem)
             return self.video(source) if source else None
@@ -166,6 +168,12 @@ class Medien:
     def send(request: BaseHTTPRequestHandler, path: str | None):
         if not path:
             request.send_response(404)
+            request.send_header("Content-Length", "0")
+            request.end_headers()
+            return
+        if path.startswith("https://"):
+            request.send_response(302)
+            request.send_header("Location", path)
             request.send_header("Content-Length", "0")
             request.end_headers()
             return

@@ -63,7 +63,7 @@ export interface TvConfig {
   available: TvPack[];
 }
 
-export type TvSub = "all" | "favorites" | "dach" | "pluto" | "samsung" | "plex" | "music" | "news" | "radio" | "custom";
+export type TvSub = "all" | "favorites" | "mediathek" | "dach" | "pluto" | "samsung" | "plex" | "music" | "news" | "radio" | "custom";
 
 const api = {
   channels: callable<[cached: boolean, force?: boolean], { result?: { set: boolean; channels: Channel[]; packs: TvPack[]; error?: string }; error?: string }>("tv_channels"),
@@ -111,6 +111,7 @@ export function tvSubs(): { id: TvSub; label: string }[] {
   return [
     { id: "all", label: "Alles" },
     ...(hasFav ? [{ id: "favorites" as TvSub, label: "Favoriten" }] : []),
+    { id: "mediathek", label: "Mediatheken" },
     ...packs.map((p) => ({ id: p.id as TvSub, label: p.label })),
   ];
 }

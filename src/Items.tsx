@@ -46,7 +46,7 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
   const tile = list ? undefined : app.own?.tile;
   return (
     <Focusable
-      className={`${list ? "hs-row" : "hs-card"} ${isPlayable(app) ? "" : "hs-off"} ${color && !list ? "hs-console" : ""} ${tile ? "hs-tiled" : ""}`}
+      className={`${list ? "hs-row" : "hs-card"} ${isPlayable(app) ? "" : "hs-off"} ${color && !list ? "hs-console" : ""} ${tile ? "hs-tiled" : ""} ${app.own?.caption && !list ? "hs-capped" : ""}`}
       style={color || tile ? ({ "--hs-tile": color ?? tile } as CSSProperties) : undefined}
       focusClassName={FOCUSED}
       noFocusRing
@@ -62,6 +62,7 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
       {...({ "data-appid": app.appid, navRef: nav } as any)}
     >
       {list ? <span className="hs-name">{app.display_name}{app.own?.note && <small>{app.own.note}</small>}</span> : <Art urls={coverUrls(app)} wait={<div className="hs-noart hs-wait">{app.display_name}</div>} fallback={<div className="hs-noart">{app.display_name}</div>} />}
+      {!list && app.own?.caption && <div className="hs-cap"><b>{app.own.caption}</b></div>}
       {tag && <div className="hs-badge">{tag}</div>}
       {app.own?.progress !== undefined && <div className="hs-bar hs-stand"><i style={{ width: `${100 * app.own.progress}%` }} /></div>}
     </Focusable>
