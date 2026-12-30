@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import textwrap
 import threading
 import time
 import urllib.error
@@ -39,7 +40,11 @@ DISCOVER_S = 6 * 3600
 FRESH_DAYS = 60
 ROWS_MAX = 12
 USER_AGENT = "Heimspiel/1.0"
-SUB_LANGS = {"de", "deu", "ger", "en", "eng"}
+SUB_LANGS = {"de": "de", "deu": "de", "ger": "de", "en": "en", "eng": "en"}
+# Je Sprache; ein beliebter Film hat sonst Dutzende.
+SUBS_MAX = 6
+SOURCES = {"bluray": re.compile(r"blu-?ray|bd-?rip|br-?rip|remux", re.I), "web": re.compile(r"web", re.I), "hdtv": re.compile(r"hdtv", re.I), "dvd": re.compile(r"dvd", re.I)}
+DEAF = re.compile(r"[ ._\[(-](hi|sdh|cc)[ ._\])-]", re.I)
 
 GERMAN_RE = re.compile(r"(🇩🇪|\b(?:german|deutsch|ger|deu|dl|multi)\b)", re.I)
 RES_RE = re.compile(r"\b(2160p|4k|uhd|1080p|720p|480p)\b", re.I)
@@ -249,11 +254,34 @@ def _stream_info(raw, addon_name: str) -> dict | None:
         "addon": addon_name,
         "label": "  ·  ".join(filter(None, (resolution, hdr, "DE" if german else "", size, addon_name))) or name or "Stream",
         "detail": first_line or name,
+        "file": _text(_dict(raw.get("behaviorHints")).get("filename"), 300) or combined,
         "resolution": resolution,
         "hdr": hdr,
         "size": size,
         "german": german,
         "score": (100 if cached else 0) + (50 if german else 0) + res_score + (5 if hdr else 0),
+    }
+
+
+def _source(name: str) -> str | None:
+    return next((source for source, pattern in SOURCES.items() if pattern.search(name)), None)
+
+
+def _subtitle_info(raw: dict, file: str) -> dict:
+    """Wozu ein Untertitel gehört, als Name fürs Menü, und wie gut das zur Datei passt."""
+    name = " ".join(filter(None, (_text(raw.get(k), 300) for k in ("movieReleaseName", "subtitleFileName"))))
+    group, form = _text(raw.get("releaseGroup"), 30), _text(raw.get("releaseFormat"), 30)
+    deaf = bool(DEAF.search(f"{name} "))
+    words = lambda text: set(re.findall(r"[a-z0-9]+", text.lower()))
+    same_group = bool(group) and words(group) <= words(file)
+    source = _source(f"{form or ''} {name}")
+    # Filmname und Folge stehen bei allen gleich da: Erst was danach kommt, unterscheidet sie.
+    rest = re.sub(r"^.*(s\d+ ?e\d+|\b\d+x\d+|\b(19|20)\d\d)\b", "", re.sub(r"[._]+", " ", _text(raw.get("movieReleaseName"), 300) or ""), flags=re.I).strip(" -[]()")
+    title = " ".join(filter(None, (form, group))) or textwrap.shorten(rest, 24, placeholder=" …") or "ohne Angabe"
+    return {
+        "title": f"{title}, für Gehörlose" if deaf else title,
+        "forced": "forced" in f"{name} {raw.get('url')}".lower(),
+        "score": 4 * same_group + 3 * (source is not None and source == _source(file)) + len(words(name) & words(file)) / 20 - deaf,
     }
 
 
@@ -780,9 +808,10 @@ class Stremio:
 
     def streams(self, kind: str, video_id: str) -> list[dict]:
         """Wie `_streams`, aber ohne Adressen und Kopfzeilen: Die verlassen diesen Prozess nicht."""
-        return [{k: v for k, v in s.items() if k not in ("url", "headers", "score")} for s in self._streams(kind, video_id)]
+        return [{k: v for k, v in s.items() if k not in ("url", "headers", "score", "file")} for s in self._streams(kind, video_id)]
 
-    def _subtitles(self, kind: str, video_id: str) -> list[dict]:
+    def _subtitles(self, kind: str, video_id: str, file: str) -> list[dict]:
+        """`file`: Dateiname der Quelle. Untertitel zur selben Fassung kommen zuerst: Nur bei ihnen stimmen die Zeiten sicher."""
         addons = [a for a in self._addons() if _supports(_dict(a.get("manifest")), "subtitles", kind, video_id)]
         if not addons:
             return []
@@ -793,15 +822,21 @@ class Stremio:
             except Netz:
                 return []
 
-        out: dict[str, dict] = {}
+        found: dict[str, dict] = {}
         with ThreadPoolExecutor(max_workers=min(4, len(addons))) as pool:
-            for batch in pool.map(fetch, addons):
-                for s in batch:
-                    url = _url(_dict(s).get("url"))
-                    lang = str(_dict(s).get("lang") or "").lower()
-                    if url and (not lang or lang in SUB_LANGS):
-                        out.setdefault(url, {"language": lang or "und", "url": url, "forced": "forced" in url.lower()})
-        return sorted(out.values(), key=lambda x: (x["language"] not in ("de", "deu", "ger"), x["forced"]))[:12]
+            for s in (_dict(s) for batch in pool.map(fetch, addons) for s in batch):
+                url, language = _url(s.get("url")), SUB_LANGS.get(str(s.get("lang") or "").lower())
+                if url and language:
+                    found.setdefault(url, {"language": language, "url": url, **_subtitle_info(s, file)})
+        out, names = [], {}
+        for s in sorted(found.values(), key=lambda s: -s.pop("score")):
+            of_language = names.setdefault(s["language"], {})
+            if sum(of_language.values()) == SUBS_MAX:
+                continue
+            title = s["title"]
+            of_language[title] = of_language.get(title, 0) + 1
+            out.append({**s, "title": f"{title} ({of_language[title]})" if of_language[title] > 1 else title})
+        return out
 
     def set_library(self, kind: str, item_id: str, add: bool) -> dict:
         auth = self._auth()
@@ -852,7 +887,7 @@ class Stremio:
             "meta": self._meta(kind, item_id, video_id),
             "start": 0 if again or not resume else max(0, resume["position"] - 3),
             "subtitle": old.get("subtitle"),
-            "subtitles": self._subtitles(kind, video_id),
+            "subtitles": self._subtitles(kind, video_id, chosen["file"]),
         }
         os.makedirs(self.results, exist_ok=True)
         _write(self.job, job)

@@ -10,6 +10,7 @@ import fcntl
 import glob
 import json
 import os
+import re
 import select
 import socket
 import struct
@@ -52,6 +53,10 @@ NOT_FOUND = {
     "access-refused": "Zugang abgelehnt", "unavailable": "OpenSubtitles antwortet nicht", "file-missing": "Datei fehlt", "file-error": "nicht speicherbar",
 }
 FORCED = "nur Fremdsprachiges"
+ENGLISH = SEARCHABLE["en"]
+# Kommentarspuren sind kein Untertitel zum Film; Fassungen für Gehörlose nur, wenn es sonst keine gibt.
+COMMENTARY = re.compile(r"comment|kommentar", re.I)
+DEAF = re.compile(r"\b(sdh|cc|hi)\b|gehörlos|hörgeschädigt|hearing", re.I)
 STEAM_PAD = (0x28DE, 0x11FF)
 
 
@@ -229,9 +234,12 @@ class Player:
         self.menu = False
         self.unsent = job.get("subtitles", [])
         self.missing = len(self.unsent)
+        # Selbst gewählt (oder ausgeschaltet) gilt; sonst folgt der Untertitel dem Ton.
+        self.touched = False
         # Suche nach fehlenden Untertiteln: angewählte Sprache, was je Sprache herauskam, fertige Antworten.
         self.wanted: str | None = None
         self.searches: dict[str, str] = {}
+        self.asked: set[str] = set()
         self.found: list[tuple[str, str | None, str]] = []
 
     def connect(self):
@@ -275,10 +283,9 @@ class Player:
                 if self.unsent and self.state["track-list"]:
                     # Erst jetzt und mit Sprache: Aus einer Webadresse liest mpv sie nicht heraus und zeigte den ersten immer an.
                     for s in self.unsent:
-                        self.send("sub-add", s["url"], "auto", FORCED if s.get("forced") else "aus Datei", s["language"])
+                        self.send("sub-add", s["url"], "auto", FORCED if s.get("forced") else s.get("title") or "aus Datei", s["language"])
                     self.unsent = []
-                elif self.missing and len([t for t in self.tracks("sub") if t.get("external")]) >= self.missing:
-                    self.missing = 0
+                if event["name"] == "track-list":
                     self.choose_subtitle()
             elif event.get("event") == "seek":
                 self.show(self.note)
@@ -293,7 +300,7 @@ class Player:
     @staticmethod
     def label(track: dict) -> str:
         name = LANGUAGES.get(track.get("lang", ""), track.get("lang") or f"Spur {track['id']}")
-        return "  ·  ".join(filter(None, (name, track.get("title"), FORCED if track.get("forced") else "")))
+        return "  ·  ".join(filter(None, (name, track.get("title") or ("im Film" if track["type"] == "sub" else ""), FORCED if track.get("forced") else "")))
 
     def next_audio(self):
         tracks = self.tracks("audio")
@@ -305,19 +312,42 @@ class Player:
         self.show(f"Ton: {self.label(pick)}")
 
     def choose_subtitle(self):
-        """Wie mpv es bei Untertiteln im Film selbst tut: der von letztem Mal, sonst einer in unserer Sprache zu fremdem Ton."""
-        saved, ours = self.job.get("subtitle"), self.job["languages"]
-        audio = next((t.get("lang") for t in self.tracks("audio") if t.get("selected")), None)
-        # Zu unserem Ton nur, was fremde Dialoge übersetzt; sonst der ganze Text.
-        foreign = bool(audio) and audio not in ours
-        fitting = next((t["id"] for t in self.tracks("sub") if t.get("lang") in ours and foreign != bool(t.get("forced") or t.get("title") == FORCED)), None)
-        if saved:
-            # Seit dem letzten Mal können welche dazugekommen sein: Die Nummer allein reicht nicht.
-            same = [t["id"] for t in self.tracks("sub") if "lang" not in saved or (t.get("lang"), t.get("title")) == (saved["lang"], saved.get("title"))]
-            if same:
-                self.send("set_property", "sid", saved["id"] if saved["id"] in same else same[0])
-        elif not self.subtitle() and audio and fitting:
-            self.send("set_property", "sid", fitting)
+        """Der von letztem Mal, sonst der passende zum Ton. Läuft bei jeder neuen Spur: Beigelegte kommen erst nach und nach."""
+        saved = self.job.get("subtitle")
+        if self.touched or saved is False:
+            return
+        # Seit dem letzten Mal können welche dazugekommen sein: Die Nummer allein reicht nicht.
+        same = [t for t in self.tracks("sub") if "lang" not in saved or (t.get("lang"), t.get("title")) == (saved["lang"], saved.get("title"))] if saved else []
+        pick = next((t for t in same if t["id"] == saved["id"]), same[0]) if same else self.fitting()
+        now = self.subtitle()
+        if (pick or {}).get("id") != (now or {}).get("id"):
+            self.send("set_property", "sid", pick["id"] if pick else "no")
+            if saved:
+                # Die gemerkte Verschiebung passt nur zum gemerkten Untertitel.
+                self.send("set_property", "sub-delay", saved.get("delay") or 0 if same else 0)
+
+    def fitting(self) -> dict | None:
+        """Zu unserem Ton nur, was fremde Dialoge übersetzt. Zu fremdem Ton der ganze Text auf Englisch; Deutsch nur, wenn der Ton nicht Englisch ist."""
+        audio = next((self.language(t) for t in self.tracks("audio") if t.get("selected")), "")
+        ours = self.job["languages"]
+        if audio in ("", "und"):
+            return None
+        subs = [t for t in self.tracks("sub") if not COMMENTARY.search(t.get("title") or "")]
+        partial = lambda t: bool(t.get("forced") or t.get("title") == FORCED)
+        if audio in ours:
+            return next((t for t in subs if partial(t) and self.language(t) in ours), None)
+        for wanted in (ENGLISH,) if audio in ENGLISH else (ENGLISH, ours):
+            whole = [t for t in subs if not partial(t) and self.language(t) in wanted]
+            if whole:
+                # Was im Film selbst steckt, passt sicher zu den Zeiten.
+                return min(whole, key=lambda t: (bool(t.get("external")), bool(DEAF.search(t.get("title") or ""))))
+            if wanted is ENGLISH and "en" in self.searchable() and "en" not in self.searches and not self.unsent and len([t for t in subs if t.get("external")]) >= self.missing:
+                self.search("en")
+        return None
+
+    @staticmethod
+    def language(track: dict) -> str:
+        return (track.get("lang") or "").lower().split("-")[0]
 
     def subtitle(self) -> dict | None:
         return next((t for t in self.tracks("sub") if t.get("selected")), None)
@@ -350,15 +380,20 @@ class Player:
             if url:
                 del self.searches[language]
                 self.wanted = None
-                self.send("sub-add", url, "select", "aus Datei", language)
-                self.send("set_property", "sub-delay", 0)
-                self.show(f"Untertitel: {LANGUAGES[language]}")
+                # Hat inzwischen jemand selbst gewählt, kommt der von allein gesuchte nur ins Menü.
+                asked = language in self.asked
+                self.send("sub-add", url, "select" if asked else "auto", "aus Datei", language)
+                if asked:
+                    self.send("set_property", "sub-delay", 0)
+                    self.show(f"Untertitel: {LANGUAGES[language]}")
             else:
                 self.searches[language] = problem
 
     def choices(self) -> tuple[list, int]:
         """Zeilen des Menüs (aus, Spuren, Sprachen zum Suchen) und welche angewählt ist."""
-        rows = [None, *self.tracks("sub"), *self.searchable()]
+        # Was wir lesen, steht vorn: Manche Filme bringen zwei Dutzend Sprachen mit.
+        common = [*ENGLISH, *SEARCHABLE["de"]]
+        rows = [None, *sorted(self.tracks("sub"), key=lambda t: self.language(t) not in common), *self.searchable()]
         if self.wanted in rows[1:]:
             return rows, rows.index(self.wanted)
         return rows, next((i for i, t in enumerate(rows) if isinstance(t, dict) and t.get("selected")), 0)
@@ -370,13 +405,17 @@ class Player:
             at = max(0, min(len(choices) - 1, now + (1 if action == "runter" else -1)))
             self.wanted = choices[at] if isinstance(choices[at], str) else None
             if not self.wanted and choices[at] is not self.subtitle():
+                self.touched = True
                 self.send("set_property", "sid", choices[at]["id"] if choices[at] else "no")
                 # Die Verschiebung passte nur zum vorigen.
                 self.send("set_property", "sub-delay", 0)
         elif action == "pause" and self.wanted:
+            self.touched = True
+            self.asked.add(self.wanted)
             self.search(self.wanted)
         elif action in SHIFT:
             if self.subtitle() and not self.wanted:
+                self.touched = True
                 self.send("add", "sub-delay", SHIFT[action])
         elif action in ("ende", "text", "pause"):
             self.menu = False
@@ -468,7 +507,11 @@ class Player:
         mode = 0o600 if self.job.get("private") else 0o644
         with open(os.open(self.job["result"] + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
             track = self.subtitle()
-            subtitle = {"id": track["id"], "delay": round(self.state["sub-delay"], 1), "lang": track.get("lang"), "title": track.get("title")} if track else None
+            subtitle = {"id": track["id"], "delay": round(self.state["sub-delay"], 1), "lang": track.get("lang"), "title": track.get("title")} if track else False
+            if not self.touched:
+                # Was von allein lief, wird nächstes Mal wieder passend zum Ton gewählt.
+                saved = self.job.get("subtitle")
+                subtitle = subtitle or saved if saved else saved
             json.dump({**(self.job.get("meta") or {}), "position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
         os.replace(self.job["result"] + ".neu", self.job["result"])
 
@@ -484,8 +527,8 @@ def command(job: dict) -> list[str]:
         "--vo=gpu-next", "--gpu-api=vulkan", "--hwdec=auto-safe", "--target-colorspace-hint=auto", "--audio-channels=auto-safe",
         # Ein langsames Netzwerk übersteht so auch Szenen, die mehr brauchen, als gerade ankommt.
         "--cache=yes", "--demuxer-max-bytes=1500MiB", "--demuxer-readahead-secs=300",
-        f"--alang={languages}", f"--slang={languages}", "--subs-with-matching-audio=forced", "--subs-fallback=no",
-        *([f"--sid={subtitle['id']}", f"--sub-delay={subtitle['delay']}"] if subtitle else []),
+        # Den Untertitel wählt der Player selbst (choose_subtitle), passend zum Ton.
+        f"--alang={languages}", *([f"--sid={subtitle['id']}", f"--sub-delay={subtitle['delay']}"] if subtitle else ["--sid=no"]),
         f"--start={job.get('start') or 0}", f"--title={job['title']}", f"--input-ipc-server={SOCKET}", *job.get("options", []), *source,
     ]
 
