@@ -183,6 +183,8 @@ export function onLaunch(a: App, on: { start: () => void; end: () => void; ask: 
   };
 }
 
+export const playtime = (min: number) => (min >= 60 ? `${Math.round(min / 60)} Std.` : `${min} Min.`);
+
 export function statusText(a: App): string {
   const parts: string[] = [];
   const last = a.rt_last_time_played ?? 0;
@@ -200,9 +202,7 @@ export function statusText(a: App): string {
               : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" })),
     );
   } else parts.push("Noch nicht gespielt");
-  const min = a.minutes_playtime_forever ?? 0;
-  if (min >= 60) parts.push(`${Math.round(min / 60)} Std.`);
-  else if (min > 0) parts.push(`${min} Min.`);
+  if (a.minutes_playtime_forever) parts.push(playtime(a.minutes_playtime_forever));
   if (!isPlayable(a)) parts.push("Nicht installiert");
   return parts.join("  ·  ");
 }

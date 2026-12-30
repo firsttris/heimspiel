@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED } from "./common";
 import { Local, Store, loadLocal, loadStore, sizeText } from "./details";
-import { App, actionLabel, getApp, heroUrls, isFavorite, isShortcut, logoUrls, onLaunch, play, progress, statusText, toggleFavorite } from "./steam";
+import { App, actionLabel, getApp, heroUrls, isFavorite, isShortcut, logoUrls, onLaunch, play, playtime, progress, statusText, toggleFavorite } from "./steam";
 import { CSS } from "./styles";
 
 const REFRESH_MS = 1000;
@@ -59,7 +59,7 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
   const pct = progress(app);
   const label = starting ? "Startet …" : pct !== undefined ? `Lädt ${pct} %` : actionLabel(app);
   const facts: [string, string][] = [];
-  if (app.minutes_playtime_forever) facts.push(["Spielzeit", `${Math.max(1, Math.round(app.minutes_playtime_forever / 60))} Std.`]);
+  if (app.minutes_playtime_forever) facts.push(["Spielzeit", playtime(app.minutes_playtime_forever)]);
   if (app.review_percentage_with_bombs) facts.push(["Positiv bewertet", `${app.review_percentage_with_bombs} %`]);
   if (app.metacritic_score) facts.push(["Metacritic", String(app.metacritic_score)]);
   if (local?.bytes) facts.push(["Größe", sizeText(local.bytes)]);
