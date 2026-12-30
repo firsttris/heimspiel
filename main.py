@@ -419,6 +419,9 @@ class Plugin:
     async def film_launch(self, title: int, file: int, name: str, start: float) -> dict:
         return await self._console(launch, self.service, "film_launch", title, file, name, start)
 
+    async def film_trailer(self, title: int, name: str, url: str) -> dict:
+        return await self._console(launch, self.service, "film_trailer", title, name, url)
+
     async def film_stands(self) -> dict:
         return await self._console(self.service.call, "film_stands")
 

@@ -14,7 +14,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Filme und Serien aus [Namarr](https://github.com/firsttris/namarr) stehen im gleichnamigen Reiter, sobald unter Decky → Heimspiel dessen
   Adresse und ein API-Schlüssel eingetragen sind. Gespielt wird die Datei selbst, ohne Umwandeln, mit
   [mpv](https://flathub.org/apps/io.mpv.Mpv) (`flatpak install --user flathub io.mpv.Mpv`). Wie weit etwas gesehen ist,
-  merkt sich Namarr für alle Geräte (ab Namarr 0.8); X stellt „gesehen“ von Hand um
+  merkt sich Namarr für alle Geräte (ab Namarr 0.8); X stellt „gesehen“ von Hand um. Trailer spielt derselbe Player von YouTube
 - Im Film: A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die zwei Symbole neben den Reitern

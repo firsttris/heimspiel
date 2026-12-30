@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, loadFilms, markSeen, minutes, playFilm, standsOf, stills, titleOf, useFilme } from "./filme";
+import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, isTrailerRunning, loadFilms, markSeen, minutes, playFilm, playTrailer, standsOf, stills, titleOf, useFilme } from "./filme";
 import { CSS } from "./styles";
 
 const REFRESH_MS = 1500;
@@ -135,6 +135,7 @@ function FilmDetail({ id }: { id: number }) {
           <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>
             <Btn main first onActivate={() => void play(file, next, resume)}><span className={starting ? "hs-pulse" : ""}>{label}</span></Btn>
             {resume > 0 && <Btn onActivate={() => void play(file, next)}>Von vorn</Btn>}
+            {details?.trailer && <Btn onActivate={() => void playTrailer(title, details.trailer!)}>{isTrailerRunning(title) ? "Trailer fortsetzen" : "Trailer"}</Btn>}
             {files.length > 1 && files.filter((f) => f !== file).map((f) => <Btn key={f.id} onActivate={() => void play(f, next)}>{fileLabel(f) || "Andere Fassung"}</Btn>)}
           </Focusable>
           {shown && (

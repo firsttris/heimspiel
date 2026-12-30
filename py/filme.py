@@ -1,14 +1,17 @@
 """Filme und Serien aus Namarr: Titelliste, Einzelheiten, wie weit was gesehen ist, und der Startbefehl für film.py."""
 import json
 import os
+import re
 import sys
 import threading
 from datetime import datetime, timezone
 
+from konsolen import Fehler
 from namarr import NamarrFehler, ask, full, read_config
 
 # Wer nur kurz hineingeschaut hat, fängt lieber von vorn an.
 LOOKED_S = 60
+TRAILER = re.compile(r"https://www\.youtube\.com/watch\?v=[\w-]+")
 
 
 def _read(path: str, default):
@@ -116,9 +119,20 @@ class Filme:
             "subtitle": _read(result, {}).get("subtitle"),
             "subtitles": [{"language": s["language"], "url": full(config, s["url"]), "forced": ".forced." in s["url"].lower()} for s in link.get("subtitles", [])],
         }
+        return self._start(title, job, f"{int(title)}")
+
+    def trailer(self, title: int, name: str, url: str) -> dict:
+        """Trailer liegen auf YouTube; mpv bringt mit, was es dafür braucht."""
+        if not TRAILER.fullmatch(url):
+            raise Fehler("Diesen Trailer kann Heimspiel nicht abspielen.")
+        # Mehr als der Bildschirm zeigt, lädt nur länger.
+        job = {"url": url, "title": name, "start": 0, "options": ["--ytdl-format=bv*[height<=1440]+ba/b"]}
+        return self._start(title, job, f"trailer-{int(title)}")
+
+    def _start(self, title: int, job: dict, key: str) -> dict:
         known = next((t for t in _read(self.cache, {}).get("titles", []) if t["id"] == title), {})
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "film.py")
         return {
-            "job": {"argv": ["/usr/bin/python3", script, json.dumps(job)], "env": {}, "cwd": self.home, "key": f"{int(title)}", "played": self.played},
+            "job": {"argv": ["/usr/bin/python3", script, json.dumps(job)], "env": {}, "cwd": self.home, "key": key, "played": self.played},
             "art": {"cover": known.get("poster"), "hero": known.get("backdrop") or known.get("poster")},
         }

@@ -36,6 +36,8 @@ export interface File {
 export interface Episode { season: number; episode: number; title: string | null; airDate: string | null; runtime: number | null; overview: string | null; still: string | null; files: File[] }
 export interface Details extends Title {
   overview: string | null;
+  /** YouTube-Adresse; kennt Namarr erst ab 0.8. */
+  trailer?: string | null;
   files?: File[];
   seasons?: { season: number; episodes: Episode[] }[];
 }
@@ -49,6 +51,7 @@ const api = {
   stands: callable<[], { result?: Stand[]; error?: string }>("film_stands"),
   mark: callable<[file: number, watched: boolean], { result?: Stand[]; error?: string }>("film_mark"),
   launch: callable<[title: number, file: number, name: string, start: number], Job>("film_launch"),
+  trailer: callable<[title: number, name: string, url: string], Job>("film_trailer"),
   setup: callable<[url: string | null, token: string | null], { result?: { url: string; token: boolean }; error?: string }>("film_setup"),
 };
 
@@ -245,6 +248,12 @@ export const isFilmRunning = (file: number) => isJobRunning(`film:${file}`);
 export async function playFilm(t: Title, file: File, name: string, start = 0) {
   filmPlace.id = t.id;
   await startJob("film", `film:${file.id}`, name, () => api.launch(t.id, file.id, name, start));
+}
+
+export const isTrailerRunning = (t: Title) => isJobRunning(`trailer:${t.id}`);
+export async function playTrailer(t: Title, url: string) {
+  filmPlace.id = t.id;
+  await startJob("film", `trailer:${t.id}`, `${t.title}  ·  Trailer`, () => api.trailer(t.id, `${t.title}  ·  Trailer`, url));
 }
 
 const START_DELAY_MS = 6000;
