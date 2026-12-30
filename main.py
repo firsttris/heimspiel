@@ -443,6 +443,18 @@ class Plugin:
     async def tv_setup(self, packs: list | None, custom_url: str | None, custom_epg: str | None) -> dict:
         return await self._console(self.service.call, "tv_setup", packs, custom_url, custom_epg)
 
+    async def mediathek_list(self, cached: bool, channel: str = "") -> dict:
+        return await self._console(self.service.call, "mediathek_list", cached, channel)
+
+    async def mediathek_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "mediathek_search", text)
+
+    async def mediathek_details(self, item_id: str) -> dict:
+        return await self._console(self.service.call, "mediathek_details", item_id)
+
+    async def mediathek_launch(self, item_id: str, again: bool = False) -> dict:
+        return await self._console(launch, self.service, "mediathek_launch", item_id, again)
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 

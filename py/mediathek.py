@@ -1,0 +1,278 @@
+"""Mediatheken (ARD, ZDF, ARTE, 3sat, ORF, SRF …) über MediathekViewWeb; gespielt wird mit film.py."""
+import hashlib
+import json
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from konsolen import Fehler
+
+API = "https://mediathekviewweb.de/api/query"
+TIMEOUT_S = 15
+CACHE_MAX_AGE_S = 30 * 60
+# Wie in filme.py: ab 93 % gilt eine Sendung als gesehen, unter 60 Sek. noch nicht angefangen.
+SEEN = 0.93
+LOOKED_S = 60
+BROWSE_MIN_S = 900
+SEARCH_MIN_S = 120
+
+CHANNELS = {
+    "ARD": ("ARD", "#003480"),
+    "ZDF": ("ZDF", "#d96b0c"),
+    "ARTE.DE": ("ARTE", "#d93b18"),
+    "3Sat": ("3sat", "#b0122b"),
+    "PHOENIX": ("Phoenix", "#007380"),
+    "KiKA": ("KiKA", "#558b2f"),
+    "BR": ("BR", "#0064a8"),
+    "NDR": ("NDR", "#143866"),
+    "WDR": ("WDR", "#003d7a"),
+    "SWR": ("SWR", "#005a87"),
+    "MDR": ("MDR", "#006994"),
+    "HR": ("hr", "#004b87"),
+    "rbb": ("rbb", "#a31932"),
+    "SR": ("SR", "#005596"),
+    "ORF": ("ORF", "#b71c1c"),
+    "SRF": ("SRF", "#c62828"),
+}
+
+NOISE = re.compile(r"\b(?:Audiodeskription|Gebärdensprache|Hörfassung)\b|\((?:Originalversion|OV)\)", re.I)
+SUB_TAG = re.compile(r"\s*\((?:mit Untertitel|UT|Untertitel)\)\s*$", re.I)
+SSL_BUNDLES = ("/etc/ssl/cert.pem", "/etc/pki/tls/cert.pem", "/etc/ssl/certs/ca-certificates.crt")
+
+
+def _ssl_context():
+    cafile = next((b for b in SSL_BUNDLES if os.path.exists(b)), None)
+    return ssl.create_default_context(cafile=cafile)
+
+
+def _read(path: str, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write(path: str, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".neu", "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False)
+    os.replace(path + ".neu", path)
+
+
+def _item_id(raw: dict) -> str:
+    key = raw.get("id") or f"{raw.get('channel')}:{raw.get('topic')}:{raw.get('title')}:{raw.get('timestamp')}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+
+
+def _normalize(raw: dict) -> dict | None:
+    url = (raw.get("url_video_hd") or raw.get("url_video") or "").strip()
+    title = (raw.get("title") or "").strip()
+    if not url or not title:
+        return None
+    channel_raw = (raw.get("channel") or "").strip()
+    label, color = CHANNELS.get(channel_raw, (channel_raw or "Mediathek", "#2b5c8f"))
+    clean_title = SUB_TAG.sub("", title).strip() or title
+    sub = (raw.get("url_subtitle") or "").strip()
+    # mpv liest direkte Untertiteldateien (VTT/SRT/TTML/XML), keine bloßen Verzeichnis-URLs.
+    if sub and not re.search(r"\.(vtt|srt|ttml|xml|dfxp)(\?|$)", sub, re.I):
+        sub = ""
+    return {
+        "id": _item_id(raw),
+        "channel": channel_raw,
+        "sender": label,
+        "color": color,
+        "topic": (raw.get("topic") or "").strip(),
+        "title": clean_title,
+        "description": (raw.get("description") or "").strip()[:600],
+        "timestamp": int(raw.get("timestamp") or 0),
+        "duration": int(raw.get("duration") or 0),
+        "url": url,
+        "hd": bool((raw.get("url_video_hd") or "").strip()),
+        "subtitle": sub or None,
+    }
+
+
+def _dedup(items: list[dict], limit: int) -> list[dict]:
+    """Entfernt Dubletten, ARTE.FR sowie Hör- und Gebärdenfassungen."""
+    best: dict[tuple[str, str, str], dict] = {}
+    order: list[tuple[str, str, str]] = []
+    for raw in items:
+        if raw.get("channel") == "ARTE.FR":
+            continue
+        if NOISE.search(f"{raw.get('topic') or ''} {raw.get('title') or ''}"):
+            continue
+        item = _normalize(raw)
+        if not item:
+            continue
+        key = (item["sender"].lower(), item["topic"].lower(), item["title"].lower())
+        prev = best.get(key)
+        if not prev:
+            best[key] = item
+            order.append(key)
+        else:
+            # HD und vorhandene Untertitel bevorzugen.
+            score_new = (2 if item["hd"] else 0) + (1 if item["subtitle"] else 0)
+            score_old = (2 if prev["hd"] else 0) + (1 if prev["subtitle"] else 0)
+            if score_new > score_old:
+                best[key] = item
+    return [best[k] for k in order[:limit]]
+
+
+class Mediathek:
+    def __init__(self, home: str, runtime: str, settings: str):
+        self.home = home
+        self.cache_path = os.path.join(runtime, "mediathek-cache.json")
+        self.known_path = os.path.join(runtime, "mediathek-bekannt.json")
+        self.played_path = os.path.join(runtime, "mediathek-gesehen.json")
+        self.results = os.path.join(runtime, "mediathek")
+
+    def _query(self, queries: list[dict], size: int = 120, duration_min: int = 0) -> list[dict]:
+        body = {
+            "queries": queries,
+            "sortBy": "timestamp",
+            "sortOrder": "desc",
+            "future": False,
+            "offset": 0,
+            "size": size,
+        }
+        if duration_min:
+            body["duration_min"] = duration_min
+        req = urllib.request.Request(
+            API,
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "text/plain", "User-Agent": "Heimspiel/0.1"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_ssl_context()) as r:
+                data = json.load(r)
+        except (OSError, urllib.error.URLError, ValueError) as e:
+            print(f"mediathek query: {e}", file=sys.stderr, flush=True)
+            raise Fehler("MediathekViewWeb antwortet gerade nicht.") from e
+        if data.get("err"):
+            raise Fehler(f"Mediathek-Fehler: {data['err']}")
+        return (data.get("result") or {}).get("results") or []
+
+    def _remember(self, items: list[dict]):
+        known = _read(self.known_path, {})
+        for item in items:
+            known[item["id"]] = item
+        # Nicht unendlich anwachsen lassen; laufende/angefangene bleiben immer drin.
+        if len(known) > 600:
+            active = {s["id"] for s in self.stands()}
+            ordered = sorted(known.values(), key=lambda x: (x["id"] in active, x.get("timestamp", 0)), reverse=True)
+            known = {x["id"]: x for x in ordered[:500]}
+        _write(self.known_path, known)
+
+    def _result(self, item_id: str) -> str:
+        safe = re.sub(r"[^a-f0-9]", "", item_id.lower())[:16]
+        return os.path.join(self.results, f"{safe}.json")
+
+    def stands(self) -> list[dict]:
+        """Wo jede angefangene oder gesehene Mediathek-Sendung steht."""
+        out = []
+        for entry in os.scandir(self.results) if os.path.isdir(self.results) else []:
+            stem, ext = os.path.splitext(entry.name)
+            stand = _read(entry.path, {}) if ext == ".json" else {}
+            if not stand.get("duration") or stand.get("position", 0) < LOOKED_S:
+                continue
+            out.append({
+                "id": stem,
+                "last": int(entry.stat().st_mtime),
+                "position": stand["position"],
+                "duration": stand["duration"],
+                "seen": stand["position"] >= stand["duration"] * SEEN,
+            })
+        return sorted(out, key=lambda s: -s["last"])
+
+    def browse(self, cached: bool = False, channel: str = "") -> dict:
+        """Neueste Sendungen (mind. 15 Min.) aus den ÖR-Mediatheken + angefangene zum Weiterschauen."""
+        cache = _read(self.cache_path, {})
+        bucket = cache.get(channel) or {}
+        now = time.time()
+        items = bucket.get("items", [])
+        error: str | None = None
+
+        if not cached and (not items or now - bucket.get("at", 0) > CACHE_MAX_AGE_S):
+            queries = [{"fields": ["channel"], "query": channel}] if channel else []
+            try:
+                raw = self._query(queries, size=180, duration_min=BROWSE_MIN_S)
+                items = _dedup(raw, limit=100)
+                cache[channel] = {"at": int(now), "items": items}
+                _write(self.cache_path, cache)
+                self._remember(items)
+            except Fehler as e:
+                error = str(e)
+
+        stands = self.stands()
+        # Angefangene Sendungen, die nicht mehr in den neuesten 100 stehen, vorne mit dazulegen.
+        known = _read(self.known_path, {})
+        by_id = {x["id"]: x for x in items}
+        watching = [known[s["id"]] for s in stands if not s["seen"] and s["id"] in known and s["id"] not in by_id and (not channel or known[s["id"]]["channel"] == channel)]
+
+        answer = {"items": [*watching, *items], "stands": stands}
+        if error:
+            answer["error"] = error
+        return answer
+
+    def search(self, text: str) -> dict:
+        """Sucht über alle deutschsprachigen ÖR-Mediatheken."""
+        term = (text or "").strip()
+        if len(term) < 2:
+            return {"items": []}
+        raw = self._query([{"fields": ["topic", "title"], "query": term}], size=80, duration_min=SEARCH_MIN_S)
+        items = _dedup(raw, limit=40)
+        if items:
+            self._remember(items)
+        return {"items": items}
+
+    def details(self, item_id: str) -> dict:
+        """Einzelheiten einer Sendung plus weitere Folgen desselben Themas."""
+        known = _read(self.known_path, {})
+        item = known.get(item_id)
+        if not item:
+            raise Fehler("Diese Sendung ist nicht mehr im Verlauf.")
+        related: list[dict] = []
+        if item.get("topic"):
+            try:
+                queries = [{"fields": ["topic"], "query": item["topic"]}]
+                if item.get("channel"):
+                    queries.append({"fields": ["channel"], "query": item["channel"]})
+                raw = self._query(queries, size=30, duration_min=SEARCH_MIN_S)
+                related = [x for x in _dedup(raw, limit=16) if x["id"] != item["id"]]
+                if related:
+                    self._remember(related)
+            except Fehler:
+                related = []
+        stand = next((s for s in self.stands() if s["id"] == item_id), None)
+        return {"item": item, "related": related, "stand": stand}
+
+    def launch(self, item_id: str, again: bool = False) -> dict:
+        """Startbefehl für film.py (mit Vorspulen, Untertiteln und Weiterschauen)."""
+        known = _read(self.known_path, {})
+        item = known.get(item_id)
+        if not item:
+            raise Fehler("Diese Sendung gibt es nicht mehr.")
+        os.makedirs(self.results, exist_ok=True)
+        result = self._result(item_id)
+        old = _read(result, {})
+        stand = next((s for s in self.stands() if s["id"] == item_id and not s["seen"]), None)
+        subtitles = [{"language": "de", "url": item["subtitle"], "forced": False}] if item.get("subtitle") else []
+        title = f"{item['topic']}  ·  {item['title']}" if item.get("topic") and item["topic"].lower() not in item["title"].lower() else item["title"]
+        job = {
+            "url": item["url"],
+            "title": title,
+            "result": result,
+            "start": 0 if again or not stand else max(0, stand["position"] - 3),
+            "subtitle": old.get("subtitle"),
+            "subtitles": subtitles,
+        }
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "film.py")
+        return {
+            "job": {"argv": ["/usr/bin/python3", script, json.dumps(job)], "env": {}, "cwd": self.home, "key": f"mediathek:{item_id}", "played": self.played_path},
+            "art": {},
+        }

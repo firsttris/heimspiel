@@ -7,6 +7,7 @@ import { ConsolePage, RomPage } from "./ConsolePage";
 import { DetailPage } from "./Detail";
 import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
+import { MediathekPage } from "./MediathekPage";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { TvGuidePage } from "./TvGuidePage";
@@ -15,6 +16,7 @@ import { Fallback } from "./common";
 import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
+import { MEDIATHEK_ROUTE, startMediathek, stopMediathek } from "./mediathek";
 import { watchLaunchers } from "./steam";
 import { TV_GUIDE_ROUTE, TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 
@@ -31,7 +33,7 @@ const PATCHES: [string, Patch][] = [
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage], [TV_GUIDE_ROUTE, TvGuidePage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage], [TV_GUIDE_ROUTE, TvGuidePage], [MEDIATHEK_ROUTE, MediathekPage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 
@@ -127,6 +129,7 @@ export default definePlugin(() => {
   startKonsolen();
   startFilme();
   startTv();
+  startMediathek();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
@@ -137,6 +140,7 @@ export default definePlugin(() => {
       stopKonsolen();
       stopFilme();
       stopTv();
+      stopMediathek();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },

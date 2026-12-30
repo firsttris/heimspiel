@@ -266,6 +266,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-tvlist { display: flex; flex-direction: column; gap: 1.2vh; max-width: 96vh; }
 .hs-tvrow { display: grid; grid-template-columns: 16vh 1fr; gap: 2vh; align-items: start; }
 .hs-tvtime { color: #b5afa8; font-size: 1.9vh; font-variant-numeric: tabular-nums; padding-top: 0.2vh; }
+.hs-tvtime small { display: block; font-size: 1.55vh; opacity: 0.8; margin-top: 0.3vh; }
 .hs-tvrow b { font-size: 2.1vh; display: block; }
 .hs-tvrow p { margin: 0.5vh 0 0; color: #b5afa8; font-size: 1.8vh; line-height: 1.45; }
 .hs-guide { display: flex; flex-direction: column; gap: 1.2vh; padding: 0 5vh 6vh; max-width: 120vh; }
@@ -282,4 +283,8 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-ghead b { font-size: 2.1vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hs-ghead span { color: #b5afa8; font-size: 1.75vh; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hs-gprog small { color: #b5afa8; font-size: 1.75vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-mbar { max-width: 52vh; margin: 0.4vh 0 0.8vh; }
+.hs-mrow { transition: transform 0.14s ease, box-shadow 0.14s ease; }
+.hs-mrow.hs-focused { transform: scale(1.015); box-shadow: 0 0 0 0.3vh var(--hs-acc), 0 1vh 3vh #000a; background: #ffffff18; }
+.hs-mstand { display: inline-block; color: var(--hs-acc); font-size: 1.65vh; font-weight: 600; margin-top: 0.3vh; }
 `;
