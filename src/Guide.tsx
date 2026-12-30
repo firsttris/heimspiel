@@ -196,7 +196,7 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
                     return (
                       <div key={x.start} className={`hs-epgcell ${on ? "hs-on" : ""} ${x.show ? "" : "hs-none"} ${x.start <= now && now < x.stop ? "hs-now" : ""}`} style={{ left: left(x.start), width: `${100 * width}%` }}
                         onClick={(e) => (e.stopPropagation(), goRow(first + i), goTime(Math.max(x.start, from)))}>
-                        <div><b>{x.show?.title}</b>{x.show && width > 0.1 && <small>{hhmm(x.start)}</small>}</div>
+                        <div>{x.show && width > 0.1 && <small>{hhmm(x.start)}</small>}{x.show && width > 0.025 && <b>{x.show.title}</b>}</div>
                       </div>
                     );
                   })}
