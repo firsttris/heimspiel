@@ -1,6 +1,7 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
 
+import { onUp, upward, useContent } from "./Bar";
 import { Art } from "./common";
 import { App, coverUrls, play, statusText } from "./steam";
 import { CSS } from "./styles";
@@ -63,6 +64,8 @@ export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loadi
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [ready]);
 
+  useContent(() => nav.current?.TakeFocus?.());
+
   /** Sofort aktuell, auch wenn Tastendrücke schneller kommen, als gezeichnet wird. */
   const now = useRef(app?.appid);
   now.current = app?.appid;
@@ -76,6 +79,7 @@ export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loadi
   };
   const onDirection = (e: GamepadEvent) => {
     const button = e.detail?.button;
+    if (button === GamepadButton.DIR_UP) return onUp(e);
     if (button !== GamepadButton.DIR_LEFT && button !== GamepadButton.DIR_RIGHT) return;
     e.preventDefault();
     e.stopPropagation();
@@ -109,6 +113,7 @@ export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loadi
             onActivate={() => play(app)}
             onOKActionDescription="Öffnen"
             onGamepadDirection={onDirection}
+            {...upward}
             onMenuButton={onLayout}
             onMenuActionDescription="Als Raster"
             {...({ navRef: nav } as any)}

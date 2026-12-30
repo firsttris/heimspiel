@@ -310,11 +310,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-mrow { transition: transform 0.14s ease, box-shadow 0.14s ease; }
 .hs-mrow.hs-focused { transform: scale(1.015); box-shadow: 0 0 0 0.3vh var(--hs-acc), 0 1vh 3vh #000a; background: #ffffff18; }
 .hs-mstand { display: inline-block; color: var(--hs-acc); font-size: 1.65vh; font-weight: 600; margin-top: 0.3vh; }
-.hs-subs.hs-mfilters { top: 11.4vh; }
-.hs-mfilters .hs-sub { padding: 0.45vh 1.2vh; font-size: 1.65vh; }
-.hs-mfilters ~ .hs-info { top: 15.6vh; height: 25.6vh; gap: 1.2vh; }
 .hs-mfilters ~ .hs-info .hs-title { font-size: 3.8vh; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.hs-aslist .hs-mfilters ~ .hs-list { top: 15.6vh; }
 /* Vorschaubilder tragen anders als Plakate keinen Titel. */
 .hs-cap { position: absolute; inset: auto 0 0; padding: 3.4vh 1.2vh 1vh; border-radius: 0 0 1.4vh 1.4vh; font-size: 1.6vh; line-height: 1.25; font-weight: 600; background: linear-gradient(transparent, #000c 55%);
   text-shadow: 0 1px 4px #000; }

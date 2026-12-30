@@ -75,6 +75,7 @@ export const MEDIATHEK_CHANNELS = [
   { id: "ORF", label: "ORF" },
   { id: "SRF", label: "SRF" },
 ] as const;
+export type MediaSub = (typeof MEDIATHEK_CHANNELS)[number]["id"];
 
 let shows: Show[] = [];
 let watching: MediathekItem[] = [];
@@ -165,8 +166,6 @@ export async function markMediathek(id: string, seen: boolean) {
   stands = result;
   changed();
 }
-
-export const selectMediathekChannel = (next: string) => void loadMediathek(true, next);
 
 export async function mediathekDetails(id: string): Promise<MediathekDetails> {
   const { result, error: problem } = await api.details(id);

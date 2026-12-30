@@ -1,6 +1,7 @@
 import { Focusable } from "@decky/ui";
 import { CSSProperties, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
 import { App, badge, coverUrls, isFavorite, isLauncher, isPlayable, openDetails, play } from "./steam";
 
@@ -101,11 +102,13 @@ interface Props extends Actions {
   loading?: boolean;
   /** Den Fokus nicht holen, weil gerade getippt wird. */
   passive?: boolean;
+  /** Mit Leiste darüber: B und Hoch führen hinauf. */
+  home?: boolean;
   onPick: (appid: number) => void;
 }
 
 /** Raster oder Liste. Gezeichnet werden nur die Reihen um das gewählte Spiel, auch bei Tausenden bleibt es flott. */
-export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, sortLabel, onLayout, layoutLabel, stars, passive }: Props) {
+export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, sortLabel, onLayout, layoutLabel, stars, passive, home }: Props) {
   const indexOf = (appid?: number) => Math.max(0, apps.findIndex((a) => a.appid === appid));
   const [picked, setPicked] = useState(() => apps[indexOf(start)].appid);
   const [size, setSize] = useState<{ cols: number; row: number }>();
@@ -113,9 +116,14 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
   const root = useRef<HTMLDivElement>(null);
   const navs = useRef(new Map<number, any>()).current;
   /** Das Spiel, das den Fokus bekommen soll; bis dahin zählen andere Fokuswechsel nicht. */
-  const want = useRef<number | undefined>(passive ? undefined : picked);
+  const want = useRef<number | undefined>(passive || (home && bar.held) ? undefined : picked);
   const report = useRef(onPick);
   report.current = onPick;
+
+  useContent(() => {
+    const el = root.current?.querySelector<HTMLElement>(`[data-appid="${picked}"]`);
+    if (el) navs.get(picked)?.current?.TakeFocus?.();
+  });
 
   const lastJump = useRef(jump?.n);
   if (jump && jump.n !== lastJump.current) {
@@ -153,6 +161,7 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
         if (!appid || !item.classList.contains(FOCUSED)) continue;
         if (want.current !== undefined && want.current !== appid) continue;
         want.current = undefined;
+        bar.held = false;
         setPicked(appid);
         report.current(appid);
         scrollTo(el, item);
@@ -190,6 +199,7 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
     <Focusable
       {...frame(layout, ratio, apps.length <= FEW && !loading)}
       flow-children={layout === "list" ? "column" : "grid"}
+      {...(home ? { ...upward, onGamepadDirection: layout === "list" && indexOf(picked) === 0 ? onUp : undefined } : {})}
       ref={root}
     >
       {from > 0 && size && <div style={{ gridColumn: "1 / -1", height: `calc(${from * size.row}px - var(--hs-gap))` }} />}

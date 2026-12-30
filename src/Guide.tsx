@@ -1,9 +1,10 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { CSSProperties, ReactNode, useEffect, useReducer, useRef, useState } from "react";
 
+import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
 import { CSS } from "./styles";
-import { Channel, Programme, TvSub, guidePlace, hhmm, playChannel, programmeOf, readGuide, toggleChannelFavorite, tvChannels, useTv } from "./tv";
+import { Channel, Programme, TvSub, guidePlace, hhmm, playChannel, programmeOf, readGuide, toggleChannelFavorite, tvChannels, tvGroups, useTv } from "./tv";
 import type { Sort } from "./steam";
 
 const SLOT = 1800;
@@ -75,10 +76,12 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
   }, [first, sub, sort, version]);
   const ready = !!channel;
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || bar.held) return;
     const timers = [0, 40, 160].map((ms) => window.setTimeout(() => nav.current?.TakeFocus?.(), ms));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [ready, sub]);
+
+  useContent(() => nav.current?.TakeFocus?.());
 
   const cellAt = (c: Channel | undefined, t: number): Cell | undefined => c && cellsOf(programmeOf(c.id), Math.min(floor(now), t), t + SLOT).find((x) => x.start <= t && t < x.stop);
   const cell = cellAt(channel, at);
@@ -112,7 +115,7 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
     const here = fresh();
     if (button === GamepadButton.DIR_UP) {
       // Ganz oben geht es weiter zu den Reitern.
-      if (here.i === 0) return;
+      if (here.i === 0) return onUp(e);
       goRow(here.i - 1);
     } else if (button === GamepadButton.DIR_DOWN) goRow(here.i + 1);
     else if (button === GamepadButton.DIR_RIGHT) {
@@ -126,10 +129,17 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
     e.preventDefault();
     e.stopPropagation();
   };
+  const groups = tvGroups(sub, sort);
+  const groupAt = (i: number) => groups.reduce((at, g, n) => (g.row <= i ? n : at), 0);
+  /** Zum nächsten Buchstaben; ohne Alphabet eine Seite weiter. */
+  const leap = (dir: number) => {
+    const { i } = fresh();
+    goRow(groups.length ? groups[(groupAt(i) + dir + groups.length) % groups.length].row : i + dir * ROWS);
+  };
   const buttonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
-    if (button === GamepadButton.TRIGGER_RIGHT) jump(from + 4 * SLOT < now + 30 * 3600 ? from + 4 * SLOT : from);
-    else if (button === GamepadButton.TRIGGER_LEFT) jump(from - 4 * SLOT);
+    if (button === GamepadButton.TRIGGER_RIGHT) leap(1);
+    else if (button === GamepadButton.TRIGGER_LEFT) leap(-1);
     else onButtonDown(e);
   };
 
@@ -150,9 +160,16 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
         {hero && <div className="hs-hero" key={hero}><Art urls={[hero]} /></div>}
         <div className="hs-shade" />
       </div>
-      <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={{ [GamepadButton.SELECT]: "Bereich wechseln", [GamepadButton.TRIGGER_RIGHT]: "Später" }}>
+      <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={{ [GamepadButton.SELECT]: "Bereich wechseln", [GamepadButton.TRIGGER_RIGHT]: groups.length ? "Buchstabe" : "Blättern" }}>
         {tabs}
         {!channel && <div className={`hs-empty ${loading ? "hs-pulse" : ""}`}>{loading ? "Sender werden geladen …" : "Hier ist noch nichts."}</div>}
+        {groups.length > 0 && (
+          <div className="hs-abc">
+            <span className="hs-key">L2</span>
+            {groups.map((g, n) => <span key={g.id} className={n === groupAt(row) ? "hs-on" : ""}>{g.id}</span>)}
+            <span className="hs-key">R2</span>
+          </div>
+        )}
         {channel && (
           <div className="hs-info">
             <div className="hs-title">{show?.title ?? channel.name}</div>
@@ -177,6 +194,8 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
             onMenuButton={onLayout}
             onMenuActionDescription="Als Kacheln"
             onGamepadDirection={onDirection}
+            onGamepadFocus={() => void (bar.held = false)}
+            {...upward}
             {...({ navRef: nav } as any)}
           >
             <div className="hs-epgtimes">
