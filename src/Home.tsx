@@ -5,6 +5,7 @@ import { FaGamepad, FaYoutube } from "react-icons/fa";
 import { Bar, bar } from "./Bar";
 import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
+import { LAYOUT_LABELS } from "./Items";
 import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
 import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
@@ -18,6 +19,7 @@ import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, 
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
+const FILM_LAYOUTS = ["grid", "list", "regal"] as const;
 const TV_SHAPES = ["guide", "grid"] as const;
 const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
@@ -51,7 +53,7 @@ export function Home() {
   const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
   const [layout, toggleLayout] = useLayout("start");
-  const [filmLayout, toggleFilmLayout] = useLayout("filme");
+  const [filmLayout, toggleFilmLayout, nextFilmLayout] = useLayout("filme", FILM_LAYOUTS);
   const [mediaLayout, toggleMediaLayout] = useLayout("mediathek");
   const [tvLayout, toggleTvLayout] = useLayout("tv", TV_SHAPES);
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
@@ -183,7 +185,7 @@ export function Home() {
       front={frontFor(view, media ? "recent" : sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : layout}
       onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : toggleLayout}
-      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : undefined}
+      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : undefined}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { clock, filmPlace, minutes, ratingsOf, stills, useNamarrQuelle } from "./filme";
+import { clock, filmPlace, minutes, ratingsOf, seasonName, stills, useNamarrQuelle } from "./filme";
 import { useMusic } from "./musik";
 import type { Auswahl, Folge, Fortschritt, Quelle } from "./quelle";
 import { StremioTitle, stremioPlace, useStremioQuelle } from "./stremio";
@@ -11,7 +11,6 @@ import { CSS } from "./styles";
 
 const REFRESH_MS = 1500;
 
-const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
 const episodeName = (e: Folge) => `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`;
 const shortName = (e: Folge) => (e.season ? `S${e.season} F${e.episode}` : episodeName(e));
 
@@ -27,7 +26,7 @@ const Bar = ({ stand }: { stand?: Fortschritt }) => (stand?.position && stand.du
 
 /** Die Seite eines Films oder einer Serie, gleich woher. */
 function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
-  const [season, setSeason] = useState<number>();
+  const [season, setSeason] = useState(q.season);
   const [picked, setPicked] = useState<number>();
   const [starting, setStarting] = useState(false);
   /** Offene Quellenwahl, für eine Folge oder den Film. */

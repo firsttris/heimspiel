@@ -5,7 +5,8 @@ import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
 import { App, badge, coverUrls, isFavorite, isLauncher, isPlayable, openDetails, play } from "./steam";
 
-export type Layout = "grid" | "list";
+export type Layout = "grid" | "list" | "regal";
+export const LAYOUT_LABELS: Record<Layout, string> = { grid: "Als Raster", list: "Als Liste", regal: "Als Regal" };
 /** Sprung zu einem Spiel; `n` unterscheidet zwei Sprünge zum selben. */
 export interface Jump {
   appid: number;
@@ -16,7 +17,7 @@ const FEW = 4;
 /** Höhe einer Karte in vh; die Breite folgt aus dem Seitenverhältnis. */
 const CARD_HEIGHT = 26.4;
 /** Gezeichnete Reihen vor und nach der gewählten; das Fenster rückt in Schritten nach, nicht bei jeder Bewegung. */
-const WINDOW = { grid: { before: 4, step: 3, after: 5 }, list: { before: 16, step: 8, after: 18 } };
+const WINDOW: Record<Layout, { before: number; step: number; after: number }> = { grid: { before: 4, step: 3, after: 5 }, list: { before: 16, step: 8, after: 18 }, regal: { before: 4, step: 3, after: 5 } };
 /** Steam verteilt den Fokus beim Seitenwechsel selbst noch einmal; danach holen wir ihn zurück. */
 const RETRY_MS = [40, 160];
 

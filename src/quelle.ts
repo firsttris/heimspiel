@@ -22,6 +22,8 @@ export interface Quelle<F extends Folge = Folge> {
   head?: { title: string; year: number | null; poster: string | null; backdrops: string[] };
   details?: Omit<Angaben, "seasons"> & { seasons?: { season: number; episodes: F[] }[] };
   error?: string;
+  /** Mit dieser Staffel öffnen. */
+  season?: number;
   /** Ändert sich mit dem Stand. */
   version: number;
   /** Zeile unter dem Titel: Jahr, Länge, Genres. */

@@ -83,6 +83,14 @@ export function Bar<V extends string, S extends string>({ views, view, subs, sub
   const timer = useRef(0);
   const rest = () => window.clearTimeout(timer.current);
   useLayoutEffect(() => rest, []);
+  const root = useRef<HTMLDivElement>(null);
+  // Wechselt mit dem Unterpunkt die ganze Ansicht, verliert Steam manchmal den Fokus; dann holt ihn die Leiste zurück.
+  useLayoutEffect(() => {
+    const view = root.current?.ownerDocument.defaultView;
+    if (!bar.held || !view) return;
+    const timers = [40, 160, 400].map((ms) => view.setTimeout(() => bar.held && !view.document.querySelector(".gpfocus") && toBar(), ms));
+    return () => timers.forEach((t) => view.clearTimeout(t));
+  }, []);
   const follow = (id: S) => {
     rest();
     bar.held = true;
@@ -103,7 +111,7 @@ export function Bar<V extends string, S extends string>({ views, view, subs, sub
   return (
     <>
       {/* Weiter hinauf geht es nicht: Steams Zurück spränge von hier durch die zuletzt besuchten Seiten. */}
-      <Focusable className="hs-tabs" flow-children="row" onGamepadDirection={onTabs} onCancelButton={() => undefined}>
+      <Focusable className="hs-tabs" flow-children="row" onGamepadDirection={onTabs} onCancelButton={() => undefined} ref={root}>
         <span className="hs-key">L1</span>
         {views.map((v) => <Chip key={v.id} kind="tab" on={v.id === view} label={v.label} onPick={() => onShow(v.id)} />)}
         <span className="hs-key">R1</span>
