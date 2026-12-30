@@ -48,12 +48,28 @@ const api = {
 };
 
 export const MEDIATHEK_ROUTE = "/heimspiel/mediathek";
+export const MEDIATHEK_CHANNELS = [
+  { id: "", label: "Alle" },
+  { id: "ARD", label: "ARD" },
+  { id: "ZDF", label: "ZDF" },
+  { id: "ARTE.DE", label: "ARTE" },
+  { id: "3Sat", label: "3sat" },
+  { id: "PHOENIX", label: "Phoenix" },
+  { id: "KiKA", label: "KiKA" },
+  { id: "BR", label: "BR" },
+  { id: "NDR", label: "NDR" },
+  { id: "WDR", label: "WDR" },
+  { id: "SWR", label: "SWR" },
+  { id: "ORF", label: "ORF" },
+  { id: "SRF", label: "SRF" },
+] as const;
 
 let items: MediathekItem[] = [];
 let stands: MediathekStand[] = [];
+let channel = "";
 let error: string | undefined;
 let waiting = true;
-let loading = false;
+let reqSeq = 0;
 let version = 0;
 export const mediathekPlace: { id?: string } = {};
 const listeners = new Set<() => void>();
@@ -69,19 +85,26 @@ export function useMediathek() {
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { version, count: items.length, error, waiting: waiting && !items.length };
+  return { version, channel, count: items.length, error, waiting: waiting && !items.length };
 }
 
 export const mediathekItemOf = (id: string) => items.find((x) => x.id === id);
 export const mediathekStandOf = (id: string) => stands.find((s) => s.id === id);
 
-export async function loadMediathek(fresh = true, channel = "") {
-  if (loading) return;
-  loading = true;
+export async function loadMediathek(fresh = true, target = channel) {
+  const seq = ++reqSeq;
+  const switched = target !== channel;
+  if (switched) {
+    channel = target;
+    items = [];
+    waiting = true;
+    changed();
+  }
   try {
-    const steps = [...(items.length && fresh ? [] : [true]), ...(fresh ? [false] : [])];
+    const steps = [...(items.length && fresh && !switched ? [] : [true]), ...(fresh ? [false] : [])];
     for (const cached of steps) {
-      const { result, error: problem } = await api.list(cached, channel);
+      const { result, error: problem } = await api.list(cached, target);
+      if (seq !== reqSeq) return;
       error = result?.error ?? problem;
       if (result) {
         stands = result.stands;
@@ -91,13 +114,14 @@ export async function loadMediathek(fresh = true, channel = "") {
       changed();
     }
   } catch (e) {
+    if (seq !== reqSeq) return;
     console.error("[heimspiel] Mediathek", e);
     waiting = false;
     changed();
-  } finally {
-    loading = false;
   }
 }
+
+export const selectMediathekChannel = (next: string) => void loadMediathek(true, next);
 
 export async function mediathekDetails(id: string): Promise<MediathekDetails> {
   const { result, error: problem } = await api.details(id);

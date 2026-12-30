@@ -7,7 +7,7 @@ import { FOCUSED } from "./common";
 import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
 import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
-import { loadMediathek, mediathekApps, useMediathek } from "./mediathek";
+import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, selectMediathekChannel, useMediathek } from "./mediathek";
 import { field } from "./search";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
@@ -130,6 +130,21 @@ export function Home() {
           )}
         </Focusable>
       )}
+      {view === "tv" && sub === "mediathek" && (
+        <Focusable className="hs-subs hs-mfilters" flow-children="row">
+          {MEDIATHEK_CHANNELS.map((c) => (
+            <Focusable
+              key={c.id || "all"}
+              className={`hs-sub ${c.id === mediathek.channel ? "hs-on" : ""}`}
+              focusClassName={FOCUSED}
+              noFocusRing
+              onActivate={() => selectMediathekChannel(c.id)}
+            >
+              {c.label}
+            </Focusable>
+          ))}
+        </Focusable>
+      )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && films.error && <div className="hs-warn hs-under">{films.error}</div>}
       {view === "tv" && sub !== "mediathek" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
@@ -144,7 +159,7 @@ export function Home() {
   return (
     <Browse
       apps={early ? [] : apps}
-      gridKey={`${view}-${sort}-${sub}`}
+      gridKey={`${view}-${sort}-${sub}-${sub === "mediathek" ? mediathek.channel : ""}`}
       letters={!consoles && !recent}
       front={frontFor(view, sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : view === "tv" ? tvLayout : layout}

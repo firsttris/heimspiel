@@ -287,4 +287,6 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-mrow { transition: transform 0.14s ease, box-shadow 0.14s ease; }
 .hs-mrow.hs-focused { transform: scale(1.015); box-shadow: 0 0 0 0.3vh var(--hs-acc), 0 1vh 3vh #000a; background: #ffffff18; }
 .hs-mstand { display: inline-block; color: var(--hs-acc); font-size: 1.65vh; font-weight: 600; margin-top: 0.3vh; }
+.hs-mfilters { margin-top: -0.6vh; flex-wrap: wrap; }
+.hs-mfilters .hs-sub { padding: 0.45vh 1.2vh; font-size: 1.65vh; }
 `;
