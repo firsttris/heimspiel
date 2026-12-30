@@ -6,6 +6,7 @@ import sys
 import threading
 from datetime import datetime, timezone
 
+from ablage import read as _read, write as _write
 from konsolen import Fehler
 from namarr import NamarrFehler, ask, fetch, full, read_config
 
@@ -14,21 +15,7 @@ LOOKED_S = 60
 # Bei wenigen MB je Stück rund ein halbes GB.
 MAX_THEMES = 150
 TRAILER = re.compile(r"https://www\.youtube\.com/watch\?v=[\w-]+")
-
-
-def _read(path: str, default):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-def _write(path: str, value, mode: int = 0o644):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(os.open(path + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
-        json.dump(value, f, ensure_ascii=False)
-    os.replace(path + ".neu", path)
+IMDB = re.compile(r"tt\d{5,10}")
 
 
 class Filme:
@@ -41,6 +28,7 @@ class Filme:
         self.results = os.path.join(runtime, "filme")
         self.themes = os.path.join(runtime, "filme-musik")
         self.tags = os.path.join(runtime, "filme-musik.json")
+        self.lookups = os.path.join(runtime, "filme-nachgeschlagen")
         self.syncing = threading.Lock()
 
     def _ask(self, path: str, *args, **more) -> tuple[dict | None, str | None]:
@@ -77,6 +65,30 @@ class Filme:
     def details(self, title: int) -> dict:
         return self._ask(f"/api/library/titles/{int(title)}")[0]
 
+    def lookup(self, kind: str, imdb: str, cached: bool = False) -> dict | None:
+        """Was Namarr über einen fremden Titel weiß; nichts ohne Namarr oder bei älteren Fassungen."""
+        if kind not in ("movie", "series") or not IMDB.fullmatch(str(imdb)) or not _read(self.config, {}).get("url"):
+            return None
+        path = os.path.join(self.lookups, f"{kind}-{imdb}.json")
+        if not cached:
+            try:
+                self._known(f"/api/library/lookup/{kind}/{imdb}", path)
+            except NamarrFehler as e:
+                if e.code == 404 and e.reason == "not-found" and os.path.exists(path):
+                    os.remove(path)
+            except (TypeError, ValueError) as e:
+                print("Nachschlagen", imdb, type(e).__name__, file=sys.stderr, flush=True)
+        found = _read(path, None)
+        return found if isinstance(found, dict) else None
+
+    def owned(self, found: list[dict]) -> list[dict]:
+        """Ergänzt Treffer um die Nummer in Namarr, soweit schon einmal nachgeschlagen."""
+        for t in found:
+            known = _read(os.path.join(self.lookups, f"{t['kind']}-{t['id']}.json"), None) if IMDB.fullmatch(t["id"]) else None
+            if isinstance(known, dict) and isinstance(known.get("titleId"), int):
+                t["titleId"] = known["titleId"]
+        return found
+
     def _result(self, title: int, file: int) -> str:
         return os.path.join(self.results, f"{int(title)}-{int(file)}.json")
 
@@ -111,14 +123,16 @@ class Filme:
             self._ask(f"/api/library/files/{int(file)}/progress", {"watched": bool(watched)}, "PUT")
         return self.stands()
 
-    def music(self, title: int) -> str | None:
-        """Titelmusik auf diesem Gerät; ohne Server die vom letzten Mal."""
+    def music(self, title: str) -> str | None:
+        """Titelmusik auf diesem Gerät; ohne Server die vom letzten Mal. `title`: Nummer in Namarr oder „movie-tt…“."""
         os.makedirs(self.themes, exist_ok=True)
-        path = os.path.join(self.themes, f"{int(title)}.mp3")
+        kind, _, imdb = str(title).partition("-")
+        source = f"lookup/{kind}/{imdb}" if imdb else f"titles/{int(title)}"
+        path = os.path.join(self.themes, f"{title}.mp3")
         there = os.path.exists(path)
         tags = _read(self.tags, {})
         try:
-            tag = fetch(read_config(self.config), f"/api/library/titles/{int(title)}/theme", path, there, tags.get(str(title)))
+            tag = fetch(read_config(self.config), f"/api/library/{source}/theme", path, there, tags.get(str(title)))
             _write(self.tags, {**_read(self.tags, {}), str(title): tag})
         except (OSError, KeyError) as e:
             print("Musik", title, e, file=sys.stderr, flush=True)

@@ -17,6 +17,7 @@ import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsole
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { musicOn, setMusicOn } from "./musik";
 import { MEDIATHEK_ROUTE, startMediathek, stopMediathek } from "./mediathek";
+import { STREMIO_ROUTE, setupStremio, startStremio, stopStremio } from "./stremio";
 import { watchLaunchers } from "./steam";
 import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 
@@ -33,7 +34,8 @@ const PATCHES: [string, Patch][] = [
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage]] as const;
+const StremioFilmPage = () => <FilmPage stremio />;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 
@@ -105,6 +107,48 @@ function LiveTv() {
   );
 }
 
+/** Anmeldung bei Stremio für Bibliothek, Kataloge und Real-Debrid-Addons. */
+function StremioSettings() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [connected, setConnected] = useState(false);
+  const [state, setState] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setupStremio(null, null).then(
+      (s) => (setConnected(s.set), setEmail(s.email), setState(s.set ? `Angemeldet · ${s.addons} Addons` : "")),
+      (e) => console.error("[heimspiel]", e),
+    );
+  }, []);
+  const login = () => {
+    setBusy(true);
+    setupStremio(email, password)
+      .then((s) => (setConnected(s.set), setEmail(s.email), setPassword(""), setState(`Angemeldet · ${s.addons} Addons`)), (e) => setState(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+  const refresh = () => {
+    setBusy(true);
+    setupStremio(null, null, false, true)
+      .then((s) => setState(`Aktualisiert · ${s.addons} Addons`), (e) => setState(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+  const logout = () => {
+    setBusy(true);
+    setupStremio(null, null, true)
+      .then(() => (setConnected(false), setPassword(""), setState("Abgemeldet")), (e) => setState(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <PanelSection title="Stremio (Real-Debrid)">
+      <PanelSectionRow><TextField label="E-Mail" value={email} disabled={connected || busy} onChange={(e) => setEmail(e.target.value)} /></PanelSectionRow>
+      {!connected && <PanelSectionRow><TextField label="Passwort" bIsPassword value={password} disabled={busy} description={state} onChange={(e) => setPassword(e.target.value)} /></PanelSectionRow>}
+      {!connected && <PanelSectionRow><ButtonItem layout="below" disabled={busy} onClick={() => void login()}>Anmelden</ButtonItem></PanelSectionRow>}
+      {connected && <PanelSectionRow><ButtonItem layout="below" disabled={busy} description={state} onClick={() => void refresh()}>Addons neu laden</ButtonItem></PanelSectionRow>}
+      {connected && <PanelSectionRow><ButtonItem layout="below" disabled={busy} onClick={() => void logout()}>Abmelden</ButtonItem></PanelSectionRow>}
+    </PanelSection>
+  );
+}
+
 function Panel() {
   const [on, setOn] = useState(!localStorage.getItem(KEY));
   return (
@@ -134,10 +178,11 @@ export default definePlugin(() => {
   startFilme();
   startTv();
   startMediathek();
+  startStremio();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
-    content: <><Panel /><Namarr /><LiveTv /></>,
+    content: <><Panel /><Namarr /><LiveTv /><StremioSettings /></>,
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();
@@ -145,6 +190,7 @@ export default definePlugin(() => {
       stopFilme();
       stopTv();
       stopMediathek();
+      stopStremio();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },

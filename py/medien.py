@@ -68,7 +68,7 @@ class Medien:
         if kind == "art":
             return self.konsolen.art(system)
         if kind == "musik":
-            return self.music(int(system)) if system.isdigit() else None
+            return self.music(system) if re.fullmatch(r"\d+|(?:movie|series)-tt\d+", system) else None
         if kind in ("bild", "kachel"):
             return self.picture(system, kind == "kachel")
         if kind == "videos":

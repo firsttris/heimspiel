@@ -6,6 +6,7 @@ import { FOCUSED } from "./common";
 import { loadFilms, useFilme } from "./filme";
 import { loadConsoles, useKonsolen } from "./konsolen";
 import { Hits, field, pastSearches, remember, search, shopTile } from "./search";
+import { loadStremio } from "./stremio";
 import { CSS } from "./styles";
 
 /** Bleibt erhalten, wenn man aus einem Treffer zurückkommt. */
@@ -26,6 +27,7 @@ export function SearchPage() {
   useEffect(() => {
     if (!ready) void loadConsoles(false);
     void loadFilms(false);
+    void loadStremio(false);
   }, []);
   useEffect(
     () =>

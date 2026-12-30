@@ -98,6 +98,7 @@ export function DetailPage({ original }: { original: ReactNode }) {
   const app = getApp(Number(appid));
   // Steam springt beim Start auf den Sammeleintrag; gemeint ist, was darin läuft.
   if (app?.display_name === ROM_LAUNCHER && started.page === "film") return <FilmPage />;
+  if (app?.display_name === ROM_LAUNCHER && started.page === "stremio") return <FilmPage key="stremio" stremio />;
   if (app?.display_name === ROM_LAUNCHER && started.page === "tv") return tvPlace.guide ? <Home /> : <TvPage />;
   if (app?.display_name === ROM_LAUNCHER && started.page === "mediathek") return <MediathekPage />;
   if (app?.display_name === ROM_LAUNCHER && place.rom) return <RomPage />;

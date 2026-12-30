@@ -10,6 +10,7 @@ import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, selectMediathekChannel, useMediathek } from "./mediathek";
 import { field } from "./search";
 import { Guide } from "./Guide";
+import { STREMIO_SUBS, isStremioSub, loadStremio, stremioApps, useStremio } from "./stremio";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
@@ -24,13 +25,16 @@ const REFRESH_EMPTY_MS = 1000;
 const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number } = { view: "recent", sort: "recent", subs: {} };
 const subOf = (view: ViewId): Sub => memory.subs[view] ?? "all";
 
+/** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
+const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
+
 /** Reiter, in denen auch Konsolenspiele stehen. */
 const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
 
 function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
-  if (view === "films") return filmApps(sub as FilmSub, sort);
+  if (view === "films") return isStremioSub(sub) ? stremioApps(sub, sort) : filmApps(sub as FilmSub, sort);
   if (view === "tv") return sub === "mediathek" ? mediathekApps(sort) : tvApps(sub as TvSub, sort);
   if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
   return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
@@ -39,7 +43,7 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
 export function Home() {
   const [view, setView] = useState<ViewId>(memory.view);
   const [sort, setSort] = useState<Sort>(memory.sort);
-  const [sub, setSub] = useState<Sub>(subOf(memory.view));
+  const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
   const [layout, toggleLayout] = useLayout("start");
   const [filmLayout, toggleFilmLayout] = useLayout("filme");
@@ -51,15 +55,20 @@ export function Home() {
   const films = useFilme();
   const tv = useTv();
   const mediathek = useMediathek();
-  const views = VIEWS.filter((v) => (v.id !== "films" || films.set) && (v.id !== "tv" || tv.set));
+  const stremio = useStremio();
+  const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set));
+  // Ohne Namarr beginnt „Filme & Serien“ bei Stremio; das weiß man erst, wenn beide geantwortet haben.
+  const offered = view === "films" ? filmSubs(films.set, stremio.set) : [];
+  const sub = offered.length && !offered.some((x) => x.id === wantedSub) ? offered[0].id : wantedSub;
   memory.view = view;
   memory.sort = sort;
-  memory.subs[view] = sub;
+  memory.subs[view] = wantedSub;
 
   // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
   useEffect(() => {
     if (!ready || isMixed(memory.view)) void loadConsoles(ready);
     void loadFilms(memory.view === "films");
+    void loadStremio(memory.view === "films");
     void loadTv(memory.view === "tv");
     if (memory.view === "tv" && subOf("tv") === "mediathek") void loadMediathek(true);
     // Die nächste Suche fängt leer an.
@@ -73,7 +82,7 @@ export function Home() {
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, version, films.version, tv.version, mediathek.version, apps.length === 0]);
+  }, [view, sort, sub, entries, version, films.version, stremio.version, tv.version, mediathek.version, apps.length === 0]);
 
   const show = useCallback((v: ViewId, next: Sub = subOf(v)) => {
     memory.appid = undefined;
@@ -81,7 +90,10 @@ export function Home() {
     setView(v);
     setSub(next);
     if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
-    if (v === "films") void loadFilms();
+    if (v === "films") {
+      void loadFilms();
+      void loadStremio();
+    }
     if (v === "tv") {
       void loadTv();
       if (next === "mediathek") void loadMediathek();
@@ -93,7 +105,7 @@ export function Home() {
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "stores" ? subsFor() : view === "films" ? FILM_SUBS : view === "tv" ? tvSubs() : [];
+  const subs = view === "stores" ? subsFor() : view === "films" ? filmSubs(films.set, stremio.set) : view === "tv" ? tvSubs() : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
@@ -144,7 +156,8 @@ export function Home() {
         </Focusable>
       )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
-      {view === "films" && films.error && <div className="hs-warn hs-under">{films.error}</div>}
+      {view === "films" && !isStremioSub(sub) && films.error && <div className="hs-warn hs-under">{films.error}</div>}
+      {view === "films" && isStremioSub(sub) && stremio.error && <div className="hs-warn hs-under">{stremio.error}</div>}
       {view === "tv" && sub !== "mediathek" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
       {view === "tv" && sub === "mediathek" && mediathek.error && <div className="hs-warn hs-under">{mediathek.error}</div>}
     </>
@@ -152,6 +165,7 @@ export function Home() {
   const consoles = view === "consoles";
   const media = view === "tv" && sub === "mediathek";
   const recent = view === "recent";
+  const discover = view === "films" && isStremioSub(sub) && sub !== "stremio";
   // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
   const early = isMixed(view) && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
@@ -160,7 +174,7 @@ export function Home() {
     <Browse
       apps={early ? [] : apps}
       gridKey={`${view}-${sort}-${sub}-${sub === "mediathek" ? mediathek.channel : ""}`}
-      letters={!consoles && !recent}
+      letters={!consoles && !recent && !(discover && sort === "recent")}
       front={frontFor(view, sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : layout}
       onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : toggleLayout}
@@ -169,9 +183,9 @@ export function Home() {
       onPick={onPick}
       onSort={consoles || recent ? undefined : toggleSort}
       onButtonDown={onButtonDown}
-      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : view === "tv" ? "Bereich wechseln" : "Store wechseln" } : undefined}
+      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" ? "Bereich wechseln" : "Store wechseln" } : undefined}
       stars={view !== "favorites"}
-      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && (sub === "mediathek" ? mediathek.waiting : tv.waiting))}
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && (isStremioSub(sub) ? stremio.waiting : films.waiting)) || (view === "tv" && (sub === "mediathek" ? mediathek.waiting : tv.waiting))}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" ? 1.35 : undefined}
       tabs={tabs}

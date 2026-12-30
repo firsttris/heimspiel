@@ -244,6 +244,13 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
   background: linear-gradient(transparent, #0b0b0de6 65%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hs-tech dl { margin: 0; font-size: 1.9vh; } .hs-tech dl > div { display: grid; grid-template-columns: 14vh auto; padding: 0.55vh 0; }
 .hs-tech dt { color: #a39c96; } .hs-tech dd { margin: 0; }
+.hs-streams { display: flex; gap: 1.6vh; flex-wrap: nowrap; overflow-x: auto; padding: 0.5vh 0.4vh 1vh; scrollbar-width: none; }
+.hs-streams::-webkit-scrollbar { display: none; }
+.hs-stream { flex: 0 0 38vh; display: flex; flex-direction: column; gap: 0.7vh; padding: 1.8vh 2.1vh; border-radius: 1.4vh; transition: transform 140ms ease, background 140ms ease; }
+.hs-stream b { font-size: 2vh; color: #f4f1ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-stream span { font-size: 1.65vh; color: #c4cccf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-stream.hs-focused { background: var(--hs-acc); box-shadow: 0 0 0 0.35vh #fff; transform: scale(1.03); }
+.hs-stream.hs-focused b, .hs-stream.hs-focused span { color: #140800; }
 /* Auf dem Deck wird die Reiterzeile sonst breiter als der Bildschirm. */
 @media (max-aspect-ratio: 17/10) { .hs-tab { padding: 0.9vh 1.5vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
 

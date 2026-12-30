@@ -1,9 +1,10 @@
 // Suche über alles: Steam, Stores und Konsolen. Das Suchfeld selbst bleibt das von Steam.
 import { Navigation, Router } from "@decky/ui";
 
-import { searchableFilms } from "./filme";
+import { ownedFilm, searchableFilms } from "./filme";
 import { pseudo, searchRoms } from "./konsolen";
 import { searchMediathek } from "./mediathek";
+import { searchStremio } from "./stremio";
 import { App, appsFor, isPlayable } from "./steam";
 import { searchableChannels } from "./tv";
 
@@ -38,14 +39,19 @@ export async function search(text: string): Promise<Hits> {
   const own = new Map<number, App>();
   for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name"), ...searchableFilms(), ...searchableChannels()]) own.set(a.appid, a);
   const found = [...own.values()].filter((a) => rank(words(a.display_name), wanted) !== undefined);
-  const [roms, mediathek] = await Promise.all([
-    searchRoms(text).catch((e) => ({ apps: [] as App[], count: 0, error: e instanceof Error ? e.message : String(e) })),
+  const none = (e: unknown) => ({ apps: [] as App[], error: e instanceof Error ? e.message : String(e) });
+  const [roms, mediathek, stremio] = await Promise.all([
+    searchRoms(text).catch((e) => ({ ...none(e), count: 0 })),
     searchMediathek(text).catch(() => [] as App[]),
+    searchStremio(text, ownedFilm).catch(none),
   ]);
-  const sorted = [...found, ...roms.apps, ...mediathek]
+  // Ein Titel aus Namarr steht nur einmal da, auch wenn nur Stremios Name zur Suche passt.
+  const shown = new Set(found.map((a) => a.appid));
+  const films = stremio.apps.filter((a) => !shown.has(a.appid) && !!shown.add(a.appid));
+  const sorted = [...found, ...roms.apps, ...mediathek, ...films]
     .map((app) => ({ app, rank: rank(words(app.display_name), wanted) ?? 2, ready: isPlayable(app) ? 0 : 1, last: app.rt_last_time_played ?? 0 }))
     .sort((a, b) => a.rank - b.rank || a.ready - b.ready || b.last - a.last || a.app.display_name.localeCompare(b.app.display_name, "de", { sensitivity: "base", numeric: true }));
-  return { text, apps: sorted.map((x) => x.app), count: found.length + roms.count + mediathek.length, error: "error" in roms ? roms.error : undefined };
+  return { text, apps: sorted.map((x) => x.app), count: found.length + roms.count + mediathek.length + films.length, error: ("error" in roms ? roms.error : undefined) ?? stremio.error };
 }
 
 /** Letzte Kachel: weiter im Steam-Shop. */
