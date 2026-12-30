@@ -3,9 +3,30 @@
 Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu eine eigene Spieleseite.
 
 - `npm install && npm run build` baut nach `dist/`
-- `./deploy.sh` spielt es auf die Steam Machine und lädt es neu
-- Einmalig auf dem Gerät: `sudo bash einrichten.sh` (kopiert `main.py` und startet Decky neu)
-- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen im Reiter Laufzeit; eingerichtete kommen von selbst nach Steam
+- `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
+- Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
+- Zuletzt ist die Startseite: die letzten 30 Spiele aus Steam, Stores und Konsolen gemeinsam. Auch Favoriten mischt alles
+- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen im Reiter Stores; eingerichtete kommen von selbst nach Steam
+- Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
+  Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
+- Kennt weder Steam noch der Store ein Spiel, kommen Beschreibung, Bilder und Trailer von derselben Fassung in ES-DE, falls es dort eine gibt
+- Eigene Vorbereitung vor jedem Konsolenspiel: ausführbare Datei `~/.config/heimspiel/vor-dem-start`
+- Filme und Serien aus [Namarr](https://github.com/firsttris/namarr) stehen im gleichnamigen Reiter, sobald unter Decky → Heimspiel dessen
+  Adresse und ein API-Schlüssel eingetragen sind. Gespielt wird die Datei selbst, ohne Umwandeln, mit
+  [mpv](https://flathub.org/apps/io.mpv.Mpv) (`flatpak install --user flathub io.mpv.Mpv`). Wie weit etwas gesehen ist,
+  merkt sich Namarr für alle Geräte (ab Namarr 0.8); X stellt „gesehen“ von Hand um. Trailer spielt derselbe Player von YouTube.
+  Hat Namarr Titelmusik, läuft sie leise auf der Seite (abschaltbar unter Decky → Heimspiel)
+- Wer sich unter Decky → Heimspiel bei Stremio anmeldet, findet dort auch „Stremio“ (Bibliothek und Angefangenes) und „Entdecken“.
+  Dieselbe Seite wie bei Namarr, dazu „Quellen“ (die beste ist vorgewählt, je Folge mit Y) und „Bibliothek“. Gespielt werden
+  nur direkte HTTP-Quellen der Addons, etwa über Real-Debrid. Der Schaustand geht auch an Stremio zurück. Trailer, Beschreibung,
+  Bewertungen und Titelmusik kommen von Namarr, falls eingerichtet, sonst von Stremio
+- Im Film: A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
+- Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
+- Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
+- YouTube öffnet das dritte Symbol, sobald [VacuumTube](https://flathub.org/apps/rocks.shy.VacuumTube) da ist
+  (`flatpak install --user flathub rocks.shy.VacuumTube`)
+- L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt den Store oder zwischen Filmen und Serien
+- Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Abschalten: Schnellmenü → Decky → Heimspiel
 
 Der Umgang mit Steams internen Objekten ist angelehnt an

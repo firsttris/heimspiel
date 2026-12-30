@@ -1,7 +1,7 @@
 import { Focusable } from "@decky/ui";
 import { ReactNode, useEffect, useRef, useState } from "react";
 
-import { Art, FOCUSED } from "./common";
+import { Art, FOCUSED, Lines } from "./common";
 import { Block, Info, Requirement, Wanted, loadInfo } from "./info";
 import { CSS } from "./styles";
 import { playTrailer } from "./trailer";
@@ -10,34 +10,43 @@ const TRAILER_DELAY_MS = 500;
 /** So viel Text steht höchstens in einem anwählbaren Stück der Beschreibung. */
 const TEXT_CHARS = 700;
 
-function TrailerVideo({ url }: { url: string }) {
+export function TrailerVideo({ url, direct, muted }: { url: string; direct: boolean; muted?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const stop = new AbortController();
     const timer = window.setTimeout(() => {
-      if (ref.current) playTrailer(ref.current, url, stop.signal).catch((e) => stop.signal.aborted || console.error("[heimspiel] Trailer", e));
+      if (!ref.current) return;
+      ref.current.muted = !!muted;
+      if (direct) ref.current.src = url;
+      (direct ? ref.current.play() : playTrailer(ref.current, url, stop.signal)).catch((e) => stop.signal.aborted || console.error("[heimspiel] Trailer", e));
     }, TRAILER_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       stop.abort();
+      ref.current?.pause();
     };
   }, [url]);
   return <video ref={ref} className={`hs-video ${playing ? "hs-playing" : ""}`} onPlaying={() => setPlaying(true)} onEnded={() => setPlaying(false)} />;
 }
 
 /** Lädt die Angaben zum Spiel; bis dahin und wenn es keine gibt, bleibt die Seite ohne sie. */
-export function useInfo(w: Wanted | undefined): Info | undefined {
+export function useInfo(w: Wanted | undefined): { info?: Info; loading: boolean } {
   const [info, setInfo] = useState<Info>();
+  const [loading, setLoading] = useState(!!w);
   const key = w && `${w.steamId}|${w.entry?.key}|${w.name}`;
   useEffect(() => {
     let alive = true;
-    if (w) loadInfo(w).then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e));
+    setLoading(!!w);
+    if (w)
+      loadInfo(w)
+        .then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e))
+        .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
   }, [key]);
-  return info;
+  return { info, loading };
 }
 
 function split(about: Block[]): Block[][] {
@@ -70,7 +79,7 @@ const Requirements = ({ title, list }: { title: string; list: Requirement[] }) =
 );
 
 function More({ info }: { info: Info }) {
-  const facts = ([["Entwickler", info.developer], ["Publisher", info.publisher], ["Erschienen", info.release], ["Spielbar als", info.features.join(", ")], ["Sprachen", info.languages], ["Hinweise", info.notes.join(" · ")]] as const).filter(([, v]) => v);
+  const facts = ([["Entwickler", info.developer], ["Publisher", info.publisher], ["Erschienen", info.release], ["Spielbar als", info.features.join(", ")], ["Sprachen", info.languages], ["Emulator", info.emulator ?? ""], ["Hinweise", info.notes.join(" · ")]] as const).filter(([, v]) => v);
   const about = split(info.about);
   return (
     <>
@@ -110,12 +119,27 @@ function More({ info }: { info: Info }) {
   );
 }
 
+export function Ratings({ info }: { info: Info }) {
+  const { reviews, metacritic, proton, score } = info;
+  if (!reviews && !metacritic && !proton && !score) return null;
+  return (
+    <div className="hs-ratings">
+      {reviews && <span className={`hs-${reviews.grade}`}><b>{reviews.verdict}</b>{reviews.count}</span>}
+      {metacritic && <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}><b>{metacritic}</b>Metacritic</span>}
+      {score && <span className={score.percent >= 70 ? "hs-positive" : score.percent >= 45 ? "hs-mixed" : "hs-negative"}><b>{score.value}</b>{score.label}</span>}
+      {proton && <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}><b>{proton}</b>ProtonDB</span>}
+    </div>
+  );
+}
+
 interface Props {
   name: string;
   heroes: string[];
   logos: string[];
   meta: string;
   info?: Info;
+  /** Angaben, Trailer und Bilder sind noch unterwegs. */
+  loading?: boolean;
   /** Unter dem Kopf, etwa ein Ladebalken. */
   status?: ReactNode;
   buttons: ReactNode;
@@ -126,7 +150,7 @@ interface Props {
 }
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
-export function GamePage({ name, heroes, logos, meta, info, status, buttons, panels, quiet }: Props) {
+export function GamePage({ name, heroes, logos, meta, info, loading, status, buttons, panels, quiet }: Props) {
   const [picked, setPicked] = useState<{ kind: string; url: string }>();
   const [below, setBelow] = useState(false);
   const [cinema, setCinema] = useState(false);
@@ -160,15 +184,14 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
     };
   }, []);
 
-  const media = info ? [...info.trailers.map((t) => ({ kind: "trailer", url: t.manifest, thumb: t.thumb })), ...info.shots.map((s) => ({ kind: "shot", url: s.full, thumb: s.small }))] : [];
-  const { reviews, metacritic, proton } = info ?? {};
+  const media = info ? [...info.trailers.map((t) => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })), ...info.shots.map((s) => ({ kind: "shot", url: s.full, thumb: s.small }))] : [];
   return (
     <div className={`hs-root hs-detail ${picked ? "hs-looking" : ""} ${below ? "hs-below" : ""} ${cinema && picked ? "hs-cinema" : ""}`} ref={root}>
       <style>{CSS}</style>
       <div className="hs-back">
         <div className="hs-full"><Art urls={[...heroes, ...(info?.hero ? [info.hero] : [])]} /></div>
         {picked?.kind === "shot" && <div className="hs-full" key={picked.url}><Art urls={[picked.url]} /></div>}
-        {picked?.kind === "trailer" && !quiet && <div className="hs-full" key={picked.url}><TrailerVideo url={picked.url} /></div>}
+        {picked && picked.kind !== "shot" && !quiet && <div className="hs-full" key={picked.url}><TrailerVideo url={picked.url} direct={picked.kind === "video"} /></div>}
         <div className="hs-dshade" />
       </div>
       <Focusable className="hs-scroll" ref={scroller} flow-children="column" {...(cinema ? { onCancelButton: () => setCinema(false), onCancelActionDescription: "Vollbild beenden" } : {})}>
@@ -176,13 +199,8 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
           <div className="hs-dhead">
             <Art className="hs-logo" urls={logos} fallback={<div className="hs-title">{name}</div>} />
             <div className="hs-meta">{meta}</div>
-            {(reviews || metacritic || proton) && (
-              <div className="hs-ratings">
-                {reviews && <span className={`hs-${reviews.grade}`}><b>{reviews.verdict}</b>{reviews.count}</span>}
-                {metacritic && <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}><b>{metacritic}</b>Metacritic</span>}
-                {proton && <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}><b>{proton}</b>ProtonDB</span>}
-              </div>
-            )}
+            {info && <Ratings info={info} />}
+            {loading && <Lines />}
             {info?.text && <div className="hs-text">{info.text}</div>}
             {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
             {status}
@@ -190,13 +208,14 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
           <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>{buttons}</Focusable>
           <Focusable className="hs-lower" flow-children="row">
             {panels}
+            {loading && <div className="hs-shots">{[0, 1, 2, 3].map((i) => <div key={i} className="hs-shot hs-load" />)}</div>}
             {media.length > 0 && (
               <Focusable className="hs-shots" flow-children="row">
                 {media.map((m) => (
                   <Focusable key={m.url} className="hs-shot" focusClassName={FOCUSED} noFocusRing onActivate={() => setCinema((c) => !c)}
                     onOKActionDescription={cinema ? "Verkleinern" : "Vollbild"} {...({ "data-kind": m.kind, "data-url": m.url } as any)}>
                     <img src={m.thumb} draggable={false} />
-                    {m.kind === "trailer" && <i className="hs-play" />}
+                    {m.kind !== "shot" && <i className="hs-play" />}
                   </Focusable>
                 ))}
               </Focusable>

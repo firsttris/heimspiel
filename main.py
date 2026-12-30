@@ -11,7 +11,11 @@ import shutil
 import signal
 import ssl
 import subprocess
+import tempfile
+import threading
+import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import decky
 
@@ -23,6 +27,11 @@ STORES = os.path.join(DATA, "stores")
 RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 INSTALL = os.path.join(RUNTIME, "install.json")
 LOG = os.path.join(RUNTIME, "install.log")
+LIBRARY = os.path.join(RUNTIME, "bibliothek.json")
+LIBRARY_MAX_AGE_S = 3600
+CONSOLES = os.path.join(RUNTIME, "konsolen.json")
+MINE = os.path.join(RUNTIME, "konsolen-meine.json")
+START = os.path.join(RUNTIME, "start.json")
 CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -42,10 +51,14 @@ def env() -> dict:
 
 
 def cli(*args: str, timeout: int = 30):
-    run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), capture_output=True, text=True, timeout=timeout)
-    if run.returncode != 0:
-        raise RuntimeError(run.stderr.strip()[-300:] or f"Laufzeit endete mit {run.returncode}")
-    return json.loads(run.stdout)
+    # Dateien statt Leitungen: Ein Hilfsprozess des AppImages hält sie nach der Antwort noch sechs Sekunden offen.
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout)
+        out.seek(0)
+        err.seek(0)
+        if run.returncode != 0:
+            raise RuntimeError(err.read().decode(errors="replace").strip()[-300:] or f"Laufzeit endete mit {run.returncode}")
+        return json.load(out)
 
 
 def read_json(path: str, default):
@@ -72,15 +85,47 @@ def download(url: str) -> bytes:
         return r.read(20_000_000)
 
 
+def library_state() -> str:
+    """Ändert sich, sobald Laufzeit etwas gespeichert hat oder aktualisiert wurde."""
+    files = [CONFIG, os.path.realpath(LAUFZEIT), *glob.glob(f"{DATA}/*.json"), *glob.glob(f"{STORES}/*/*.json"), *glob.glob(f"{STORES}/*/*/*.json")]
+    seen = []
+    for path in sorted(files):
+        try:
+            info = os.stat(path)
+            seen.append(f"{path}:{info.st_size}:{info.st_mtime_ns}")
+        except OSError:
+            pass
+    return "|".join(seen)
+
+
+library_lock = threading.Lock()
+library_seen = {"state": "", "at": 0.0}
+
+
 def library() -> list:
+    """Jede Frage startet Laufzeit zweimal; gefragt wird deshalb nur, wenn sich etwas geändert hat."""
+    with library_lock:
+        state = library_state()
+        if state == library_seen["state"] and time.monotonic() - library_seen["at"] < LIBRARY_MAX_AGE_S:
+            return read_json(LIBRARY, [])
+        found = read_library()
+        if found:
+            write_json(LIBRARY, found)
+            library_seen.update(state=state, at=time.monotonic())
+        return found
+
+
+def read_library() -> list:
     covers = {}
     for store in ("epic", "gog", "amazon"):
         for g in read_json(f"{STORES}/{store}/library.json", []):
             covers[f"{store}:{g['app_name']}"] = g.get("cover_url")
-    games = {g["id"]: g for g in cli("game", "list")}
+    with ThreadPoolExecutor(2) as both:
+        listed, everything = both.submit(cli, "game", "list"), both.submit(cli, "library", "list")
+        games, everything = {g["id"]: g for g in listed.result()}, everything.result()
     chosen = (read_json(CONFIG, {}).get("library") or {}).get("steam_apps") or {}
     out = []
-    for g in cli("library", "list"):
+    for g in everything:
         if g.get("hidden"):
             continue
         game = games.get(g.get("game_id"), {})
@@ -254,12 +299,225 @@ def cancel_install():
         os.kill(int(pid), signal.SIGTERM)
 
 
+class ConsoleService:
+    """Spricht mit dist/dienst.py, das ES-DE liest und Bilder ausliefert."""
+
+    def __init__(self):
+        script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/dienst.py")
+        self.log = open(os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "konsolen.log"), "w", encoding="utf-8")
+        self.proc = subprocess.Popen(
+            ["/usr/bin/python3", script, HOME, RUNTIME, decky.DECKY_PLUGIN_SETTINGS_DIR],
+            env=env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True,
+        )
+        self.url = json.loads(self.proc.stdout.readline())
+
+    def call(self, name: str, *args) -> dict:
+        """{"result": …} oder {"error": …} mit einem Text zum Anzeigen."""
+        request = urllib.request.Request(f"{self.url}/{name}", data=json.dumps(args).encode())
+        try:
+            with urllib.request.urlopen(request, timeout=60) as r:
+                return json.load(r)
+        except OSError as e:
+            decky.logger.error(f"Konsolen, {name}: {e}")
+            return {"error": "Der Server antwortet nicht. Ist er an?"}
+
+    def close(self):
+        self.proc.kill()
+        self.log.close()
+
+
+def consoles(service: ConsoleService, cached: bool) -> dict:
+    if cached:
+        return {"consoles": read_json(CONSOLES, [])}
+    answer = service.call("consoles")
+    if "error" in answer:
+        return {"consoles": read_json(CONSOLES, []), "error": answer["error"]}
+    write_json(CONSOLES, answer["result"])
+    return {"consoles": answer["result"]}
+
+
+def console_mine(service: ConsoleService, cached: bool) -> list:
+    """Zuletzt gespielte Spiele und Favoriten; ist der Server aus, die zuletzt bekannten."""
+    answer = {} if cached else service.call("mine")
+    if "result" not in answer:
+        return read_json(MINE, [])
+    write_json(MINE, answer["result"])
+    return answer["result"]
+
+
+def console_games(service: ConsoleService, console: str) -> dict:
+    answer = service.call("games", console)
+    return {"games": answer.get("result", []), "error": answer.get("error")}
+
+
+def launch(service: ConsoleService, *call) -> dict:
+    """Legt den Startbefehl für starten.py bereit und gibt zurück, womit Steam es aufruft."""
+    answer = service.call(*call)
+    if "error" in answer:
+        return answer
+    write_json(START, answer["result"]["job"])
+    art = {}
+    for name, source in answer["result"]["art"].items():
+        try:
+            art[name] = image(source) if source else None
+        except OSError as e:
+            decky.logger.warning(f"Startbild {name}: {e}")
+    script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/starten.py")
+    return {"script": f'"{script}" "{RUNTIME}"', "art": {k: v for k, v in art.items() if v}}
+
+
 class Plugin:
+    async def _main(self):
+        os.makedirs(RUNTIME, exist_ok=True)
+        # Eigene Helfer: ein nicht erreichbarer Server soll Laufzeit nicht mit blockieren.
+        self.pool = ThreadPoolExecutor(4)
+        self.service = await self._console(ConsoleService)
+
+    async def _unload(self):
+        self.service.close()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    async def _console(self, fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(self.pool, fn, *args)
+
+    async def media_url(self) -> str:
+        return self.service.url
+
+    async def consoles(self, cached: bool) -> dict:
+        return await self._console(consoles, self.service, cached)
+
+    async def console_games(self, console: str) -> dict:
+        return await self._console(console_games, self.service, console)
+
+    async def console_mine(self, cached: bool) -> list:
+        return await self._console(console_mine, self.service, cached)
+
+    async def console_scenes(self, console: str) -> list:
+        return (await self._console(self.service.call, "scenes", console)).get("result", [])
+
+    async def console_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "search", text)
+
+    async def console_same(self, name: str) -> dict:
+        return await self._console(self.service.call, "same", name)
+
+    async def console_details(self, system: str, path: str) -> dict:
+        return await self._console(self.service.call, "details", system, path)
+
+    async def console_favorite(self, system: str, path: str, on: bool):
+        await self._console(self.service.call, "favorite", system, path, on)
+
+    async def console_launch(self, system: str, path: str) -> dict:
+        return await self._console(launch, self.service, "launch", system, path)
+
+    async def films(self, cached: bool) -> dict:
+        return await self._console(self.service.call, "films", cached)
+
+    async def film(self, title: int) -> dict:
+        return await self._console(self.service.call, "film", title)
+
+    async def film_launch(self, title: int, file: int, name: str, start: float) -> dict:
+        return await self._console(launch, self.service, "film_launch", title, file, name, start)
+
+    async def film_trailer(self, title: int, name: str, url: str) -> dict:
+        return await self._console(launch, self.service, "film_trailer", title, name, url)
+
+    async def film_stands(self) -> dict:
+        return await self._console(self.service.call, "film_stands")
+
+    async def film_mark(self, file: int, watched: bool) -> dict:
+        return await self._console(self.service.call, "film_mark", file, watched)
+
+    async def film_setup(self, url: str | None, token: str | None) -> dict:
+        return await self._console(self.service.call, "film_setup", url, token)
+
+    async def tv_channels(self, cached: bool, force: bool = False) -> dict:
+        return await self._console(self.service.call, "tv_channels", cached, force)
+
+    async def tv_channel(self, channel_id: str) -> dict:
+        return await self._console(self.service.call, "tv_channel", channel_id)
+
+    async def tv_favorite(self, channel_id: str, on: bool) -> dict:
+        return await self._console(self.service.call, "tv_favorite", channel_id, on)
+
+    async def tv_move_favorite(self, channel_id: str, delta: int) -> dict:
+        return await self._console(self.service.call, "tv_move_favorite", channel_id, delta)
+
+    async def tv_guide(self, ids: list) -> dict:
+        return await self._console(self.service.call, "tv_guide", ids)
+
+    async def tv_launch(self, channel_id: str, queue_ids: list | None = None) -> dict:
+        return await self._console(launch, self.service, "tv_launch", channel_id, queue_ids)
+
+    async def tv_setup(self, packs: list | None, custom_url: str | None, custom_epg: str | None) -> dict:
+        return await self._console(self.service.call, "tv_setup", packs, custom_url, custom_epg)
+
+    async def mediathek_list(self, cached: bool, channel: str = "") -> dict:
+        return await self._console(self.service.call, "mediathek_list", cached, channel)
+
+    async def mediathek_show(self, channel: str, topic: str) -> dict:
+        return await self._console(self.service.call, "mediathek_show", channel, topic)
+
+    async def mediathek_favorite(self, item_id: str, on: bool) -> dict:
+        return await self._console(self.service.call, "mediathek_favorite", item_id, on)
+
+    async def mediathek_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "mediathek_search", text)
+
+    async def mediathek_details(self, item_id: str) -> dict:
+        return await self._console(self.service.call, "mediathek_details", item_id)
+
+    async def mediathek_mark(self, item_id: str, seen: bool) -> dict:
+        return await self._console(self.service.call, "mediathek_mark", item_id, seen)
+
+    async def mediathek_launch(self, item_id: str, again: bool = False) -> dict:
+        return await self._console(launch, self.service, "mediathek_launch", item_id, again)
+
+    async def film_lookup(self, kind: str, imdb: str, cached: bool = False) -> dict:
+        return await self._console(self.service.call, "film_lookup", kind, imdb, cached)
+
+    async def stremio_setup(self, email: str | None, password: str | None, logout: bool = False, refresh: bool = False) -> dict:
+        return await self._console(self.service.call, "stremio_setup", email, password, logout, refresh)
+
+    async def stremio_home(self, cached: bool) -> dict:
+        return await self._console(self.service.call, "stremio_home", cached)
+
+    async def stremio_sync(self) -> dict:
+        return await self._console(self.service.call, "stremio_sync")
+
+    async def stremio_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "stremio_search", text)
+
+    async def stremio_details(self, kind: str, item_id: str) -> dict:
+        return await self._console(self.service.call, "stremio_details", kind, item_id)
+
+    async def stremio_streams(self, kind: str, video_id: str) -> dict:
+        return await self._console(self.service.call, "stremio_streams", kind, video_id)
+
+    async def stremio_library(self, kind: str, item_id: str, add: bool) -> dict:
+        return await self._console(self.service.call, "stremio_library", kind, item_id, add)
+
+    async def stremio_mark(self, kind: str, item_id: str, video_id: str, seen: bool) -> dict:
+        return await self._console(self.service.call, "stremio_mark", kind, item_id, video_id, seen)
+
+    async def stremio_launch(self, kind: str, item_id: str, video_id: str, stream: str | None, name: str, again: bool = False) -> dict:
+        return await self._console(launch, self.service, "stremio_launch", kind, item_id, video_id, stream, name, again)
+
+    async def stremio_trailer(self, item_id: str, name: str, url: str) -> dict:
+        return await self._console(launch, self.service, "stremio_trailer", item_id, name, url)
+
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 
+    async def youtube_installed(self) -> bool:
+        return os.path.isdir(os.path.join(HOME, ".local/share/flatpak/app/rocks.shy.VacuumTube"))
+
     async def available(self) -> bool:
         return os.path.exists(LAUFZEIT)
+
+    async def library_cached(self) -> list:
+        return read_json(LIBRARY, [])
 
     async def library(self) -> list:
         return await self._call(library)

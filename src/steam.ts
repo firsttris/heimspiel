@@ -1,6 +1,11 @@
 // Zugriff auf Steams interne Objekte. Vorgehen angelehnt an decky-ps5-dashboard (MIT, kromossomo).
 import { Navigation, Router } from "@decky/ui";
 
+import type { Own } from "./konsolen";
+import type { FilmSub } from "./filme";
+import type { StremioSub } from "./stremio";
+import type { MediaSub } from "./mediathek";
+import type { TvSub } from "./tv";
 import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, openStoreGame } from "./laufzeit";
 
 export interface App {
@@ -16,7 +21,12 @@ export interface App {
   metacritic_score?: number;
   /** Gesetzt bei Store-Spielen aus Laufzeit, die noch nicht installiert sind; Steam kennt sie nicht. */
   store?: Entry;
+  /** Gesetzt bei Konsolen und Konsolenspielen. */
+  own?: Own;
 }
+
+/** Der eine Steam-Eintrag, über den alle Konsolenspiele starten. */
+export const ROM_LAUNCHER = "Konsolenspiel";
 
 declare const collectionStore: any;
 declare const appStore: any;
@@ -29,17 +39,22 @@ const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 
 const LAUFZEIT = /^laufzeit$/i;
 const ESDE = /^(es-de|emulationstation)/i;
+export const YOUTUBE = /^youtube$/i;
 
-export type ViewId = "all" | "installed" | "laufzeit" | "consoles" | "favorites";
-/** Auswahl im Reiter Laufzeit. */
-export type Sub = "all" | "installed" | Exclude<Source, "local">;
+export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "films" | "tv" | "media" | "favorites";
+/** Auswahl in den Reitern Stores, Filme & Serien, Live-TV und Mediathek. */
+export type Sub = FilmSub | StremioSub | TvSub | MediaSub | "installed" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
 export const VIEWS: { id: ViewId; label: string }[] = [
-  { id: "all", label: "Alle Spiele" },
+  { id: "recent", label: "Zuletzt" },
   { id: "installed", label: "Installiert" },
-  { id: "laufzeit", label: "Laufzeit" },
+  { id: "steam", label: "Steam" },
+  { id: "stores", label: "Stores" },
   { id: "consoles", label: "Konsolen" },
+  { id: "films", label: "Filme & Serien" },
+  { id: "tv", label: "Live-TV" },
+  { id: "media", label: "Mediathek" },
   { id: "favorites", label: "Favoriten" },
 ];
 
@@ -55,7 +70,7 @@ function isForeign(a: App): boolean {
 
 function collection(id: string): App[] {
   try {
-    return [...(collectionStore.GetCollection(id)?.visibleApps ?? [])].filter((a: App) => !isForeign(a));
+    return [...(collectionStore.GetCollection(id)?.visibleApps ?? [])].filter((a: App) => !isForeign(a) && !(isShortcut(a) && a.display_name === ROM_LAUNCHER));
   } catch {
     return [];
   }
@@ -72,41 +87,86 @@ function storeApp(e: Entry): App {
   return app;
 }
 
-/** Welche Auswahl der Reiter Laufzeit gerade bietet. */
+/** Welche Auswahl der Reiter Stores gerade bietet. */
 export function subsFor(): { id: Sub; label: string }[] {
   const stores = (["epic", "gog", "amazon"] as const).filter((s) => allEntries().some((e) => e.source === s));
   return [{ id: "all", label: "Alles" }, { id: "installed", label: "Installiert" }, ...stores.map((id) => ({ id, label: SOURCE_NAMES[id] }))];
 }
 
 const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base" });
-const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b);
+export const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b);
 
 export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
   const order = sort === "name" ? byName : byRecent;
-  const list = collection(view === "favorites" ? "favorite" : "type-games").sort(order);
+  const list = collection(view === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
+  if (view === "recent") return list.filter(isPlayed);
   if (view === "installed") return list.filter(isPlayable);
-  if (view === "consoles") return list.filter((a) => isShortcut(a) && ESDE.test(a.display_name));
-  if (view !== "laufzeit") return list;
+  if (view === "consoles" || view === "films" || view === "tv" || view === "media") return [];
+  if (view === "steam") return list.filter((a) => !isShortcut(a));
+  if (view !== "stores") return list;
 
+  // Alles, was nicht aus Steam kommt: die Spiele der Stores und selbst eingerichtete.
   const entries = allEntries().filter((e) => sub === "all" || sub === "installed" || e.source === sub);
   const ids = new Set(entries.map(appidOf));
-  const launcher = sub === "all" ? list.filter((a) => isShortcut(a) && LAUFZEIT.test(a.display_name)) : [];
-  const ready = list.filter((a) => ids.has(a.appid));
+  const mixed = sub === "all" || sub === "installed";
+  const ready = list.filter((a) => (mixed ? isShortcut(a) : ids.has(a.appid)));
   const store = sub === "installed" ? [] : entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
-  return [...launcher, ...ready, ...store];
+  return [...ready, ...store];
 }
 
+const isFront = (a: App) => !!a.own?.front;
+const isPlayed = (a: App) => !!a.rt_last_time_played;
+const isSetUp = (a: App) => !a.store;
+const isNoRom = (a: App) => !a.own;
+const isNoRomOrPlayed = (a: App) => isNoRom(a) || isPlayed(a);
+/** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
+export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
+  if (view === "stores" && sub !== "installed") return isSetUp;
+  if (view === "films" || view === "tv" || view === "media") return sort === "recent" ? isFront : undefined;
+  if (view === "favorites") return sort === "recent" ? isNoRomOrPlayed : isNoRom;
+  return sort === "recent" ? isPlayed : undefined;
+}
+
+/** In der Reihenfolge, in der sie oben stehen. */
+const LAUNCHERS = [["laufzeit", LAUFZEIT], ["esde", ESDE], ["youtube", YOUTUBE]] as const;
+export type Launcher = (typeof LAUNCHERS)[number][0];
+
 /** Programme statt Spiele: A öffnet sie sofort. */
-export const isLauncher = (a: App) => isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
+export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && LAUNCHERS.some(([, name]) => name.test(a.display_name));
+
+/** Laufzeit, ES-DE und YouTube: Programme, die nicht zwischen den Spielen stehen, sondern oben neben den Reitern. */
+export function launchers(): { app: App; kind: Launcher }[] {
+  const apps = collection("type-games").filter(isLauncher);
+  return LAUNCHERS.flatMap(([kind, name]) => apps.filter((a) => name.test(a.display_name)).map((app) => ({ app, kind })));
+}
+
+/**
+ * Steam legt beim Start die Seite des Eintrags obenauf. Danach soll man dort stehen, wo man gestartet hat:
+ * nach Laufzeit, ES-DE oder YouTube auf der Startseite, nach Filmen, Sendern und Konsolenspielen auf deren Seite.
+ */
+export function watchLaunchers(): () => void {
+  const sub = SteamClient.GameSessions.RegisterForAppLifetimeNotifications((n: { unAppID: number; bRunning: boolean }) => {
+    const own = getApp(n.unAppID)?.display_name === ROM_LAUNCHER;
+    if (n.bRunning || !(own || launchers().some((l) => l.app.appid === n.unAppID))) return;
+    window.setTimeout(() => {
+      const path = (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.m_history?.location?.pathname;
+      if (path !== `/library/app/${n.unAppID}`) return;
+      if (own) Navigation.NavigateBack();
+      else Navigation.Navigate("/library/home");
+    }, 500);
+  });
+  return () => sub?.unregister?.();
+}
 
 export function badge(a: App): string | undefined {
+  if (a.own) return a.own.badge;
   if (a.store) return SOURCE_NAMES[a.store.source];
-  if (!isLauncher(a)) return undefined;
-  return LAUFZEIT.test(a.display_name) ? "Laufzeit" : "Konsolen";
+  return undefined;
 }
 
 /** Beschriftung für A und den großen Knopf. */
 export function actionLabel(a: App): string {
+  if (a.own) return a.own.action;
   if (isRunning(a)) return "Fortsetzen";
   if (isLauncher(a)) return "Öffnen";
   return isPlayable(a) ? "Spielen" : "Installieren";
@@ -124,14 +184,14 @@ function custom(fn: string, a: App): string[] {
 const asset = (a: App, file: string) =>
   isShortcut(a) || a.store ? [] : [`/assets/${a.appid}/${file}`, `${CDN}/${a.appid}/${file}`];
 
-export const coverUrls = (a: App) => [
+export const coverUrls = (a: App): string[] => a.own?.covers ?? [
   ...(a.store?.cover ? [a.store.cover] : []),
   ...custom("GetCustomVerticalCapsuleURLs", a),
   ...custom("GetCachedVerticalCapsuleURL", a),
   ...asset(a, "library_600x900.jpg"),
 ];
-export const heroUrls = (a: App) => [...custom("GetCustomHeroImageURLs", a), ...asset(a, "library_hero.jpg")];
-export const logoUrls = (a: App) => [...custom("GetCustomLogoImageURLs", a), ...asset(a, "logo.png")];
+export const heroUrls = (a: App): string[] => a.own?.heroes ?? [...custom("GetCustomHeroImageURLs", a), ...asset(a, "library_hero.jpg")];
+export const logoUrls = (a: App): string[] => a.own?.logos ?? [...custom("GetCustomLogoImageURLs", a), ...asset(a, "logo.png")];
 
 export function isRunning(a: App): boolean {
   try {
@@ -141,7 +201,7 @@ export function isRunning(a: App): boolean {
   }
 }
 
-export const openDetails = (a: App) => (a.store ? openStoreGame(a.store) : Navigation.Navigate(`/library/app/${a.appid}`));
+export const openDetails = (a: App) => (a.own ? a.own.open() : a.store ? openStoreGame(a.store) : Navigation.Navigate(`/library/app/${a.appid}`));
 
 export const getApp = (appid: number): App | undefined => {
   try {
@@ -153,6 +213,7 @@ export const getApp = (appid: number): App | undefined => {
 
 /** Startet, setzt fort oder installiert, je nachdem was gerade geht. */
 export function play(a: App) {
+  if (a.own) return a.own.play();
   if (a.store) return openStoreGame(a.store);
   try {
     if (!isPlayable(a)) SteamClient.Installs.OpenInstallWizard([a.appid]);
@@ -169,6 +230,7 @@ export function progress(a: App): number | undefined {
 }
 
 export function isFavorite(a: App): boolean {
+  if (a.own) return !!a.own.favorite;
   try {
     return !!collectionStore.BIsFavorite(a.appid);
   } catch {
@@ -220,25 +282,27 @@ export function onLaunch(a: App, on: { start: () => void; end: () => void; ask: 
 
 export const playtime = (min: number) => (min >= 60 ? `${Math.round(min / 60)} Std.` : `${min} Min.`);
 
+export function lastPlayed(last: number): string {
+  if (!last) return "Noch nicht gespielt";
+  const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
+  const days = last >= midnight ? 0 : Math.ceil((midnight - last) / 86400);
+  const when =
+    days === 0 ? "heute" : days === 1 ? "gestern" : days < 30 ? `vor ${days} Tagen` : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  return `Zuletzt gespielt: ${when}`;
+}
+
 export function statusText(a: App): string {
+  if (a.own) return a.own.status;
   if (a.store) return `${SOURCE_NAMES[a.store.source]}  ·  Nicht installiert`;
-  const parts: string[] = [];
-  const last = a.rt_last_time_played ?? 0;
-  if (last) {
-    const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
-    const days = last >= midnight ? 0 : Math.ceil((midnight - last) / 86400);
-    parts.push(
-      "Zuletzt gespielt: " +
-        (days === 0
-          ? "heute"
-          : days === 1
-            ? "gestern"
-            : days < 30
-              ? `vor ${days} Tagen`
-              : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" })),
-    );
-  } else parts.push("Noch nicht gespielt");
+  const parts = [lastPlayed(a.rt_last_time_played ?? 0)];
   if (a.minutes_playtime_forever) parts.push(playtime(a.minutes_playtime_forever));
   if (!isPlayable(a)) parts.push("Nicht installiert");
   return parts.join("  ·  ");
 }
+
+/** Gruppen zum Springen: was vorn steht, danach die Anfangsbuchstaben. */
+export const FRONT = "★";
+export const letterOf = (name: string) => {
+  const c = name.trim().normalize("NFD")[0]?.toUpperCase() ?? "#";
+  return /[A-Z]/.test(c) ? c : "#";
+};

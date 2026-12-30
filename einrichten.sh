@@ -1,8 +1,22 @@
 #!/bin/bash
-# Auf dem Gerät mit sudo ausführen: legt das Backend in Deckys Plugin-Ordner und startet Decky neu.
+# Auf einem neuen Gerät einmal mit sudo ausführen: installiert Decky, falls es fehlt, und richtet Heimspiel ein.
+# Danach das Gerät neu starten. Spätere Fassungen spielt deploy.sh ohne sudo auf.
 set -e
+: "${SUDO_USER:?Bitte mit sudo ausführen}"
 here="$(cd "$(dirname "$0")" && pwd)"
-target=/home/deck/homebrew/plugins/Heimspiel
-install -o deck -g deck -m 644 "$here/main.py" "$target/main.py"
+home="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+target="$home/homebrew/plugins/Heimspiel"
+if [ ! -x "$home/homebrew/services/PluginLoader" ]; then
+  installer="$(mktemp -d)/install_release.sh"
+  curl -fL https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/download/install_release.sh -o "$installer"
+  bash "$installer"
+fi
+[ -x "$home/homebrew/services/PluginLoader" ] || { echo "Decky ließ sich nicht installieren."; exit 1; }
+mkdir -p "$target"
+install -m 644 "$here/plugin.json" "$target/"
+# Diese Teile darf deploy.sh später ohne sudo ersetzen
+install -d -o "$SUDO_USER" -g "$SUDO_USER" "$target/dist"
+install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here/main.py" "$here/package.json" "$target/"
+install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/index.js "$here"/dist/*.py "$target/dist/"
 systemctl restart plugin_loader
-echo "Heimspiel ist eingerichtet."
+echo "Heimspiel ist eingerichtet. Bitte das Gerät jetzt neu starten."

@@ -12,7 +12,7 @@ const ASSETS = "https://shared.akamai.steamstatic.com/store_item_assets/steam/ap
 /** Seite für ein Store-Spiel, das noch nicht installiert ist. */
 function StoreDetail({ entry }: { entry: Entry }) {
   const { install } = useLaufzeit();
-  const info = useInfo({ name: entry.name, entry });
+  const { info, loading } = useInfo({ name: entry.name, entry });
   const [free, setFree] = useState(0);
   const mine = install?.key === entry.key ? install : undefined;
   const running = mine?.state === "running";
@@ -40,6 +40,7 @@ function StoreDetail({ entry }: { entry: Entry }) {
       logos={steam ? [`${ASSETS}/${steam}/logo.png`] : []}
       meta={`${SOURCE_NAMES[entry.source]}  ·  Nicht installiert${free ? `  ·  ${sizeText(free)} frei` : ""}`}
       info={info}
+      loading={loading}
       status={
         <>
           {(running || finishing) && <div className="hs-bar hs-wide"><i style={{ width: `${mine!.percent}%` }} /></div>}

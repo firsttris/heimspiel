@@ -18,12 +18,19 @@ export class Fallback extends Component<{ fallback: ReactNode; children: ReactNo
 }
 
 /** Probiert die Bildadressen der Reihe nach durch. */
-export function Art({ urls, className, fallback }: { urls: string[]; className?: string; fallback?: ReactNode }) {
+/** `wait` steht da, bis das Bild geladen ist. */
+export function Art({ urls, className, fallback, wait }: { urls: string[]; className?: string; fallback?: ReactNode; wait?: ReactNode }) {
   const [i, setI] = useState(0);
+  const [ready, setReady] = useState(false);
   const key = urls.join("|");
   useEffect(() => setI(0), [key]);
   if (i >= urls.length) return <>{fallback ?? null}</>;
-  return <img className={className} src={urls[i]} loading="lazy" decoding="async" draggable={false} onError={() => setI(i + 1)} />;
+  return (
+    <>
+      {!ready && wait}
+      <img className={className} src={urls[i]} loading="lazy" decoding="async" draggable={false} onLoad={() => setReady(true)} onError={() => setI(i + 1)} />
+    </>
+  );
 }
 
 export function Btn({ main, first, onActivate, children }: { main?: boolean; first?: boolean; onActivate: () => void; children: ReactNode }) {
@@ -33,3 +40,13 @@ export function Btn({ main, first, onActivate, children }: { main?: boolean; fir
     </Focusable>
   );
 }
+
+/** Platzhalter für Text, der noch geladen wird. */
+export const Lines = () => (
+  <div className="hs-lines">
+    <i className="hs-load" style={{ width: "34%" }} />
+    <i className="hs-load" style={{ width: "96%" }} />
+    <i className="hs-load" style={{ width: "90%" }} />
+    <i className="hs-load" style={{ width: "62%" }} />
+  </div>
+);

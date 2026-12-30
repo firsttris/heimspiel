@@ -1,0 +1,159 @@
+import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
+import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { onUp, upward } from "./Bar";
+import { Art, Btn } from "./common";
+import { Ghosts, Items, Jump, Layout, frame } from "./Items";
+import { Side } from "./Side";
+import { App, FRONT, actionLabel, coverUrls, heroUrls, letterOf, logoUrls, openDetails, play, statusText } from "./steam";
+import { CSS } from "./styles";
+
+/** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
+const HERO_DELAY_MS = 120;
+
+/** Welche von zwei Ansichten ein Bereich zeigt; gemerkt, auch über einen Neustart. Die erste gilt am Anfang. */
+export function useLayout<T extends string = Layout>(area: string, pair: readonly [T, T] = ["grid", "list"] as any): [T, () => void] {
+  const key = `heimspiel-ansicht-${area}`;
+  const [layout, setLayout] = useState<T>(() => (localStorage.getItem(key) === pair[1] ? pair[1] : pair[0]));
+  const toggle = useCallback(
+    () =>
+      setLayout((old) => {
+        const next = old === pair[1] ? pair[0] : pair[1];
+        localStorage.setItem(key, next);
+        return next;
+      }),
+    [key],
+  );
+  return [layout, toggle];
+}
+
+interface Props {
+  apps: App[];
+  /** Ändert sich, wenn die Auswahl neu beginnt; der Fokus springt dann auf `start`. */
+  gridKey: string;
+  start?: number;
+  /** L2 und R2 springen zum vorigen und nächsten Anfangsbuchstaben. */
+  letters?: boolean;
+  /** Was vor dem Alphabet steht, etwa zuletzt gespielte Spiele. */
+  front?: (a: App) => boolean;
+  layout?: Layout;
+  onLayout?: () => void;
+  /** Wohin die Menütaste umschaltet, etwa „Als Liste“. */
+  layoutLabel?: string;
+  onPick: (appid: number) => void;
+  onSort?: () => void;
+  /** Was Y tut, wenn nicht sortieren. */
+  sortLabel?: string;
+  onButtonDown: (e: GamepadEvent) => void;
+  /** Weitere Tasten für Steams Leiste unten. */
+  hints?: Record<number, string>;
+  tabs: ReactNode;
+  empty: string;
+  /** Es kommen noch Spiele nach. */
+  loading?: boolean;
+  ratio?: number;
+  /** Favoriten mit Stern markieren; überflüssig, wo nur Favoriten stehen. */
+  stars?: boolean;
+  /** Es wird gerade getippt: kein großes Bild, die Treffer stehen über der Bildschirmtastatur. */
+  typing?: boolean;
+  /** Mit Leiste darüber: B und Hoch führen hinauf. */
+  home?: boolean;
+}
+
+/** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home }: Props) {
+  const [picked, setPicked] = useState(start);
+  const [hero, setHero] = useState<App | undefined>();
+
+  const app = apps.find((a) => a.appid === picked) ?? apps.find((a) => a.appid === start) ?? apps[0];
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHero(app), HERO_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [app]);
+  /** Sofort aktuell, auch wenn mehrere Sprünge schneller kommen, als gezeichnet wird. */
+  const at = useRef(start);
+  useEffect(() => {
+    at.current = start;
+    setPicked(start);
+  }, [gridKey]);
+  const pick = useCallback((appid: number) => {
+    at.current = appid;
+    setPicked(appid);
+    onPick(appid);
+  }, [onPick]);
+
+  const [jump, setJump] = useState<Jump>();
+  const groupOf = (a: App) => (front?.(a) ? FRONT : letterOf(a.display_name));
+  /** Die Anfangsbuchstaben in gezeigter Reihenfolge, je mit dem ersten Spiel. */
+  const groups = useMemo(() => {
+    const found = new Map<string, number>();
+    if (letters) for (const a of apps) if (!found.has(groupOf(a))) found.set(groupOf(a), a.appid);
+    return [...found].map(([id, appid]) => ({ id, appid }));
+  }, [apps, letters, front]);
+  const here = app && groupOf(app);
+  const leap = (dir: number) => {
+    const now = apps.find((a) => a.appid === at.current) ?? apps[0];
+    if (!now || groups.length < 2) return;
+    const target = step(groups, groupOf(now), dir);
+    const { appid } = groups.find((g) => g.id === target)!;
+    pick(appid);
+    setJump((old) => ({ appid, n: (old?.n ?? 0) + 1 }));
+  };
+  const buttonDown = (e: GamepadEvent) => {
+    const button = e.detail?.button;
+    if (letters && button === GamepadButton.TRIGGER_LEFT) leap(-1);
+    else if (letters && button === GamepadButton.TRIGGER_RIGHT) leap(1);
+    else onButtonDown(e);
+  };
+
+  const list = layout === "list";
+  const text = app?.own?.text;
+  return (
+    <div className={`hs-root ${list ? "hs-aslist" : ""} ${typing ? "hs-typing" : ""}`}>
+      <style>{CSS}</style>
+      <div className="hs-back">
+        {hero && (
+          <div className={`hs-hero ${hero.own?.color ? "hs-glow" : ""}`} key={hero.appid} style={{ "--hs-tile": hero.own?.color } as CSSProperties}>
+            {hero.own?.color ? <Art urls={coverUrls(hero)} /> : <Art urls={heroUrls(hero)} />}
+          </div>
+        )}
+        <div className="hs-shade" />
+      </div>
+      <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={hints}>
+        {tabs}
+        {groups.length > 1 && (
+          <div className="hs-abc">
+            <span className="hs-key">L2</span>
+            {groups.map((g) => (
+              <span key={g.id} className={g.id === here ? "hs-on" : ""}>{g.id}</span>
+            ))}
+            <span className="hs-key">R2</span>
+          </div>
+        )}
+        {jump && <div className="hs-letter" key={jump.n}>{here}</div>}
+        {/* In der Liste liegt alles auf A und X; Knöpfe daneben wären nur ein Umweg. */}
+        {list && hero && <Side key={hero.appid} app={hero} />}
+        {!list && app && (
+          <div className="hs-info">
+            <Art className="hs-logo" key={app.appid} urls={logoUrls(app)} fallback={<div className="hs-title">{app.display_name}</div>} />
+            <div className="hs-meta">{statusText(app)}</div>
+            {text && <div className="hs-text">{text}</div>}
+            <Focusable className="hs-buttons" flow-children="row" {...(home ? { ...upward, onGamepadDirection: onUp } : {})}>
+              <Btn main onActivate={() => play(app)}>{actionLabel(app)}</Btn>
+              {!app.own?.direct && <Btn onActivate={() => openDetails(app)}>Details</Btn>}
+            </Focusable>
+          </div>
+        )}
+        {apps.length === 0 ? (
+          loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
+        ) : (
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars, home }} passive={typing} start={app?.appid ?? start} onPick={pick} />
+        )}
+      </Focusable>
+    </div>
+  );
+}
+
+/** Nächster oder voriger Eintrag einer Liste, am Ende wieder von vorn. */
+export const step = <T,>(list: { id: T }[], now: T, dir: number): T =>
+  list[(Math.max(0, list.findIndex((x) => x.id === now)) + dir + list.length) % list.length].id;

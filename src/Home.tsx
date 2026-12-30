@@ -1,211 +1,175 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { FaGamepad, FaYoutube } from "react-icons/fa";
 
-import {
-  App, Sort, Sub, VIEWS, ViewId, actionLabel, appsFor, badge, coverUrls, heroUrls, isLauncher, isPlayable, logoUrls, openDetails, play, statusText, subsFor,
-} from "./steam";
-import { Art, Btn, FOCUSED } from "./common";
+import { Bar, bar } from "./Bar";
+import { Browse, step, useLayout } from "./Browse";
+import { FOCUSED } from "./common";
+import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
+import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
-import { CSS } from "./styles";
+import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, useMediathek } from "./mediathek";
+import { field } from "./search";
+import { Guide } from "./Guide";
+import { STREMIO_SUBS, isStremioSub, loadStremio, stremioApps, useStremio } from "./stremio";
+import { Wheel } from "./Wheel";
+import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
+import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
-/** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
-const HERO_DELAY_MS = 120;
+const SHAPES = ["wheel", "grid"] as const;
+const TV_SHAPES = ["guide", "grid"] as const;
+const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
-const FEW = 4;
-/** So viele Karten über die gewählte hinaus werden gezeichnet; mehrere Hundert auf einmal wären träge. */
-const AHEAD = 60;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "all", sort: "recent", sub: "all" };
+const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number; media: Sort } = { view: "recent", sort: "recent", subs: {}, media: "name" };
+const subOf = (view: ViewId): Sub => memory.subs[view] ?? (view === "media" ? "" : "all");
 
-const Card = memo(function Card({ app, first, onSort }: { app: App; first: boolean; onSort: () => void }) {
-  const tag = badge(app);
-  const launcher = isLauncher(app);
-  return (
-    <Focusable
-      className={`hs-card ${isPlayable(app) ? "" : "hs-off"}`}
-      focusClassName={FOCUSED}
-      noFocusRing
-      preferredFocus={first}
-      onActivate={() => (launcher ? play(app) : openDetails(app))}
-      onOKActionDescription={launcher ? "Öffnen" : "Ansehen"}
-      onSecondaryButton={launcher || !isPlayable(app) ? undefined : () => play(app)}
-      onSecondaryActionDescription={launcher || !isPlayable(app) ? undefined : "Direkt starten"}
-      onOptionsButton={onSort}
-      onOptionsActionDescription="Sortieren"
-      {...({ "data-appid": app.appid } as any)}
-    >
-      <Art urls={coverUrls(app)} fallback={<div className="hs-noart">{app.display_name}</div>} />
-      {tag && <div className="hs-badge">{tag}</div>}
-    </Focusable>
-  );
-});
+/** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
+const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
 
-function scrollTo(grid: HTMLElement, el: HTMLElement) {
-  const g = grid.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  const top = g.height * 0.06;
-  const bottom = g.height * 0.8;
-  const delta = r.top - g.top < top ? r.top - g.top - top : r.bottom - g.top > bottom ? r.bottom - g.top - bottom : 0;
-  if (delta) grid.scrollBy({ top: delta, behavior: "smooth" });
+/** Reiter, in denen auch Konsolenspiele stehen. */
+const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
+
+function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
+  const apps = appsFor(view, sort, sub);
+  if (view === "consoles") return consoleApps();
+  if (view === "films") return isStremioSub(sub) ? stremioApps(sub, sort) : filmApps(sub as FilmSub, sort);
+  if (view === "tv") return tvApps(sub as TvSub, sort);
+  if (view === "media") return mediathekApps(memory.media);
+  if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
+  return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
 }
 
 export function Home() {
   const [view, setView] = useState<ViewId>(memory.view);
   const [sort, setSort] = useState<Sort>(memory.sort);
-  const [sub, setSub] = useState<Sub>(memory.sub);
-  const [apps, setApps] = useState<App[]>(() => appsFor(memory.view, memory.sort, memory.sub));
-  const { entries } = useLaufzeit();
-  const [picked, setPicked] = useState<number | undefined>(memory.appid);
-  const [hero, setHero] = useState<App | undefined>();
-  const root = useRef<HTMLDivElement>(null);
-  const gridNav = useRef<any>(null);
+  /** Die Mediathek ist zu groß, um sie nur nach Datum zu zeigen; darum merkt sie sich ihre eigene Sortierung. */
+  const [mediaSort, setMediaSort] = useState<Sort>(memory.media);
+  const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
+  const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
+  const [layout, toggleLayout] = useLayout("start");
+  const [filmLayout, toggleFilmLayout] = useLayout("filme");
+  const [mediaLayout, toggleMediaLayout] = useLayout("mediathek");
+  const [tvLayout, toggleTvLayout] = useLayout("tv", TV_SHAPES);
+  const [shape, toggleShape] = useLayout("konsolen", SHAPES);
+  const { entries, waiting: readingLaufzeit } = useLaufzeit();
+  const { version, error, ready, waiting: readingConsoles } = useKonsolen();
+  const films = useFilme();
+  const tv = useTv();
+  const mediathek = useMediathek();
+  const stremio = useStremio();
+  const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set));
+  // Ohne Namarr beginnt „Filme & Serien“ bei Stremio; das weiß man erst, wenn beide geantwortet haben.
+  const offered = view === "films" ? filmSubs(films.set, stremio.set) : [];
+  const sub = offered.length && !offered.some((x) => x.id === wantedSub) ? offered[0].id : wantedSub;
   memory.view = view;
   memory.sort = sort;
-  memory.sub = sub;
-  memory.appid = picked;
-  const first = useRef(memory.appid);
+  memory.subs[view] = wantedSub;
+
+  // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
+  useEffect(() => {
+    if (!ready || isMixed(memory.view)) void loadConsoles(ready);
+    void loadFilms(memory.view === "films");
+    void loadStremio(memory.view === "films");
+    void loadTv(memory.view === "tv");
+    if (memory.view === "media") void loadMediathek();
+    // Die nächste Suche fängt leer an.
+    field.set("");
+  }, []);
 
   // Liste aktuell halten; nur neu zeichnen, wenn sich wirklich etwas geändert hat.
   useEffect(() => {
-    const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}`).join();
-    const refresh = () => setApps((old) => ((next) => (key(next) === key(old) ? old : next))(appsFor(view, sort, sub)));
+    const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}:${a.own?.status}:${a.own?.progress}:${a.own?.seen}:${a.own?.favorite}`).join();
+    const refresh = () => setApps((old) => ((next) => (key(next) === key(old) ? old : next))(listFor(view, sort, sub)));
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, apps.length === 0]);
+  }, [view, sort, mediaSort, sub, entries, version, films.version, stremio.version, tv.version, mediathek.version, apps.length === 0]);
 
-  const app = apps.find((a) => a.appid === picked) ?? apps[0];
-  useEffect(() => {
-    const timer = window.setTimeout(() => setHero(app), HERO_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [app]);
-
-  // Steam setzt die Fokus-Klasse; das ist das verlässlichste Zeichen, welche Karte gewählt ist.
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const observer = new MutationObserver((records) => {
-      for (const { target } of records) {
-        const card = target as HTMLElement;
-        if (!card.dataset.appid || !card.classList.contains(FOCUSED)) continue;
-        setPicked(Number(card.dataset.appid));
-        if (card.parentElement) scrollTo(card.parentElement, card);
-      }
-    });
-    observer.observe(el, { subtree: true, attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-
-  // Beim Öffnen und nach einem Reiterwechsel gehört der Fokus ins Raster, nicht auf die Reiter.
-  const empty = apps.length === 0;
-  useEffect(() => {
-    if (empty) return;
-    const timer = window.setTimeout(() => gridNav.current?.TakeFocus?.(), 40);
-    return () => window.clearTimeout(timer);
-  }, [view, sort, sub, empty]);
-
-  const show = useCallback((v: ViewId, next: Sub = memory.sub) => {
-    setPicked(undefined);
-    first.current = undefined;
-    setApps(appsFor(v, memory.sort, next));
+  const show = useCallback((v: ViewId, next: Sub = subOf(v), follow = false) => {
+    bar.held = follow;
+    memory.appid = undefined;
+    setApps(listFor(v, memory.sort, next));
     setView(v);
     setSub(next);
-    if (v === "laufzeit") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
+    if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
+    if (v === "films") {
+      void loadFilms();
+      void loadStremio();
+    }
+    if (v === "tv") void loadTv();
+    if (v === "media") void loadMediathek(true, next);
+    if (v === "consoles" || isMixed(v)) void loadConsoles();
   }, []);
-  const subs = view === "laufzeit" ? subsFor() : [];
   const toggleSort = useCallback(() => {
-    setPicked(undefined);
-    first.current = undefined;
+    memory.appid = undefined;
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
+  const orderMedia = useCallback(() => {
+    memory.appid = undefined;
+    memory.media = memory.media === "name" ? "recent" : "name";
+    setMediaSort(memory.media);
+  }, []);
+  const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
+  const subs = view === "stores" ? subsFor() : view === "films" ? filmSubs(films.set, stremio.set) : view === "tv" ? tvSubs() : view === "media" ? MEDIATHEK_CHANNELS : [];
   const onButtonDown = (e: GamepadEvent) => {
-    const step = <T,>(list: { id: T }[], now: T, dir: number) => list[(Math.max(0, list.findIndex((x) => x.id === now)) + dir + list.length) % list.length].id;
     const button = e.detail?.button;
-    if (button === GamepadButton.BUMPER_LEFT) show(step(VIEWS, view, -1));
-    else if (button === GamepadButton.BUMPER_RIGHT) show(step(VIEWS, view, 1));
-    else if (subs.length && button === GamepadButton.TRIGGER_LEFT) show(view, step(subs, sub, -1));
-    else if (subs.length && button === GamepadButton.TRIGGER_RIGHT) show(view, step(subs, sub, 1));
+    if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
+    else if (button === GamepadButton.BUMPER_RIGHT) show(step(views, view, 1));
+    // L2 und R2 kommen hier nur an, solange es kein Alphabet zum Springen gibt.
+    else if (view === "media" && (button === GamepadButton.TRIGGER_LEFT || button === GamepadButton.TRIGGER_RIGHT)) orderMedia();
+    // Aus der Mitte einer langen Liste wäre der Weg nach oben zur Auswahl weit.
+    else if (subs.length && button === GamepadButton.SELECT) show(view, step<Sub>(subs as { id: Sub }[], sub, 1));
   };
 
-  const pickedIndex = Math.max(0, apps.findIndex((a) => a.appid === picked));
-  // In Schritten, damit nicht jede Bewegung alles neu zeichnet.
-  const limit = Math.ceil((pickedIndex + AHEAD) / AHEAD) * AHEAD;
-  const cards = useMemo(
-    () => apps.slice(0, limit).map((a, i) => <Card key={a.appid} app={a} first={apps.some((x) => x.appid === first.current) ? a.appid === first.current : i === 0} onSort={toggleSort} />),
-    [apps, limit, toggleSort],
+  const tabs = (
+    <>
+      <Bar views={views} view={view} subs={subs} sub={sub} onShow={show} subsClass={view === "media" ? "hs-mfilters" : ""}>
+        {launchers().map(({ app, kind }) => (
+          <Focusable key={app.appid} className={`hs-app hs-${kind}`} focusClassName={FOCUSED} noFocusRing onActivate={() => play(app)} onOKActionDescription="Öffnen">
+            <i>{kind === "laufzeit" ? <FaGamepad /> : kind === "youtube" ? <FaYoutube /> : "ES"}</i>
+            <span>{app.display_name} öffnen</span>
+          </Focusable>
+        ))}
+      </Bar>
+      {view === "consoles" && error && <div className="hs-warn">{error}</div>}
+      {view === "films" && !isStremioSub(sub) && films.error && <div className="hs-warn hs-under">{films.error}</div>}
+      {view === "films" && isStremioSub(sub) && stremio.error && <div className="hs-warn hs-under">{stremio.error}</div>}
+      {view === "tv" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
+      {view === "media" && mediathek.error && <div className="hs-warn hs-under">{mediathek.error}</div>}
+    </>
   );
-
+  const consoles = view === "consoles";
+  const media = view === "media";
+  const recent = view === "recent";
+  const discover = view === "films" && isStremioSub(sub) && sub !== "stremio";
+  // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
+  const early = isMixed(view) && !ready;
+  if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
+  if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
   return (
-    <div className="hs-root" ref={root}>
-      <style>{CSS}</style>
-      <div className="hs-back">
-        {hero && (
-          <div className="hs-hero" key={hero.appid}>
-            <Art urls={heroUrls(hero)} />
-          </div>
-        )}
-        <div className="hs-shade" />
-      </div>
-      <Focusable className="hs-content" flow-children="column" onButtonDown={onButtonDown}>
-        <Focusable className="hs-tabs" flow-children="row">
-          <span className="hs-key">L1</span>
-          {VIEWS.map((v) => (
-            <Focusable
-              key={v.id}
-              className={`hs-tab ${v.id === view ? "hs-on" : ""}`}
-              focusClassName={FOCUSED}
-              noFocusRing
-              onActivate={() => show(v.id)}
-            >
-              {v.label}
-            </Focusable>
-          ))}
-          <span className="hs-key">R1</span>
-        </Focusable>
-        {subs.length > 0 && (
-          <Focusable className="hs-subs" flow-children="row">
-            <span className="hs-key">L2</span>
-            {subs.map((x) => (
-              <Focusable
-                key={x.id}
-                className={`hs-sub ${x.id === sub ? "hs-on" : ""}`}
-                focusClassName={FOCUSED}
-                noFocusRing
-                onActivate={() => show(view, x.id)}
-              >
-                {x.label}
-              </Focusable>
-            ))}
-            <span className="hs-key">R2</span>
-          </Focusable>
-        )}
-        {app && (
-          <div className="hs-info">
-            <Art className="hs-logo" key={app.appid} urls={logoUrls(app)} fallback={<div className="hs-title">{app.display_name}</div>} />
-            <div className="hs-meta">{statusText(app)}</div>
-            <Focusable className="hs-buttons" flow-children="row">
-              <Btn main onActivate={() => play(app)}>
-                {actionLabel(app)}
-              </Btn>
-              <Btn onActivate={() => openDetails(app)}>Details</Btn>
-            </Focusable>
-          </div>
-        )}
-        {apps.length ? (
-          <Focusable
-            key={`${view}-${sort}-${sub}`}
-            className={`hs-grid ${apps.length <= FEW ? "hs-few" : ""}`}
-            flow-children="grid"
-            {...({ navRef: gridNav } as any)}
-          >
-            {cards}
-          </Focusable>
-        ) : (
-          <div className="hs-empty">Hier ist noch nichts.</div>
-        )}
-      </Focusable>
-    </div>
+    <Browse
+      apps={early ? [] : apps}
+      gridKey={`${view}-${media ? mediaSort : sort}-${sub}`}
+      letters={!consoles && !recent && !(media && mediaSort === "recent") && !(discover && sort === "recent")}
+      front={frontFor(view, media ? "recent" : sort, sub)}
+      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : layout}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : toggleLayout}
+      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : undefined}
+      start={memory.appid}
+      onPick={onPick}
+      onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}
+      sortLabel={media ? (mediaSort === "name" ? "Neueste zuerst" : "Von A bis Z") : undefined}
+      onButtonDown={onButtonDown}
+      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" ? "Bereich wechseln" : media ? "Sender wechseln" : "Store wechseln" } : undefined}
+      stars={view !== "favorites"}
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && (isStremioSub(sub) ? stremio.waiting : films.waiting)) || (view === "tv" && tv.waiting) || (media && mediathek.waiting)}
+      empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
+      ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" ? 1.35 : undefined}
+      tabs={tabs}
+      home
+    />
   );
 }

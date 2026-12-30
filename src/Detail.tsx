@@ -3,9 +3,17 @@ import { ReactNode, useEffect, useState } from "react";
 
 import { Btn, FOCUSED } from "./common";
 import { Local, loadLocal, sizeText } from "./details";
+import { RomPage } from "./ConsolePage";
+import { FilmPage } from "./FilmPage";
 import { GamePage, useInfo } from "./GamePage";
+import { Home } from "./Home";
+import { MediathekPage } from "./MediathekPage";
+import { TvPage } from "./TvPage";
+import { place } from "./konsolen";
 import { entryOf } from "./laufzeit";
-import { App, actionLabel, getApp, heroUrls, isFavorite, isLauncher, isRunning, isShortcut, logoUrls, onLaunch, play, playtime, progress, statusText, toggleFavorite } from "./steam";
+import { started } from "./start";
+import { tvPlace } from "./tv";
+import { App, ROM_LAUNCHER, actionLabel, getApp, heroUrls, isFavorite, isLauncher, isRunning, isShortcut, logoUrls, onLaunch, play, playtime, progress, statusText, toggleFavorite } from "./steam";
 
 const REFRESH_MS = 1000;
 const LAUNCH_MAX_MS = 60000;
@@ -16,7 +24,7 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
   const [favorite, setFavorite] = useState(() => isFavorite(app));
   const [, tick] = useState(0);
   const shortcut = isShortcut(app);
-  const info = useInfo(isLauncher(app) ? undefined : shortcut ? { name: app.display_name, entry: entryOf(app.appid) } : { steamId: app.appid, name: app.display_name });
+  const { info, loading } = useInfo(isLauncher(app) ? undefined : shortcut ? { name: app.display_name, entry: entryOf(app.appid) } : { steamId: app.appid, name: app.display_name });
 
   useEffect(() => {
     let alive = true;
@@ -49,6 +57,7 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
       logos={logoUrls(app)}
       meta={statusText(app)}
       info={info}
+      loading={loading}
       quiet={starting || isRunning(app)}
       buttons={
         <>
@@ -87,6 +96,12 @@ export function DetailPage({ original }: { original: ReactNode }) {
   const { appid } = useParams<{ appid: string }>();
   const [steamFor, setSteamFor] = useState<string>();
   const app = getApp(Number(appid));
+  // Steam springt beim Start auf den Sammeleintrag; gemeint ist, was darin läuft.
+  if (app?.display_name === ROM_LAUNCHER && started.page === "film") return <FilmPage />;
+  if (app?.display_name === ROM_LAUNCHER && started.page === "stremio") return <FilmPage key="stremio" stremio />;
+  if (app?.display_name === ROM_LAUNCHER && started.page === "tv") return tvPlace.guide ? <Home /> : <TvPage />;
+  if (app?.display_name === ROM_LAUNCHER && started.page === "mediathek") return <MediathekPage />;
+  if (app?.display_name === ROM_LAUNCHER && place.rom) return <RomPage />;
   if (!app || steamFor === appid) return <>{original}</>;
   return <Detail key={appid} app={app} onSteamPage={() => setSteamFor(appid)} />;
 }
