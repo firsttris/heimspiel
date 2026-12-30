@@ -3,7 +3,7 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import { FILM_ROUTE, Lookup, filmPlace, lookupTitle, minutes, ownedFilm, themeOf } from "./filme";
+import { FILM_ROUTE, Lookup, filmPlace, lookupTitle, minutes, ownedFilm, themeOf, watchingFilms } from "./filme";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
 import type { Folge, Quelle } from "./quelle";
@@ -13,7 +13,7 @@ import type { App } from "./steam";
 declare const SteamClient: any;
 
 export type StremioKind = "movie" | "series";
-export type StremioSub = "stremio" | "discover-movie" | "discover-series";
+export type StremioSub = "watching" | "discover-movie" | "discover-series";
 /** Was die Reihen zeigen. */
 export type Kinds = "all" | StremioKind;
 
@@ -83,12 +83,13 @@ const api = {
 };
 
 export const STREMIO_ROUTE = "/heimspiel/stremio";
+/** Steht vor den Titeln aus Namarr und zeigt Angefangenes von dort und aus Stremio. */
+export const WATCHING_SUB: { id: StremioSub; label: string } = { id: "watching", label: "Weiterschauen" };
 export const STREMIO_SUBS: { id: StremioSub; label: string }[] = [
-  { id: "stremio", label: "Stremio" },
   { id: "discover-movie", label: "Filme entdecken" },
   { id: "discover-series", label: "Serien entdecken" },
 ];
-export const isStremioSub = (sub: string): sub is StremioSub => STREMIO_SUBS.some((s) => s.id === sub);
+export const isStremioSub = (sub: string): sub is StremioSub => sub === WATCHING_SUB.id || STREMIO_SUBS.some((s) => s.id === sub);
 export const REIHE_STREMIO_ROUTE = "/heimspiel/stremio-reihe";
 const WATCHING_MAX = 20;
 /** So viele Titel stehen in einer Reihe, alle zeigt ihre eigene Seite. */
@@ -322,15 +323,27 @@ export const isMine = (row: string) => row === MINE;
 
 /** Alles, was gerade zu sehen ist; leere Reihen fallen weg. */
 export function stremioRows(sub: StremioSub, kinds: Kinds): Row[] {
-  const rows: Row[] = openRows(sub === "stremio").map(({ id, title }) => {
+  const rows: Row[] = openRows(sub === "watching").map(({ id, title }) => {
     const [order] = ordersOf(id);
     const found = titlesOf(id, kinds, order);
     return { id, title, total: found.length, apps: found.slice(0, ROW_MAX).map((t) => browseApp(t, { source: id === NEW ? sourceOf(t) : undefined, mixed: kinds === "all" })) };
   });
-  if (sub === "stremio") {
-    const now = shelf.library.filter((t) => t.watching && wants(kinds, t)).sort((a, b) => b.watching! - a.watching!).slice(0, WATCHING_MAX);
+  if (sub === "watching") {
+    // Hier und dort angefangen steht der Titel nur einmal da: wo man zuletzt war.
+    const latest = new Map<number, { app: App; at: number }>();
+    const add = (key: number, app: App, at: number) => {
+      const known = latest.get(key);
+      if (!known || known.at < at) latest.set(key, { app, at });
+    };
+    for (const { app, kind, at } of watchingFilms()) if (kinds === "all" || kind === kinds) add(app.appid, app, at);
+    for (const t of shelf.library) {
+      if (!t.watching || !wants(kinds, t)) continue;
+      const app = stremioApp(t, false);
+      add(ownedFilm(t)?.appid ?? app.appid, app, t.watching);
+    }
+    const now = [...latest.values()].sort((a, b) => b.at - a.at).slice(0, WATCHING_MAX);
     const fresh = shelf.fresh.filter((t) => wants(kinds, t));
-    rows.unshift({ id: "weiter", title: "Weiterschauen", apps: now.map((t) => stremioApp(t, false)) }, { id: "folgen", title: "Neue Folgen", apps: fresh.map(freshApp) });
+    rows.unshift({ id: "weiter", title: "Weiterschauen", apps: now.map((x) => x.app) }, { id: "folgen", title: "Neue Folgen", apps: fresh.map(freshApp) });
   }
   return rows.filter((r) => r.apps.length);
 }

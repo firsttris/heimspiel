@@ -12,7 +12,7 @@ import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, useMediathek } from "
 import { field } from "./search";
 import { Guide } from "./Guide";
 import { Shelves } from "./Shelves";
-import { STREMIO_SUBS, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
+import { STREMIO_SUBS, WATCHING_SUB, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
@@ -25,10 +25,10 @@ const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
 const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number; media: Sort } = { view: "recent", sort: "recent", subs: {}, media: "name" };
-const subOf = (view: ViewId): Sub => memory.subs[view] ?? (view === "media" ? "" : "all");
+const subOf = (view: ViewId): Sub => memory.subs[view] ?? (view === "media" ? "" : view === "films" ? WATCHING_SUB.id : "all");
 
 /** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
-const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
+const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr || stremio ? [WATCHING_SUB] : []), ...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
 
 /** Reiter, in denen auch Konsolenspiele stehen. */
 const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
@@ -62,7 +62,7 @@ export function Home() {
   const mediathek = useMediathek();
   const stremio = useStremio();
   const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set));
-  // Ohne Namarr beginnt „Filme & Serien“ bei Stremio; das weiß man erst, wenn beide geantwortet haben.
+  // Welche Unterpunkte es gibt, weiß man erst, wenn Namarr und Stremio geantwortet haben.
   const offered = view === "films" ? filmSubs(films.set, stremio.set) : [];
   const sub = offered.length && !offered.some((x) => x.id === wantedSub) ? offered[0].id : wantedSub;
   memory.view = view;
@@ -71,7 +71,7 @@ export function Home() {
 
   const [ownKinds, setKinds] = useState(stremioPlace.kinds);
   const shelves = view === "films" && isStremioSub(sub) ? sub : undefined;
-  const discover = !!shelves && shelves !== "stremio";
+  const discover = !!shelves && shelves !== WATCHING_SUB.id;
   const kinds = shelves ? kindsOf(shelves, ownKinds) : "all";
   const rows = useMemo(() => (shelves ? stremioRows(shelves, kinds) : []), [shelves, kinds, stremio.version, films.version]);
   useEffect(() => {
@@ -146,7 +146,7 @@ export function Home() {
       </Bar>
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && !isStremioSub(sub) && films.error && <div className="hs-warn hs-under">{films.error}</div>}
-      {shelves && (stremio.error || (discover && stremio.listsError)) && <div className="hs-warn hs-under">{stremio.error ?? stremio.listsError}</div>}
+      {shelves && (stremio.error || (discover ? stremio.listsError : films.error)) && <div className="hs-warn hs-under">{stremio.error ?? (discover ? stremio.listsError : films.error)}</div>}
       {view === "tv" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
       {view === "media" && mediathek.error && <div className="hs-warn hs-under">{mediathek.error}</div>}
     </>
@@ -170,8 +170,8 @@ export function Home() {
         onButtonDown={onButtonDown}
         hints={{ [GamepadButton.SELECT]: "Bereich wechseln" }}
         tabs={tabs}
-        loading={discover ? stremio.listsWaiting : stremio.waiting}
-        empty="Hier ist noch nichts."
+        loading={discover ? stremio.listsWaiting : films.waiting || stremio.waiting}
+        empty={discover ? "Hier ist noch nichts." : "Noch nichts angefangen."}
       />
     );
   }

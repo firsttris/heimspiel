@@ -349,6 +349,9 @@ export function filmApps(sub: FilmSub, sort: Sort): App[] {
   const front = new Set([...now, ...fresh]);
   return [...[...front].map((t) => filmApp(t, true, sub)), ...wanted.filter((t) => !front.has(t)).map((t) => filmApp(t, false, sub))];
 }
+/** Womit man gerade beschäftigt ist, mit dem Zeitpunkt in Sekunden. */
+export const watchingFilms = (): { app: App; kind: string; at: number }[] =>
+  titles.filter(watching).map((t) => ({ app: filmApp(t, false, "all"), kind: t.kind, at: Date.parse(standsOf(t.id)[0].at) / 1000 }));
 export const searchableFilms = (): App[] => titles.map((t) => filmApp(t, false, "all", true));
 
 export const isFilmRunning = (file: number) => isJobRunning(`film:${file}`);
