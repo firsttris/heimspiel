@@ -72,17 +72,31 @@ function scrollTo(grid: HTMLElement, el: HTMLElement) {
   if (delta) grid.scrollBy({ top: delta, behavior: "smooth" });
 }
 
+/** Platzhalter, solange die Spiele noch gelesen werden. */
+export const Ghosts = ({ layout }: { layout: Layout }) => (
+  <>
+    {Array.from({ length: layout === "list" ? 14 : 33 }, (_, i) =>
+      layout === "list" ? <div key={i} className="hs-row"><i className="hs-load" style={{ width: `${28 + ((i * 13) % 34)}%` }} /></div> : <div key={i} className="hs-card hs-load" />,
+    )}
+  </>
+);
+export const frame = (layout: Layout, ratio: number, few = false) => ({
+  className: layout === "list" ? "hs-list" : `hs-grid ${few ? "hs-few" : ""}`,
+  style: { "--hs-ratio": ratio, "--hs-card": `${(CARD_HEIGHT * ratio).toFixed(1)}vh` } as CSSProperties,
+});
+
 interface Props extends Actions {
   apps: App[];
   layout: Layout;
   start?: number;
   jump?: Jump;
   ratio: number;
+  loading?: boolean;
   onPick: (appid: number) => void;
 }
 
 /** Raster oder Liste. Gezeichnet werden nur die Reihen um das gewählte Spiel, auch bei Tausenden bleibt es flott. */
-export function Items({ apps, layout, start, jump, ratio, onPick, onSort, onLayout }: Props) {
+export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, onLayout }: Props) {
   const indexOf = (appid?: number) => Math.max(0, apps.findIndex((a) => a.appid === appid));
   const [picked, setPicked] = useState(() => apps[indexOf(start)].appid);
   const [size, setSize] = useState<{ cols: number; row: number }>();
@@ -165,8 +179,7 @@ export function Items({ apps, layout, start, jump, ratio, onPick, onSort, onLayo
   const shown = apps.slice(from * cols, (row + step + after) * cols);
   return (
     <Focusable
-      className={layout === "list" ? "hs-list" : `hs-grid ${apps.length <= FEW ? "hs-few" : ""}`}
-      style={{ "--hs-ratio": ratio, "--hs-card": `${(CARD_HEIGHT * ratio).toFixed(1)}vh` } as CSSProperties}
+      {...frame(layout, ratio, apps.length <= FEW && !loading)}
       flow-children={layout === "list" ? "column" : "grid"}
       ref={root}
     >
@@ -174,6 +187,7 @@ export function Items({ apps, layout, start, jump, ratio, onPick, onSort, onLayo
       {(size ? shown : apps.slice(0, 1)).map((a) => (
         <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} onLayout={onLayout} />
       ))}
+      {loading && <Ghosts layout={layout} />}
     </Focusable>
   );
 }

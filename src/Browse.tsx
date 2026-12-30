@@ -2,7 +2,7 @@ import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn } from "./common";
-import { Items, Jump, Layout } from "./Items";
+import { Ghosts, Items, Jump, Layout, frame } from "./Items";
 import { Side } from "./Side";
 import { App, actionLabel, coverUrls, heroUrls, logoUrls, openDetails, play, statusText } from "./steam";
 import { CSS } from "./styles";
@@ -50,11 +50,13 @@ interface Props {
   hints?: Record<number, string>;
   tabs: ReactNode;
   empty: string;
+  /** Es kommen noch Spiele nach. */
+  loading?: boolean;
   ratio?: number;
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, onPick, onSort, onButtonDown, hints, tabs, empty, ratio = 2 / 3 }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3 }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
 
@@ -138,9 +140,9 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
           </div>
         )}
         {apps.length === 0 ? (
-          <div className="hs-empty">{empty}</div>
+          loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
-          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, onSort, onLayout }} start={app?.appid ?? start} onPick={pick} />
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout }} start={app?.appid ?? start} onPick={pick} />
         )}
       </Focusable>
     </div>

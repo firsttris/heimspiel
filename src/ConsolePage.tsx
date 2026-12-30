@@ -63,7 +63,8 @@ export function ConsolePage() {
       onSort={toggleSort}
       onButtonDown={onButtonDown}
       ratio={now?.ratio}
-      empty={error ?? (apps ? "Hier ist noch nichts." : "Spiele werden gelesen …")}
+      loading={!apps && !error}
+      empty={error ?? "Hier ist noch nichts."}
       tabs={
         <div className="hs-subs">
           <span className="hs-key">L1</span>

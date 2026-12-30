@@ -37,6 +37,7 @@ type Picture = { data: string; type: string };
 const api = {
   available: callable<[], boolean>("available"),
   library: callable<[], Entry[]>("library"),
+  libraryCached: callable<[], Entry[]>("library_cached"),
   artwork: callable<[key: string, gameId: string, cover: string | null, wide: string | null], Record<string, Picture>>("artwork"),
   startInstall: callable<[key: string, name: string], Install>("start_install"),
   installStatus: callable<[], Install | null>("install_status"),
@@ -65,6 +66,8 @@ const listeners = new Set<() => void>();
 let timers: number[] = [];
 let stopped = true;
 let syncing = false;
+/** Bis die Bibliothek nach dem Start zum ersten Mal gelesen ist. */
+let waiting = true;
 
 const changed = () => listeners.forEach((l) => l());
 const fail = (what: string) => (e: unknown) => console.error(`[heimspiel] ${what}`, e);
@@ -77,7 +80,7 @@ export function useLaufzeit() {
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { entries, install };
+  return { entries, install, waiting };
 }
 export const allEntries = () => entries;
 export const appidOf = (e: Entry) => (e.gameId ? appids.get(e.gameId) : undefined);
@@ -169,6 +172,7 @@ export async function refresh() {
     if (next.length) {
       if (JSON.stringify(next) !== JSON.stringify(entries)) {
         entries = next;
+        waiting = false;
         changed();
       }
       await syncShortcuts();
@@ -176,6 +180,8 @@ export async function refresh() {
     }
   } finally {
     syncing = false;
+    waiting = false;
+    changed();
   }
 }
 
@@ -222,16 +228,34 @@ export const cancelInstall = () => api.cancelInstall();
 
 export function startLaufzeit() {
   stopped = false;
+  // Die Liste vom letzten Mal steht sofort da; die frische folgt, wenn Steam fertig gestartet ist.
+  api.libraryCached().then(async (last) => {
+    if (stopped || entries.length || !last.length) return;
+    entries = last;
+    waiting = false;
+    await scanShortcuts();
+    changed();
+  }).catch(fail("Gemerkte Bibliothek"));
   timers.push(
     window.setTimeout(() => {
       const run = () => refresh().catch(fail("Abgleich mit Laufzeit"));
       const begin = async () => {
-        if (!(await api.available()) || stopped) return;
-        timers.push(window.setInterval(run, REFRESH_MS));
-        await run();
+        const there = await api.available();
+        if (there && !stopped) {
+          timers.push(window.setInterval(run, REFRESH_MS));
+          await run();
+        } else {
+          waiting = false;
+          changed();
+        }
+        if (!there || stopped) return;
         await poll();
       };
-      begin().catch(fail("Laufzeit"));
+      begin().catch((e) => {
+        waiting = false;
+        changed();
+        fail("Laufzeit")(e);
+      });
     }, START_DELAY_MS),
   );
 }

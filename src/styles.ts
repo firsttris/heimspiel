@@ -174,4 +174,5 @@ export const CSS = `
 @keyframes hs-shimmer { from { background-position: 125% 0; } to { background-position: -25% 0; } }
 .hs-lines { display: flex; flex-direction: column; gap: 1.4vh; width: 80vh; max-width: 100%; }
 .hs-lines i { display: block; height: 2vh; border-radius: 0.7vh; }
+.hs-row > .hs-load { display: block; height: 2vh; border-radius: 0.7vh; }
 `;

@@ -11,6 +11,8 @@ import shutil
 import signal
 import ssl
 import subprocess
+import threading
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,6 +26,8 @@ STORES = os.path.join(DATA, "stores")
 RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 INSTALL = os.path.join(RUNTIME, "install.json")
 LOG = os.path.join(RUNTIME, "install.log")
+LIBRARY = os.path.join(RUNTIME, "bibliothek.json")
+LIBRARY_MAX_AGE_S = 3600
 CONSOLES = os.path.join(RUNTIME, "konsolen.json")
 START = os.path.join(RUNTIME, "start.json")
 CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
@@ -75,15 +79,47 @@ def download(url: str) -> bytes:
         return r.read(20_000_000)
 
 
+def library_state() -> str:
+    """Ändert sich, sobald Laufzeit etwas gespeichert hat oder aktualisiert wurde."""
+    files = [CONFIG, os.path.realpath(LAUFZEIT), *glob.glob(f"{DATA}/*.json"), *glob.glob(f"{STORES}/*/*.json"), *glob.glob(f"{STORES}/*/*/*.json")]
+    seen = []
+    for path in sorted(files):
+        try:
+            info = os.stat(path)
+            seen.append(f"{path}:{info.st_size}:{info.st_mtime_ns}")
+        except OSError:
+            pass
+    return "|".join(seen)
+
+
+library_lock = threading.Lock()
+library_seen = {"state": "", "at": 0.0}
+
+
 def library() -> list:
+    """Laufzeit braucht für jede Antwort mehrere Sekunden; gefragt wird nur, wenn sich etwas geändert hat."""
+    with library_lock:
+        state = library_state()
+        if state == library_seen["state"] and time.monotonic() - library_seen["at"] < LIBRARY_MAX_AGE_S:
+            return read_json(LIBRARY, [])
+        found = read_library()
+        if found:
+            write_json(LIBRARY, found)
+            library_seen.update(state=state, at=time.monotonic())
+        return found
+
+
+def read_library() -> list:
     covers = {}
     for store in ("epic", "gog", "amazon"):
         for g in read_json(f"{STORES}/{store}/library.json", []):
             covers[f"{store}:{g['app_name']}"] = g.get("cover_url")
-    games = {g["id"]: g for g in cli("game", "list")}
+    with ThreadPoolExecutor(2) as both:
+        listed, everything = both.submit(cli, "game", "list"), both.submit(cli, "library", "list")
+        games, everything = {g["id"]: g for g in listed.result()}, everything.result()
     chosen = (read_json(CONFIG, {}).get("library") or {}).get("steam_apps") or {}
     out = []
-    for g in cli("library", "list"):
+    for g in everything:
         if g.get("hidden"):
             continue
         game = games.get(g.get("game_id"), {})
@@ -347,6 +383,9 @@ class Plugin:
 
     async def available(self) -> bool:
         return os.path.exists(LAUFZEIT)
+
+    async def library_cached(self) -> list:
+        return read_json(LIBRARY, [])
 
     async def library(self) -> list:
         return await self._call(library)

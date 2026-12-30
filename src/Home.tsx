@@ -21,8 +21,8 @@ export function Home() {
   const [sub, setSub] = useState<Sub>(memory.sub);
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, memory.sub));
   const [layout, toggleLayout] = useLayout("start");
-  const { entries } = useLaufzeit();
-  const { version, error } = useKonsolen();
+  const { entries, waiting: readingLaufzeit } = useLaufzeit();
+  const { version, error, waiting: readingConsoles } = useKonsolen();
   memory.view = view;
   memory.sort = sort;
   memory.sub = sub;
@@ -71,6 +71,7 @@ export function Home() {
       onSort={view === "consoles" ? undefined : toggleSort}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
+      loading={(view === "laufzeit" && readingLaufzeit) || (view === "consoles" && readingConsoles)}
       empty="Hier ist noch nichts."
       ratio={view === "consoles" ? 1 : undefined}
       tabs={

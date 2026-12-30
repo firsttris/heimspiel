@@ -81,6 +81,8 @@ let consoles: Console[] = [];
 let error: string | undefined;
 let running: string | undefined;
 let loading = false;
+/** Bis die Konsolen zum ersten Mal gelesen sind. */
+let waiting = true;
 let version = 0;
 const roms = new Map<string, Rom[]>();
 const listeners = new Set<() => void>();
@@ -97,7 +99,7 @@ export function useKonsolen() {
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { consoles, error, version };
+  return { consoles, error, version, waiting: waiting && !consoles.length };
 }
 export const allConsoles = () => consoles;
 
@@ -117,6 +119,8 @@ export async function loadConsoles() {
     console.error("[heimspiel] Konsolen", e);
   } finally {
     loading = false;
+    waiting = false;
+    changed();
   }
 }
 
