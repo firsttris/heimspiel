@@ -7,6 +7,7 @@ import threading
 from datetime import datetime, timezone
 
 from ablage import read as _read, write as _write
+from folgen import following, play_name
 from konsolen import Fehler
 from namarr import NamarrFehler, ask, fetch, full, read_config
 
@@ -21,6 +22,7 @@ IMDB = re.compile(r"tt\d{5,10}")
 class Filme:
     def __init__(self, home: str, runtime: str, settings: str):
         self.home = home
+        self.dirs = [home, runtime, settings]
         self.config = os.path.join(settings, "namarr.json")
         self.cache = os.path.join(runtime, "filme.json")
         self.progress = os.path.join(runtime, "filme-stand.json")
@@ -142,19 +144,43 @@ class Filme:
             os.remove(old)
         return path
 
-    def launch(self, title: int, file: int, name: str, start: float) -> dict:
-        """Startbefehl und Bilder; `start`: ab dieser Sekunde."""
+    def job(self, title: int, file: int, name: str, start: float) -> dict:
+        """Auftrag für film.py; `start`: ab dieser Sekunde."""
         link, _ = self._ask(f"/api/library/files/{int(file)}/play", method="POST")
         config = read_config(self.config)
         result = self._result(title, file)
         os.makedirs(self.results, exist_ok=True)
-        job = {
+        return {
             "url": full(config, link["url"]), "title": name, "result": result, "start": max(0, start - 3),
             "file": int(file), "namarr": self.config,
             "subtitle": _read(result, {}).get("subtitle"),
             "subtitles": [{"language": s["language"], "url": full(config, s["url"]), "forced": ".forced." in s["url"].lower()} for s in link.get("subtitles", [])],
+            "series": {"source": "filme", "dirs": self.dirs, "args": [int(title), int(file)]},
         }
-        return self._start(title, job, f"{int(title)}")
+
+    def around(self, title: int, file: int) -> dict | None:
+        """Welche Folge das ist und welche danach kommt; nichts bei Filmen."""
+        found = self.details(title)
+        episodes = [e for s in found.get("seasons") or [] for e in s["episodes"]]
+        # Eine Datei kann mehrere Folgen enthalten: Weiter geht es nach der letzten.
+        mine = [i for i, e in enumerate(episodes) if any(f["id"] == file for f in e["files"])]
+        if not mine:
+            return None
+        first = episodes[mine[0]]
+        after = following(episodes, mine[-1], datetime.now().strftime("%Y-%m-%d"))
+        files = after["files"] if after else []
+        return {
+            "imdb": found.get("imdbId"), "season": first["season"], "episode": first["episode"],
+            "next": {"name": play_name(found["title"], after["season"], after["episode"], after["title"]), "args": [int(title), files[0]["id"]]} if files else None,
+        }
+
+    def next_job(self, title: int, file: int, name: str) -> dict:
+        stand = next((s for s in _read(self.progress, {}).get("items", []) if s["fileId"] == file and not s["watched"]), {})
+        return self.job(title, file, name, stand.get("position") or 0)
+
+    def launch(self, title: int, file: int, name: str, start: float) -> dict:
+        """Startbefehl und Bilder."""
+        return self._start(title, self.job(title, file, name, start), f"{int(title)}")
 
     def trailer(self, title: int, name: str, url: str) -> dict:
         """Trailer liegen auf YouTube; mpv bringt mit, was es dafür braucht."""

@@ -2,9 +2,10 @@
 """Spielt einen Film mit mpv und bedient ihn mit dem Controller.
 
 film.py <Auftrag als JSON oder als Datei>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result", "file", "namarr",
-"private", "headers", "meta"}
+"private", "headers", "meta", "series"}
 Nach `result` schreibt es beim Beenden, bei welcher Sekunde der Film stand und welcher Untertitel
 wie weit verschoben war; als "start" und "subtitle" geht es das nächste Mal dort weiter.
+Mit `series` ({"source", "dirs", "args"}) lassen sich Vorspann und Rückblick überspringen, und nach einer Folge läuft die nächste.
 """
 import fcntl
 import glob
@@ -19,6 +20,7 @@ import sys
 import threading
 import time
 
+from folgen import look_up, sections
 from namarr import NamarrFehler, ask, full, read_config
 
 APP = "io.mpv.Mpv"
@@ -58,6 +60,14 @@ ENGLISH = SEARCHABLE["en"]
 COMMENTARY = re.compile(r"comment|kommentar", re.I)
 DEAF = re.compile(r"\b(sdh|cc|hi)\b|gehörlos|hörgeschädigt|hearing", re.I)
 STEAM_PAD = (0x28DE, 0x11FF)
+# So lange steht der Knopf zum Überspringen da; danach ist A wieder Pause.
+SKIP_SHOW_S = 10
+# Wie lange vor dem Wechsel gewarnt wird, wenn der Abspann sicher das Letzte ist, und sonst vor dem Ende der Datei.
+NEXT_S, NEXT_END_S = 10, 20
+# So lange vor dem Ende wird die nächste Folge vorbereitet.
+PREPARE_S = 90
+# Nach so vielen Folgen, ohne dass jemand etwas drückt, geht es nicht mehr von allein weiter.
+ALONE_MAX = 3
 
 
 def clock(seconds: float) -> str:
@@ -222,15 +232,76 @@ class Awake:
             print(f"Bildschirmschoner: {e}", file=sys.stderr)
 
 
+def source_of(job: dict):
+    """Woher die Folge kommt; erst hier geladen, weil Filme und Trailer es nicht brauchen."""
+    if job["series"]["source"] == "stremio":
+        from stremio import Stremio as Source
+    else:
+        from filme import Filme as Source
+    return Source(*job["series"]["dirs"])
+
+
+class Series:
+    """Was um die laufende Folge herum liegt. Alles, was dauert, läuft nebenher."""
+
+    def __init__(self, job: dict):
+        self.job = job
+        self.known: dict = {}
+        self.next: dict | None = None
+        self.next_job: dict | None = None
+        self.preparing = self.failed = False
+        if job.get("series"):
+            threading.Thread(target=self._look, daemon=True).start()
+
+    def _look(self):
+        try:
+            found = source_of(self.job).around(*self.job["series"]["args"])
+            if found:
+                self.next = found["next"]
+                self.known = look_up(found["imdb"], found["season"], found["episode"])
+        except Exception as e:  # Ohne das alles läuft die Folge trotzdem.
+            print(f"Folgen: {type(e).__name__}", file=sys.stderr, flush=True)
+
+    def prepare(self):
+        if not self.next or self.preparing:
+            return
+        self.preparing = True
+
+        def run():
+            like = self.job["series"].get("like")
+            try:
+                self.next_job = source_of(self.job).next_job(*self.next["args"], self.next["name"], *([like] if like else []))
+            except Exception as e:
+                print(f"Nächste Folge: {type(e).__name__}", file=sys.stderr, flush=True)
+                self.failed = True
+
+        threading.Thread(target=run, daemon=True).start()
+
+
 class Player:
     def __init__(self, job: dict, process: subprocess.Popen):
-        self.job, self.process = job, process
+        self.process = process
         self.sock: socket.socket | None = None
         self.buffer = b""
-        self.state: dict = {"pause": False, "time-pos": job.get("start") or 0, "duration": 0, "track-list": [], "sub-delay": 0}
+        self.alone = 0
+        self.drawn: dict[int, str] = {}
+        self.ticked = time.monotonic()
+        self.audio: str | None = None
+        self.begin(job)
+
+    def begin(self, job: dict):
+        self.job = job
+        self.state: dict = {"pause": False, "time-pos": job.get("start") or 0, "duration": 0, "track-list": [], "sub-delay": 0, "chapter-list": [], "eof-reached": False}
+        self.series = Series(job)
+        # Vorspann oder Rückblick, in dem wir stecken, und wie lange der Knopf noch steht.
+        self.skip: tuple | None = None
+        self.skip_left = 0.0
+        # Abspann: wie lange die Karte schon steht, ob sie zu sehen ist, ob jemand sie weggedrückt oder die Folge verlangt hat.
+        self.waited = self.left = 0.0
+        self.card = self.dismissed = self.wanted_next = False
+        self.loading = False
         self.until = 0.0
         self.note = ""
-        self.drawn = ""
         self.menu = False
         self.unsent = job.get("subtitles", [])
         self.missing = len(self.unsent)
@@ -254,7 +325,7 @@ class Player:
             self.sock = sock
             for i, name in enumerate(self.state, 1):
                 self.send("observe_property", i, name)
-            for key, action in {"ESC": "quit", "BS": "quit", "ENTER": "cycle pause", "LEFT": "seek -10", "RIGHT": "seek 10", "UP": "seek 60", "DOWN": "seek -60"}.items():
+            for key, action in {"ESC": "script-message ende", "BS": "script-message ende", "ENTER": "script-message pause", "LEFT": "seek -10", "RIGHT": "seek 10", "UP": "seek 60", "DOWN": "seek -60"}.items():
                 self.send("keybind", key, action)
             if self.job.get("private"):
                 self.send("set_property", "http-header-fields", [f"{k}: {v}" for k, v in (self.job.get("headers") or {}).items()])
@@ -269,11 +340,18 @@ class Player:
             pass
 
     def read(self) -> bool:
-        data = self.sock.recv(65536)
+        try:
+            data = self.sock.recv(65536)
+        except OSError:
+            return False
         *lines, self.buffer = (self.buffer + data).split(b"\n")
         for line in filter(None, lines):
             event = json.loads(line)
-            if event.get("event") == "property-change" and event.get("data") is not None:
+            if event.get("event") == "start-file":
+                self.loading = False
+            elif event.get("event") == "client-message" and event.get("args", [None])[0] in ("ende", "pause"):
+                self.press(event["args"][0])
+            elif event.get("event") == "property-change" and event.get("data") is not None and not self.loading:
                 if event["name"] == "pause" and event["data"] != self.state["pause"]:
                     self.show()
                 if event["name"] == "track-list" and not any(t.get("selected") for t in event["data"]):
@@ -308,6 +386,7 @@ class Player:
             return self.show("Ton: keiner vorhanden")
         now = next((i for i, t in enumerate(tracks) if t.get("selected")), -1)
         pick = tracks[(now + 1) % len(tracks)]
+        self.audio = pick.get("lang")
         self.send("set_property", "aid", pick["id"])
         self.show(f"Ton: {self.label(pick)}")
 
@@ -318,6 +397,9 @@ class Player:
             return
         # Seit dem letzten Mal können welche dazugekommen sein: Die Nummer allein reicht nicht.
         same = [t for t in self.tracks("sub") if "lang" not in saved or (t.get("lang"), t.get("title")) == (saved["lang"], saved.get("title"))] if saved else []
+        if not same and saved and saved.get("carried"):
+            # In der Folge davor so gewählt: Hier heißt er vielleicht anders, die Sprache soll bleiben.
+            same = [t for t in self.tracks("sub") if t.get("lang") == saved["lang"]]
         pick = next((t for t in same if t["id"] == saved["id"]), same[0]) if same else self.fitting()
         now = self.subtitle()
         if (pick or {}).get("id") != (now or {}).get("id"):
@@ -422,10 +504,24 @@ class Player:
             self.wanted = None
             self.until = 0
 
+    def press(self, action: str):
+        """Was jemand gedrückt hat, im Unterschied zu dem, was von allein geschieht."""
+        self.alone = 0
+        self.do(action)
+
     def do(self, action: str):
         if self.menu:
             self.in_menu(action)
+        elif self.card and not self.state["pause"] and action in ("pause", "ende"):
+            if action == "pause":
+                self.wanted_next = True
+            else:
+                self.dismissed = True
+        elif self.skip_left > 0 and not self.state["pause"] and action == "pause":
+            self.send("seek", self.skip[1], "absolute")
+            self.skip_left = 0
         elif action == "pause":
+            self.skip_left = 0
             self.send("cycle", "pause")
         elif action == "ende":
             self.send("quit")
@@ -440,15 +536,104 @@ class Player:
         elif action == "text":
             self.menu = True
         elif action in ("zeigen", "hoch", "runter"):
+            self.skip_left = SKIP_SHOW_S if self.skip else 0
             self.show()
+
+    def tick(self):
+        """Vorspann, Abspann und Folgenwechsel; einmal je Runde."""
+        now = time.monotonic()
+        passed, self.ticked = now - self.ticked, now
+        at, total = self.state["time-pos"], self.state["duration"]
+        if self.loading or not total or not self.job.get("series"):
+            return
+        found = sections(self.state["chapter-list"], self.series.known, total)
+        # Kurz vor dem Ende lohnt der Sprung nicht mehr.
+        skip = next((s for s in found["skips"] if s[0] <= at < s[1] - 3), None)
+        if skip != self.skip:
+            self.skip, self.skip_left = skip, SKIP_SHOW_S if skip else 0
+        elif self.skip_left > 0 and not self.state["pause"]:
+            self.skip_left -= passed
+        ended, left = self.state["eof-reached"], total - at
+        in_credits = found["credits"] is not None and at >= found["credits"]
+        if not in_credits and left > NEXT_END_S and not ended:
+            self.waited, self.dismissed = 0.0, False
+        if left < PREPARE_S or in_credits:
+            self.series.prepare()
+        there = bool(self.series.next) and not self.series.failed
+        self.card = there and not self.dismissed and (in_credits and (found["last"] or self.waited < SKIP_SHOW_S) or left <= NEXT_END_S)
+        if self.card and not self.state["pause"]:
+            self.waited += passed
+        # Bis dahin läuft der Abspann; ohne sicheren Abspann bis zum Ende der Datei.
+        self.left = min(left, NEXT_S - self.waited if in_credits and found["last"] else left)
+        alone = there and not self.dismissed and self.alone < ALONE_MAX and (ended or self.card and self.left <= 0)
+        if self.wanted_next or alone:
+            self.series.prepare()
+            if self.series.next_job:
+                return self.advance(by_itself=not self.wanted_next)
+            if not self.series.failed:
+                return
+        if self.wanted_next and self.series.failed:
+            self.wanted_next = False
+            self.show("Die nächste Folge lässt sich nicht abspielen")
+        if ended:
+            self.send("quit")
+
+    def advance(self, by_itself: bool):
+        """Weiter mit der nächsten Folge im selben Fenster."""
+        self.save(done=True)
+        job, track = self.series.next_job, self.subtitle()
+        job["languages"] = self.job["languages"]
+        if self.touched and job.get("subtitle") is None:
+            job["subtitle"] = {"id": track["id"], "delay": 0, "lang": track.get("lang"), "title": track.get("title"), "carried": True} if track else False
+        self.alone = self.alone + 1 if by_itself else 0
+        self.begin(job)
+        # Was noch von der vorigen Folge gemeldet wird, gehört nicht zu dieser.
+        self.loading = True
+        languages = [*([self.audio] if self.audio else []), *job["languages"]]
+        saved = job.get("subtitle")
+        for name, value in {
+            "start": str(job["start"]), "title": job["title"], "aid": "auto", "alang": ",".join(languages), "sid": "no",
+            "sub-delay": saved.get("delay") or 0 if saved else 0, "pause": False,
+            "http-header-fields": [f"{k}: {v}" for k, v in (job.get("headers") or {}).items()],
+        }.items():
+            self.send("set_property", name, value)
+        self.send("loadfile", job["url"])
+        self.show()
 
     def draw(self):
         if not self.state["pause"] and time.monotonic() >= self.until:
             self.note = ""
-        text = self.panel() if self.menu else self.bar() if self.state["pause"] or time.monotonic() < self.until else ""
-        if text != self.drawn:
-            self.drawn = text
-            self.send("osd-overlay", 1, "ass-events" if text else "none", text, 1920, 1080)
+        bar = not self.menu and (self.state["pause"] or time.monotonic() < self.until)
+        self.overlay(1, self.panel() if self.menu else self.bar() if bar else "")
+        offer = not self.menu and not self.state["pause"]
+        self.overlay(2, self.offer_next() if offer and self.card else self.offer_skip() if offer and self.skip_left > 0 else "")
+
+    def overlay(self, number: int, text: str):
+        if text != self.drawn.get(number, ""):
+            self.drawn[number] = text
+            self.send("osd-overlay", number, "ass-events" if text else "none", text, 1920, 1080)
+
+    def offer_skip(self) -> str:
+        """Knopf über der Leiste rechts, wo er weder Untertitel noch Gesichter verdeckt."""
+        left, right, y = 1400, 1840, 690
+        return "\n".join([
+            box(left, y, right, y + 76, "0D0B0B", "28"), box(left, y, left + 8, y + 76, ACCENT, "00"),
+            line(left + 40, y + 51, 1, 32, "A", ACCENT), line(left + 84, y + 50, 1, 30, self.skip[2]),
+        ])
+
+    def offer_next(self) -> str:
+        left, right, y = 1180, 1840, 580
+        name = clean(self.series.next["name"].split("  ·  ", 1)[-1])
+        alone = self.alone < ALONE_MAX
+        seconds = max(0, int(self.left + 0.99))
+        head = "Nächste Folge" if alone else "Schaust du noch?"
+        state = "wird geladen …" if self.wanted_next or alone and self.left <= 0 else f"in {seconds} Sek." if alone and seconds <= NEXT_END_S else ""
+        return "\n".join([
+            box(left, y, right, y + 186, "0D0B0B", "28"), box(left, y, left + 8, y + 186, ACCENT, "00"),
+            line(left + 40, y + 52, 1, 28, head, MUTED), line(right - 36, y + 52, 3, 28, state, ACCENT),
+            line(left + 40, y + 106, 1, 38, name if len(name) <= 32 else name[:31] + "…"),
+            line(left + 40, y + 160, 1, 26, "A  Abspielen      B  Schließen", MUTED),
+        ])
 
     def bar(self) -> str:
         """Leiste unten mit Titel, Zeit und Tasten, in den Farben von Heimspiel."""
@@ -499,7 +684,8 @@ class Player:
         out.append(line((left + right) / 2, end + 120, 2, 24, "▲ ▼  wählen      A  suchen      B  Fertig" if self.wanted else "▲ ▼  wählen      ◀ ▶  verschieben      B  Fertig" if tracks else "▲ ▼  wählen      B  Fertig", MUTED))
         return "\n".join(out)
 
-    def save(self):
+    def save(self, done: bool = False):
+        """`done`: im Abspann weitergegangen, also zu Ende gesehen."""
         # Ohne Dauer ist der Film nie aufgegangen: Den alten Stand nicht überschreiben.
         if not self.job.get("result") or not self.state["duration"]:
             return
@@ -512,7 +698,7 @@ class Player:
                 # Was von allein lief, wird nächstes Mal wieder passend zum Ton gewählt.
                 saved = self.job.get("subtitle")
                 subtitle = subtitle or saved if saved else saved
-            json.dump({**(self.job.get("meta") or {}), "position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
+            json.dump({**(self.job.get("meta") or {}), "position": self.state["duration"] if done else self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
         os.replace(self.job["result"] + ".neu", self.job["result"])
 
 
@@ -525,6 +711,8 @@ def command(job: dict) -> list[str]:
     return [
         *(job.get("player") or ["flatpak", "run", "--user", APP]), "--no-config", "--fs", "--no-osc", "--osd-level=0", "--no-input-default-bindings", "--force-window=immediate",
         "--vo=gpu-next", "--gpu-api=vulkan", "--hwdec=auto-safe", "--target-colorspace-hint=auto", "--audio-channels=auto-safe",
+        # Am Ende stehen bleiben, bis die nächste Folge da ist.
+        *(["--keep-open=yes", "--keep-open-pause=no"] if job.get("series") else []),
         # Ein langsames Netzwerk übersteht so auch Szenen, die mehr brauchen, als gerade ankommt.
         "--cache=yes", "--demuxer-max-bytes=1500MiB", "--demuxer-readahead-secs=300",
         # Den Untertitel wählt der Player selbst (choose_subtitle), passend zum Ton.
@@ -563,10 +751,11 @@ def main():
                         return
                 else:
                     for action in pads.actions(source):
-                        player.do(action)
+                        player.press(action)
             for action in pads.repeat():
-                player.do(action)
+                player.press(action)
             player.take_found()
+            player.tick()
             player.draw()
             awake.set(not player.state["pause"])
     finally:
