@@ -14,7 +14,7 @@ const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "all", sort: "recent", sub: "all" };
+const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "installed", sort: "recent", sub: "all" };
 
 const listFor = (view: ViewId, sort: Sort, sub: Sub): App[] => [...appsFor(view, sort, sub), ...(view === "consoles" ? consoleApps() : [])];
 
@@ -45,7 +45,7 @@ export function Home() {
     setApps(listFor(v, memory.sort, next));
     setView(v);
     setSub(next);
-    if (v === "laufzeit") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
+    if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
     if (v === "consoles") void loadConsoles();
   }, []);
   const toggleSort = useCallback(() => {
@@ -53,7 +53,7 @@ export function Home() {
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "laufzeit" ? subsFor() : [];
+  const subs = view === "stores" ? subsFor() : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(VIEWS, view, -1));
@@ -107,7 +107,7 @@ export function Home() {
       onSort={consoles ? undefined : toggleSort}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
-      loading={(view === "laufzeit" && readingLaufzeit) || (consoles && readingConsoles)}
+      loading={(view === "stores" && readingLaufzeit) || (consoles && readingConsoles)}
       empty="Hier ist noch nichts."
       ratio={consoles ? 1 : undefined}
       tabs={tabs}

@@ -36,15 +36,15 @@ const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 const LAUFZEIT = /^laufzeit$/i;
 const ESDE = /^(es-de|emulationstation)/i;
 
-export type ViewId = "all" | "installed" | "laufzeit" | "consoles" | "favorites";
-/** Auswahl im Reiter Laufzeit. */
+export type ViewId = "installed" | "steam" | "stores" | "consoles" | "favorites";
+/** Auswahl im Reiter Stores. */
 export type Sub = "all" | "installed" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
 export const VIEWS: { id: ViewId; label: string }[] = [
-  { id: "all", label: "Alle Spiele" },
   { id: "installed", label: "Installiert" },
-  { id: "laufzeit", label: "Laufzeit" },
+  { id: "steam", label: "Steam" },
+  { id: "stores", label: "Stores" },
   { id: "consoles", label: "Konsolen" },
   { id: "favorites", label: "Favoriten" },
 ];
@@ -78,7 +78,7 @@ function storeApp(e: Entry): App {
   return app;
 }
 
-/** Welche Auswahl der Reiter Laufzeit gerade bietet. */
+/** Welche Auswahl der Reiter Stores gerade bietet. */
 export function subsFor(): { id: Sub; label: string }[] {
   const stores = (["epic", "gog", "amazon"] as const).filter((s) => allEntries().some((e) => e.source === s));
   return [{ id: "all", label: "Alles" }, { id: "installed", label: "Installiert" }, ...stores.map((id) => ({ id, label: SOURCE_NAMES[id] }))];
@@ -92,11 +92,14 @@ export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
   const list = collection(view === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
   if (view === "installed") return list.filter(isPlayable);
   if (view === "consoles") return [];
-  if (view !== "laufzeit") return list;
+  if (view === "steam") return list.filter((a) => !isShortcut(a));
+  if (view !== "stores") return list;
 
+  // Alles, was nicht aus Steam kommt: die Spiele der Stores und selbst eingerichtete.
   const entries = allEntries().filter((e) => sub === "all" || sub === "installed" || e.source === sub);
   const ids = new Set(entries.map(appidOf));
-  const ready = list.filter((a) => ids.has(a.appid));
+  const mixed = sub === "all" || sub === "installed";
+  const ready = list.filter((a) => (mixed ? isShortcut(a) : ids.has(a.appid)));
   const store = sub === "installed" ? [] : entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
   return [...ready, ...store];
 }
@@ -105,7 +108,7 @@ const isPlayed = (a: App) => !!a.rt_last_time_played;
 const isSetUp = (a: App) => !a.store;
 /** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
 export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
-  if (view === "laufzeit" && sub !== "installed") return isSetUp;
+  if (view === "stores" && sub !== "installed") return isSetUp;
   return sort === "recent" ? isPlayed : undefined;
 }
 
