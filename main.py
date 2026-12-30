@@ -455,6 +455,12 @@ class Plugin:
     async def mediathek_list(self, cached: bool, channel: str = "") -> dict:
         return await self._console(self.service.call, "mediathek_list", cached, channel)
 
+    async def mediathek_show(self, channel: str, topic: str) -> dict:
+        return await self._console(self.service.call, "mediathek_show", channel, topic)
+
+    async def mediathek_favorite(self, item_id: str, on: bool) -> dict:
+        return await self._console(self.service.call, "mediathek_favorite", item_id, on)
+
     async def mediathek_search(self, text: str) -> dict:
         return await self._console(self.service.call, "mediathek_search", text)
 

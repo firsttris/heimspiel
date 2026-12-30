@@ -160,7 +160,7 @@ export function Home() {
     <Browse
       apps={early ? [] : apps}
       gridKey={`${view}-${sort}-${sub}-${sub === "mediathek" ? mediathek.channel : ""}`}
-      letters={!consoles && !recent}
+      letters={!consoles && !recent && !(media && sort === "recent")}
       front={frontFor(view, sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : layout}
       onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : toggleLayout}

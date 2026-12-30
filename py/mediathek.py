@@ -10,6 +10,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from konsolen import Fehler
 
@@ -20,6 +21,13 @@ CACHE_MAX_AGE_S = 30 * 60
 SEEN = 0.93
 LOOKED_S = 60
 BROWSE_MIN_S = 900
+# Folgen für Kinder sind kürzer.
+KIDS_MIN_S = 300
+PAGE, PAGES, FRESH = 1000, 5, 300
+# So oft wird weit zurück gelesen; dazwischen kommt nur das Neueste dazu.
+DEEP_MAX_AGE_S = 24 * 3600
+EPISODES = 300
+KNOWN_MAX = 3000
 SEARCH_MIN_S = 120
 
 CHANNELS = {
@@ -103,12 +111,12 @@ def _normalize(raw: dict) -> dict | None:
     }
 
 
-def _dedup(items: list[dict], limit: int) -> list[dict]:
-    """Entfernt Dubletten, ARTE.FR sowie Hör- und Gebärdenfassungen."""
+def _dedup(items: list[dict], limit: int | None = None) -> list[dict]:
+    """Entfernt Dubletten, fremdsprachiges ARTE sowie Hör- und Gebärdenfassungen."""
     best: dict[tuple[str, str, str], dict] = {}
     order: list[tuple[str, str, str]] = []
     for raw in items:
-        if raw.get("channel") == "ARTE.FR":
+        if (raw.get("channel") or "").startswith("ARTE.") and raw["channel"] != "ARTE.DE":
             continue
         if NOISE.search(f"{raw.get('topic') or ''} {raw.get('title') or ''}"):
             continue
@@ -129,6 +137,20 @@ def _dedup(items: list[dict], limit: int) -> list[dict]:
     return [best[k] for k in order[:limit]]
 
 
+def _show_key(item: dict) -> tuple[str, str]:
+    return item["channel"], item["topic"] or item["title"]
+
+
+def _shows(items: list[dict], old: list[dict]) -> list[dict]:
+    """Je Reihe die neueste Folge; `single`, solange es nur eine gibt."""
+    shows: dict[tuple[str, str], dict] = {}
+    for item, single in [*((x, True) for x in items), *((x["item"], x["single"]) for x in old)]:
+        now = shows.setdefault(_show_key(item), {"item": item, "single": single})
+        if now["item"]["id"] != item["id"] or not single:
+            now["single"] = False
+    return sorted(shows.values(), key=lambda x: -x["item"]["timestamp"])
+
+
 class Mediathek:
     def __init__(self, home: str, runtime: str, settings: str):
         self.home = home
@@ -136,6 +158,7 @@ class Mediathek:
         self.known_path = os.path.join(runtime, "mediathek-bekannt.json")
         self.played_path = os.path.join(runtime, "mediathek-gesehen.json")
         self.results = os.path.join(runtime, "mediathek")
+        self.favorites_path = os.path.join(settings, "mediathek-favoriten.json")
         self.pictures_path = os.path.join(runtime, "mediathek-bilder.json")
         self.pictures: dict[str, str] = _read(self.pictures_path, {})
         self.writing = threading.Lock()
@@ -176,13 +199,13 @@ class Mediathek:
             os.remove(path)
         return self.stands()
 
-    def _query(self, queries: list[dict], size: int = 120, duration_min: int = 0) -> list[dict]:
+    def _query(self, queries: list[dict], size: int = 120, duration_min: int = 0, offset: int = 0) -> list[dict]:
         body = {
             "queries": queries,
             "sortBy": "timestamp",
             "sortOrder": "desc",
             "future": False,
-            "offset": 0,
+            "offset": offset,
             "size": size,
         }
         if duration_min:
@@ -203,15 +226,18 @@ class Mediathek:
         return (data.get("result") or {}).get("results") or []
 
     def _remember(self, items: list[dict]):
-        known = _read(self.known_path, {})
-        for item in items:
-            known[item["id"]] = item
-        # Nicht unendlich anwachsen lassen; laufende/angefangene bleiben immer drin.
-        if len(known) > 600:
-            active = {s["id"] for s in self.stands()}
-            ordered = sorted(known.values(), key=lambda x: (x["id"] in active, x.get("timestamp", 0)), reverse=True)
-            known = {x["id"]: x for x in ordered[:500]}
-        _write(self.known_path, known)
+        with self.writing:
+            known = _read(self.known_path, {})
+            for item in items:
+                known.pop(item["id"], None)
+                known[item["id"]] = item
+            # Was am längsten nicht zu sehen war, fällt heraus; Angefangenes bleibt.
+            if len(known) > KNOWN_MAX:
+                active = {s["id"] for s in self.stands()}
+                spare = [k for k in known if k not in active]
+                for key in spare[: len(known) - KNOWN_MAX]:
+                    del known[key]
+            _write(self.known_path, known)
 
     def _result(self, item_id: str) -> str:
         safe = re.sub(r"[^a-f0-9]", "", item_id.lower())[:16]
@@ -235,34 +261,58 @@ class Mediathek:
         return sorted(out, key=lambda s: -s["last"])
 
     def browse(self, cached: bool = False, channel: str = "") -> dict:
-        """Neueste Sendungen (mind. 15 Min.) aus den ÖR-Mediatheken + angefangene zum Weiterschauen."""
+        """Die Reihen eines Senders, die mit der neuesten Folge zuerst, dazu Favoriten und Angefangenes."""
         cache = _read(self.cache_path, {})
         bucket = cache.get(channel) or {}
+        shows = bucket.get("shows", [])
         now = time.time()
-        items = bucket.get("items", [])
         error: str | None = None
-
-        if not cached and (not items or now - bucket.get("at", 0) > CACHE_MAX_AGE_S):
+        if not cached and (not shows or now - bucket.get("at", 0) > CACHE_MAX_AGE_S):
+            deep = not shows or now - bucket.get("deep", 0) > DEEP_MAX_AGE_S
             queries = [{"fields": ["channel"], "query": channel}] if channel else []
+            shortest = KIDS_MIN_S if channel == "KiKA" else BROWSE_MIN_S
             try:
-                raw = self._query(queries, size=180, duration_min=BROWSE_MIN_S)
-                items = _dedup(raw, limit=100)
-                cache[channel] = {"at": int(now), "items": items}
+                if deep:
+                    with ThreadPoolExecutor(PAGES) as pool:
+                        raw = [x for page in pool.map(lambda n: self._query(queries, PAGE, shortest, n * PAGE), range(PAGES)) for x in page]
+                else:
+                    raw = self._query(queries, FRESH, shortest)
+                shows = _shows(_dedup(raw), [] if deep else shows)
+                cache[channel] = {"at": int(now), "deep": int(now) if deep else bucket["deep"], "shows": shows}
                 _write(self.cache_path, cache)
-                self._remember(items)
             except Fehler as e:
                 error = str(e)
 
-        stands = self.stands()
-        # Angefangene Sendungen, die nicht mehr in den neuesten 100 stehen, vorne mit dazulegen.
+        # „ZDF“ meint auch ZDF-tivi, so sucht auch MediathekViewWeb.
+        favorites = _read(self.favorites_path, [])
+        there = {_show_key(x["item"]) for x in shows}
+        # Lieblingsreihen bleiben, auch wenn länger nichts Neues kam.
+        shows = shows + [x for x in favorites if _show_key(x["item"]) not in there and channel in x["item"]["channel"]]
+        liked = {_show_key(x["item"]) for x in favorites}
+        self._remember([x["item"] for x in shows])
         known = _read(self.known_path, {})
-        by_id = {x["id"]: x for x in items}
-        watching = [known[s["id"]] for s in stands if not s["seen"] and s["id"] in known and s["id"] not in by_id and (not channel or known[s["id"]]["channel"] == channel)]
-
-        answer = {"items": [*watching, *items], "stands": stands}
+        stands = self.stands()
+        watching = [known[s["id"]] for s in stands if not s["seen"] and s["id"] in known and channel in known[s["id"]]["channel"]]
+        answer = {"shows": [{**x, "favorite": _show_key(x["item"]) in liked} for x in shows], "watching": watching, "stands": stands}
         if error:
             answer["error"] = error
         return answer
+
+    def show(self, channel: str, topic: str) -> dict:
+        """Die Folgen einer Reihe, die neueste zuerst."""
+        raw = self._query([{"fields": ["channel"], "query": channel}, {"fields": ["topic"], "query": topic}], PAGE, KIDS_MIN_S)
+        # Die Suche findet auch Reihen, die nur ähnlich heißen.
+        items = _dedup([x for x in raw if (x.get("topic") or "").strip() == topic and x.get("channel") == channel], EPISODES)
+        self._remember(items)
+        return {"items": items, "stands": self.stands()}
+
+    def favorite(self, item_id: str, on: bool):
+        """Merkt die Reihe, zu der eine Sendung gehört."""
+        item = _read(self.known_path, {}).get(item_id)
+        if not item:
+            raise Fehler("Diese Reihe gibt es nicht mehr.")
+        rest = [x for x in _read(self.favorites_path, []) if _show_key(x["item"]) != _show_key(item)]
+        _write(self.favorites_path, [*rest, {"item": item, "single": False}] if on else rest)
 
     def search(self, text: str) -> dict:
         """Sucht über alle deutschsprachigen ÖR-Mediatheken."""

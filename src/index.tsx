@@ -8,6 +8,7 @@ import { DetailPage } from "./Detail";
 import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
 import { MediathekPage } from "./MediathekPage";
+import { ReihePage } from "./ReihePage";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { TvPage } from "./TvPage";
@@ -16,7 +17,7 @@ import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { musicOn, setMusicOn } from "./musik";
-import { MEDIATHEK_ROUTE, startMediathek, stopMediathek } from "./mediathek";
+import { MEDIATHEK_ROUTE, REIHE_ROUTE, startMediathek, stopMediathek } from "./mediathek";
 import { watchLaunchers } from "./steam";
 import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 
@@ -33,7 +34,7 @@ const PATCHES: [string, Patch][] = [
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 

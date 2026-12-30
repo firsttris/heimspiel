@@ -46,6 +46,7 @@ CALLS = {
     "tv_launch": tv.launch, "tv_setup": tv.setup,
     "mediathek_list": mediathek.browse, "mediathek_search": mediathek.search,
     "mediathek_details": mediathek.details, "mediathek_launch": mediathek.launch, "mediathek_mark": mediathek.mark,
+    "mediathek_show": mediathek.show, "mediathek_favorite": mediathek.favorite,
 }
 
 
