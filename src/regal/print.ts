@@ -2,6 +2,8 @@
 import type { Case, Item, Page } from "./types";
 
 export type Ctx = CanvasRenderingContext2D;
+/** Große Cover sind schon verkleinert. */
+export type Picture = HTMLImageElement | ImageBitmap;
 export interface Colors { main: string; accent: string }
 export const PLAIN: Colors = { main: "#2a2a30", accent: "#d8d2cc" };
 
@@ -56,7 +58,7 @@ export function colorsOf(scratch: Ctx, picture: CanvasImageSource): Colors {
   return { main: hex(main), accent: hex(found.reduce((a, b) => (apart(b) > apart(a) ? b : a)).color) };
 }
 
-export interface Look { item: Item; n: number; colors: Colors; picture?: HTMLImageElement }
+export interface Look { item: Item; n: number; colors: Colors; picture?: Picture }
 
 /** Womit der Rücken bedruckt ist. */
 type Ground = "white" | "black" | "color" | "cover";
@@ -79,13 +81,14 @@ function inkOn(ground: Ground, { main, accent }: Colors, n: number): string {
 }
 
 /** „DVD“ mit der Scheibe darunter, wie es auf fast jedem Rücken steht; gibt die Höhe zurück. */
-function mark(g: Ctx, text: string, x: number, y: number, w: number, color: string): number {
+function mark(g: Ctx, { mark: text = "", discless }: Case, x: number, y: number, w: number, color: string): number {
   g.fillStyle = color;
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
   const size = w * (text.length > 3 ? 0.27 : 0.4);
   g.font = `italic 800 ${size}px ${face("Montserrat")}`;
   g.fillText(text, x + w / 2, y + size * 0.78, w * 0.86);
+  if (discless) return size * 0.78 + w * 0.06;
   g.beginPath();
   g.ellipse(x + w / 2, y + size * 0.78 + w * 0.11, w * 0.34, w * 0.06, 0, 0, Math.PI * 2);
   g.ellipse(x + w / 2, y + size * 0.78 + w * 0.11, w * 0.08, w * 0.015, 0, 0, Math.PI * 2);
@@ -142,7 +145,7 @@ export function paper(g: Ctx, { item, n, colors, picture }: Look, x: number, y: 
   let to = y + h - u * 0.12;
   const kind = item.case.mark;
   const headed = kind && (n >>> 6) % 3 !== 0;
-  if (headed) from += mark(g, kind, left, from, u, plain) + u * 0.14;
+  if (headed) from += mark(g, item.case, left, from, u, plain) + u * 0.14;
   const layout = (n >>> 11) % 4;
   if (ground !== "cover" && layout !== 3) {
     const height = u * [1.05, 1.3, 1.05][layout];
@@ -152,7 +155,7 @@ export function paper(g: Ctx, { item, n, colors, picture }: Look, x: number, y: 
   from += u * 0.2;
   if (kind && !headed) {
     to -= u * 0.52;
-    mark(g, kind, left, to, u, plain);
+    mark(g, item.case, left, to, u, plain);
     to -= u * 0.1;
   }
   g.textAlign = "center";
@@ -167,7 +170,7 @@ export function paper(g: Ctx, { item, n, colors, picture }: Look, x: number, y: 
   if (item.rating) {
     g.fillStyle = plain;
     g.font = `700 ${u * 0.34}px ${face("Barlow")}`;
-    g.fillText(item.rating, x + w / 2 + u * 0.13, to);
+    g.fillText(item.rating, x + w / 2 + u * 0.15, to, u * 0.52);
     const [cx, cy] = [x + w / 2 - u * 0.24, to - u * 0.12];
     g.fillStyle = plain === "#1a191d" ? "#c98a00" : "#f0bd2c";
     g.beginPath();
@@ -318,7 +321,7 @@ export function plate(g: Ctx, text: string) {
 }
 
 /** Gerechnetes Licht und Glanz auf einem Kunststoff beliebiger Farbe, siehe tools/regal/schale.py. */
-export function molded(g: Ctx, color: string, lit: HTMLImageElement, gloss: HTMLImageElement) {
+export function molded(g: Ctx, color: string, lit: Picture, gloss: Picture) {
   const { width: w, height: h } = g.canvas;
   g.clearRect(0, 0, w, h);
   g.drawImage(lit, 0, 0, w, h);
@@ -338,7 +341,7 @@ export const HOLE = 0.128;
 const MIRROR = 0.298;
 export const PRINT = 0.386;
 /** Der Glanz der Scheibe bleibt stehen, wenn sie sich dreht; außer dem Spiegelring lässt er durchsehen. */
-export function glare(g: Ctx, picture: HTMLImageElement) {
+export function glare(g: Ctx, picture: Picture) {
   const { width: w } = g.canvas;
   g.drawImage(picture, 0, 0, w, w);
   const image = g.getImageData(0, 0, w, w);
@@ -365,7 +368,7 @@ export function glare(g: Ctx, picture: HTMLImageElement) {
 }
 
 /** Die bedruckte Seite der Scheibe. */
-export function disc(g: Ctx, item: Item, picture?: HTMLImageElement) {
+export function disc(g: Ctx, item: Item, picture?: Picture) {
   const { width: w } = g.canvas;
   const m = w / 2;
   g.fillStyle = "#24242a";
@@ -385,7 +388,7 @@ export function disc(g: Ctx, item: Item, picture?: HTMLImageElement) {
   g.textBaseline = "alphabetic";
   g.font = `${w * 0.085}px ${face("Bebas")}`;
   g.fillText((item.label ?? item.name).toUpperCase(), m, w * 0.85, w * 0.5);
-  if (item.case.mark) mark(g, item.case.mark, m - w * 0.05, w * 0.875, w * 0.1, "#fff");
+  if (item.case.mark) mark(g, item.case, m - w * 0.05, w * 0.875, w * 0.1, "#fff");
 }
 
 /** Fasern und Körnung, damit das Papier nicht wie ein Bildschirm aussieht. */
@@ -412,7 +415,7 @@ export function grain(g: Ctx) {
 /** So viele Folgen passen lesbar auf eine Seite. */
 const LINES = 10;
 /** Das Heft mit den Folgen; die gewählte ist mit Textmarker angestrichen. */
-export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLCanvasElement, relief?: [HTMLImageElement, HTMLImageElement], picture?: HTMLImageElement) {
+export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLCanvasElement, relief?: [Picture, Picture], picture?: Picture) {
   const { width: w, height: h } = g.canvas;
   const sheen = "#f3eee4";
   g.globalCompositeOperation = "source-over";

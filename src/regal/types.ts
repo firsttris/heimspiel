@@ -4,6 +4,8 @@ export interface Case {
   plastic: string;
   /** Zeichen auf dem Rücken, etwa „DVD“. */
   mark?: string;
+  /** Unter dem Zeichen liegt keine Scheibe. */
+  discless?: boolean;
   /** Steht oben auf der Hülle. */
   word?: string;
   height: number;

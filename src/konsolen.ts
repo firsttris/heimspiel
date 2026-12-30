@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { Inside } from "./Regal";
 import type { Info } from "./info";
-import type { Item } from "./regal/types";
+import type { Shelved } from "./cases";
 import { type Job, isJobRunning, startJob } from "./start";
 import { type App, lastPlayed } from "./steam";
 
@@ -71,7 +71,7 @@ export interface Own {
   seen?: boolean;
   info?: () => Promise<Info>;
   /** Die Hülle im Regal; ohne sie gibt es diese Ansicht nicht. Cover kommen sonst aus `covers`. */
-  shelf?: () => Omit<Item, "id" | "name" | "group" | "small" | "large"> & Partial<Pick<Item, "small" | "large">>;
+  shelf?: () => Shelved;
   /** Was in der Hülle steckt, etwa die Staffeln einer Serie. */
   inside?: () => Promise<Inside>;
   /** Hintergrundbilder einer Konsole. */
