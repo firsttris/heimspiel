@@ -1,6 +1,7 @@
 // Suche über alles: Steam, Stores und Konsolen. Das Suchfeld selbst bleibt das von Steam.
 import { Navigation, Router } from "@decky/ui";
 
+import { searchableFilms } from "./filme";
 import { pseudo, searchRoms } from "./konsolen";
 import { App, appsFor, isPlayable } from "./steam";
 
@@ -33,7 +34,7 @@ export async function search(text: string): Promise<Hits> {
   const wanted = words(text);
   if (!wanted) return { text, apps: [], count: 0 };
   const own = new Map<number, App>();
-  for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name")]) own.set(a.appid, a);
+  for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name"), ...searchableFilms()]) own.set(a.appid, a);
   const found = [...own.values()].filter((a) => rank(words(a.display_name), wanted) !== undefined);
   const roms = await searchRoms(text).catch((e) => ({ apps: [] as App[], count: 0, error: e instanceof Error ? e.message : String(e) }));
   const sorted = [...found, ...roms.apps]

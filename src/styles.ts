@@ -223,6 +223,24 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-dots i { width: 0.8vh; height: 0.8vh; border-radius: 99px; background: #ffffff45; transition: width 200ms ease, background 200ms ease; }
 .hs-dots .hs-on { width: 2.4vh; background: #fff; }
 
+/* ---------- Filme und Serien ---------- */
+.hs-stand { position: absolute; left: 1vh; right: 1vh; bottom: 0.9vh; height: 0.6vh; background: #0b0b0db0; }
+.hs-card:has(.hs-stand) .hs-badge { bottom: 2.2vh; }
+.hs-row .hs-stand { position: static; width: 12vh; background: #ffffff22; }
+.hs-row.hs-focused .hs-stand i { background: #140800; }
+.hs-under { top: 11.6vh; }
+.hs-full .hs-blur { filter: blur(6vh) brightness(0.55); transform: scale(1.2); }
+.hs-episode { font-size: 2.8vh; font-weight: 700; margin-bottom: -0.6vh; text-shadow: 0 1px 8px #000; }
+.hs-season { display: flex; align-items: center; font-size: 2.2vh; margin-bottom: -1.2vh; }
+.hs-season b { padding: 0 0.6vh; }
+.hs-ep { background: linear-gradient(160deg, #3a1c0d, #161214 70%); }
+.hs-ep span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4vh 1.4vh 1.8vh; border-radius: 0 0 1.4vh 1.4vh; font-size: 1.75vh; font-weight: 600;
+  background: linear-gradient(transparent, #0b0b0de6 65%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-tech dl { margin: 0; font-size: 1.9vh; } .hs-tech dl > div { display: grid; grid-template-columns: 14vh auto; padding: 0.55vh 0; }
+.hs-tech dt { color: #a39c96; } .hs-tech dd { margin: 0; }
+/* Auf dem Deck wird die Reiterzeile sonst breiter als der Bildschirm. */
+@media (max-aspect-ratio: 17/10) { .hs-tab { padding: 0.9vh 1.5vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
+
 /* ---------- Laufzeit und ES-DE öffnen ---------- */
 .hs-app { display: flex; align-items: center; gap: 1vh; margin-left: 0.4vh; padding: 0.4vh; border-radius: 1.2vh; font-size: 1.8vh; font-weight: 600; white-space: nowrap; }
 .hs-key + .hs-app { margin-left: 2vh; }

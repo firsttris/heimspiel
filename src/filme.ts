@@ -1,0 +1,236 @@
+// Filme und Serien aus Namarr. Gespielt werden sie mit mpv (py/film.py), direkt aus der Datei auf dem Server.
+import { callable } from "@decky/api";
+import { Navigation } from "@decky/ui";
+import { useEffect, useState } from "react";
+
+import type { Info } from "./info";
+import { type Own, pseudo } from "./konsolen";
+import { type Job, isJobRunning, startJob, started } from "./start";
+import type { App, Sort } from "./steam";
+
+declare const SteamClient: any;
+
+interface Title {
+  id: number;
+  kind: "movie" | "series";
+  title: string;
+  year: number | null;
+  poster: string | null;
+  backdrop: string | null;
+  genres: string[];
+  runtime: number | null;
+  addedAt: string;
+  episodes?: number;
+}
+interface Track { language: string; codec?: string; channels?: number | null; title?: string | null; external?: boolean }
+export interface File {
+  id: number;
+  size: number;
+  edition: string | null;
+  part: number | null;
+  duration: number | null;
+  video: { codec: string | null; width: number | null; height: number | null; hdr: string | null } | null;
+  audio: Track[];
+  subtitles: Track[];
+}
+export interface Episode { season: number; episode: number; title: string | null; airDate: string | null; runtime: number | null; overview: string | null; still: string | null; files: File[] }
+export interface Details extends Title {
+  overview: string | null;
+  files?: File[];
+  seasons?: { season: number; episodes: Episode[] }[];
+}
+/** Wie weit eine Datei gesehen ist, in Sekunden. */
+export interface Stand { title: number; file: number; last: number; position: number; duration: number; seen: boolean }
+export type FilmSub = "all" | "movie" | "series";
+
+const api = {
+  titles: callable<[cached: boolean], { result?: { set: boolean; titles: Title[]; stands: Stand[]; error?: string }; error?: string }>("films"),
+  details: callable<[id: number], { result?: Details; error?: string }>("film"),
+  launch: callable<[title: number, file: number, name: string, again: boolean], Job>("film_launch"),
+  setup: callable<[url: string | null, token: string | null], { result?: { url: string; token: boolean }; error?: string }>("film_setup"),
+};
+
+export const FILM_ROUTE = "/heimspiel/film";
+export const FILM_SUBS: { id: FilmSub; label: string }[] = [
+  { id: "all", label: "Alles" },
+  { id: "movie", label: "Filme" },
+  { id: "series", label: "Serien" },
+];
+/** So viele neue Titel stehen vor dem Alphabet. */
+const NEW_MAX = 30;
+
+let titles: Title[] = [];
+let stands: Stand[] = [];
+let error: string | undefined;
+let set = false;
+let waiting = true;
+let loading = false;
+let version = 0;
+export const filmPlace: { id?: number } = {};
+const listeners = new Set<() => void>();
+const changed = () => {
+  version += 1;
+  listeners.forEach((l) => l());
+};
+
+export function useFilme() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const l = () => tick((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  return { set, version, count: titles.length, error, waiting: waiting && !titles.length };
+}
+export const titleOf = (id: number) => titles.find((t) => t.id === id);
+export const standOf = (file: number) => stands.find((s) => s.file === file);
+export const standsOf = (title: number) => stands.filter((s) => s.title === title);
+
+/** Erst die gemerkte Liste, dann die aus Namarr. Ohne `fresh` bleibt es bei der gemerkten; wie weit etwas gesehen ist, stimmt immer. */
+export async function loadFilms(fresh = true) {
+  if (loading) return;
+  loading = true;
+  try {
+    for (const cached of [...(titles.length && fresh ? [] : [true]), ...(fresh ? [false] : [])]) {
+      const { result, error: problem } = await api.titles(cached);
+      error = result?.error ?? problem;
+      if (result) {
+        set = result.set;
+        stands = result.stands;
+        // Bei zweitausend Titeln soll sich nur neu zeichnen, was sich geändert hat.
+        if (JSON.stringify(result.titles) !== JSON.stringify(titles)) titles = result.titles;
+      }
+      if (!cached || !set) waiting = false;
+      changed();
+    }
+  } catch (e) {
+    console.error("[heimspiel] Filme", e);
+    waiting = false;
+    changed();
+  } finally {
+    loading = false;
+  }
+}
+
+export async function filmDetails(id: number): Promise<Details> {
+  const { result, error: problem } = await api.details(id);
+  if (!result) throw new Error(problem);
+  return result;
+}
+
+export async function setupFilms(url: string | null, token: string | null) {
+  const { result, error: problem } = await api.setup(url, token);
+  if (!result) throw new Error(problem);
+  if (url !== null) {
+    titles = [];
+    waiting = true;
+    void loadFilms();
+  }
+  return result;
+}
+
+/** TMDBs Bilder in der Größe, die eine Kachel braucht; andere Quellen haben nur eine. */
+const sized = (url: string | null, size: string) => (url ? [url.replace(/(image\.tmdb\.org\/t\/p\/)w\d+/, `$1${size}`)] : []);
+export const backdrops = (t: Title) => sized(t.backdrop, "original");
+export const stills = (e: Episode) => sized(e.still, "w500");
+
+export const minutes = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} Std. ${min % 60 ? `${min % 60} Min.` : ""}`.trim() : `${min} Min.`);
+export const clock = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, "0")}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+export const filmStatus = (t: Title) =>
+  [t.year, t.kind === "series" ? `${t.episodes} ${t.episodes === 1 ? "Folge" : "Folgen"}` : t.runtime ? minutes(t.runtime) : "", t.genres.slice(0, 3).join(", ")].filter(Boolean).join("  ·  ");
+
+const names = new Intl.DisplayNames("de", { type: "language", fallback: "code" });
+function language(code: string): string {
+  try {
+    return code === "und" ? "" : (names.of(code) ?? code);
+  } catch {
+    return code;
+  }
+}
+const list = (tracks: Track[]) => [...new Set(tracks.map((t) => language(t.language)))].filter(Boolean).join(", ");
+const CODECS: Record<string, string> = { hevc: "HEVC", h265: "HEVC", h264: "H.264", avc: "H.264", av1: "AV1", vc1: "VC-1", mpeg2video: "MPEG-2", mpeg4: "MPEG-4", vp9: "VP9" };
+/** „4K“, „1080p“ … nach der Breite, denn breite Filme haben weniger Zeilen. */
+export function sharpness(f: File): string {
+  const { width = 0, height = 0 } = f.video ?? {};
+  if (!width || !height) return "";
+  return width >= 3200 || height >= 1700 ? "4K" : width >= 1800 || height >= 1000 ? "1080p" : width >= 1200 || height >= 700 ? "720p" : `${height}p`;
+}
+/** Woran man mehrere Dateien desselben Films unterscheidet. */
+export const fileLabel = (f: File) => [f.edition, sharpness(f), f.part ? `Teil ${f.part}` : ""].filter(Boolean).join("  ·  ");
+export function fileFacts(f: File): [string, string][] {
+  const { codec } = f.video ?? {};
+  const hdr = f.video?.hdr === "DV" ? "Dolby Vision" : f.video?.hdr;
+  const channels = Math.max(0, ...f.audio.map((a) => a.channels ?? 0));
+  const sound = channels >= 8 ? "7.1" : channels >= 6 ? "5.1" : channels === 2 ? "Stereo" : "";
+  return ([
+    ["Bild", [sharpness(f), hdr, CODECS[codec?.toLowerCase() ?? ""] ?? codec?.toUpperCase()].filter(Boolean).join("  ·  ")],
+    ["Ton", [list(f.audio), sound].filter(Boolean).join("  ·  ")],
+    ["Untertitel", list(f.subtitles)],
+    ["Größe", `${(f.size / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`],
+  ] as [string, string][]).filter(([, v]) => v);
+}
+
+const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };
+
+/** Der angefangene Film, sonst nichts; bei Serien zählt die zuletzt gesehene Folge. */
+const open = (t: Title) => standsOf(t.id)[0];
+
+/** `mixed`: steht neben Spielen und muss zeigen, was es ist. */
+function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {
+  const stand = open(t);
+  const series = t.kind === "series";
+  const show = () => {
+    filmPlace.id = t.id;
+    Navigation.Navigate(FILM_ROUTE);
+  };
+  const own: Own = {
+    covers: [...sized(t.poster, "w342"), ...(t.poster ? [t.poster] : [])],
+    heroes: backdrops(t),
+    logos: [],
+    status: filmStatus(t),
+    action: "Ansehen",
+    badge: series && sub === "all" ? "Serie" : mixed ? "Film" : undefined,
+    front,
+    direct: true,
+    progress: !series && stand && !stand.seen ? stand.position / stand.duration : undefined,
+    seen: !series && stand?.seen,
+    info: async () => ({ ...EMPTY, text: (await filmDetails(t.id)).overview ?? "", tags: t.genres }),
+    open: show,
+    play: show,
+  };
+  return pseudo(`film:${t.id}`, t.title, own);
+}
+
+const byTitle = (a: Title, b: Title) => a.title.localeCompare(b.title, "de", { sensitivity: "base", numeric: true });
+/** Vorn, was man gerade schaut und was neu ist, dann das Alphabet; oder alles nach Namen. */
+export function filmApps(sub: FilmSub, sort: Sort): App[] {
+  const wanted = titles.filter((t) => sub === "all" || t.kind === sub).sort(byTitle);
+  if (sort === "name") return wanted.map((t) => filmApp(t, false, sub));
+  const watching = wanted.filter((t) => open(t) && (t.kind === "series" || !open(t)!.seen)).sort((a, b) => open(b)!.last - open(a)!.last);
+  const fresh = wanted.filter((t) => !watching.includes(t)).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, NEW_MAX);
+  const front = new Set([...watching, ...fresh]);
+  return [...[...front].map((t) => filmApp(t, true, sub)), ...wanted.filter((t) => !front.has(t)).map((t) => filmApp(t, false, sub))];
+}
+export const searchableFilms = (): App[] => titles.map((t) => filmApp(t, false, "all", true));
+
+export const isFilmRunning = (file: number) => isJobRunning(`film:${file}`);
+export async function playFilm(t: Title, file: File, name: string, again = false) {
+  filmPlace.id = t.id;
+  await startJob("film", `film:${file.id}`, name, () => api.launch(t.id, file.id, name, again));
+}
+
+const START_DELAY_MS = 6000;
+/** So lange braucht der Player nach dem Ende, um die Stelle zu speichern. */
+const SAVED_MS = 1000;
+let timer = 0;
+let watch: { unregister?: () => void } | undefined;
+export function startFilme() {
+  timer = window.setTimeout(() => void loadFilms(), START_DELAY_MS);
+  watch = SteamClient.GameSessions.RegisterForAppLifetimeNotifications((n: { bRunning: boolean }) => {
+    if (!n.bRunning && started.page === "film") window.setTimeout(() => void loadFilms(false), SAVED_MS);
+  });
+}
+export function stopFilme() {
+  window.clearTimeout(timer);
+  watch?.unregister?.();
+}

@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Browse, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
+import { loadFilms, useFilme } from "./filme";
 import { loadConsoles, useKonsolen } from "./konsolen";
 import { Hits, field, pastSearches, remember, search, shopTile } from "./search";
 import { CSS } from "./styles";
 
 /** Bleibt erhalten, wenn man aus einem Treffer zurückkommt. */
-const memory: { hits: Hits; appid?: number } = { hits: { text: "", apps: [], count: 0 } };
+const memory: { hits: Hits; films?: number; appid?: number } = { hits: { text: "", apps: [], count: 0 } };
 
 /** Ersetzt Steams Suchergebnisse; getippt wird weiter in Steams Suchfeld oben. */
 export function SearchPage() {
@@ -20,8 +21,12 @@ export function SearchPage() {
   const [entered, setEntered] = useState(0);
   const [layout, toggleLayout] = useLayout("suche");
   const { ready } = useKonsolen();
+  const { count: films } = useFilme();
 
-  useEffect(() => void (ready || loadConsoles(false)), []);
+  useEffect(() => {
+    if (!ready) void loadConsoles(false);
+    void loadFilms(false);
+  }, []);
   useEffect(
     () =>
       field.onChange(() => {
@@ -33,13 +38,14 @@ export function SearchPage() {
   );
   useEffect(() => field.onEnter(() => (remember(field.get()), setTyping(false), setEntered((n) => n + 1))), []);
   useEffect(() => {
-    if (memory.hits.text === text) return;
+    // Kommt die Filmliste erst während der Suche, gehört sie noch dazu.
+    if (memory.hits.text === text && memory.films === films) return;
     let alive = true;
-    search(text).then((next) => alive && setHits((memory.hits = next)), (e) => console.error("[heimspiel] Suche", e));
+    search(text).then((next) => alive && ((memory.films = films), setHits((memory.hits = next))), (e) => console.error("[heimspiel] Suche", e));
     return () => {
       alive = false;
     };
-  }, [text]);
+  }, [text, films]);
 
   const onPick = useCallback((appid: number) => {
     if (memory.appid === undefined) remember(memory.hits.text);
@@ -55,7 +61,7 @@ export function SearchPage() {
       <div className="hs-root">
         <style>{CSS}</style>
         <div className="hs-empty" style={{ top: "13vh" }}>
-          {past.length ? "Zuletzt gesucht" : "Suche in Steam, Stores und allen Konsolen"}
+          {past.length ? "Zuletzt gesucht" : "Suche in Steam, Stores, Konsolen und Filmen"}
           <Focusable className="hs-past" flow-children="row">
             {past.map((p) => (
               <Focusable key={p} className="hs-btn" focusClassName={FOCUSED} noFocusRing onActivate={() => field.set(p)}>

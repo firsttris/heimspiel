@@ -39,7 +39,7 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
     navs.set(app.appid, nav);
     return () => void navs.delete(app.appid);
   }, [app.appid]);
-  const tag = [stars && isFavorite(app) && "★", badge(app)].filter(Boolean).join("  ");
+  const tag = [stars && isFavorite(app) && "★", app.own?.seen && "✓", badge(app)].filter(Boolean).join("  ");
   const direct = isLauncher(app);
   const color = app.own?.color;
   const list = layout === "list";
@@ -63,6 +63,7 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
     >
       {list ? <span className="hs-name">{app.display_name}{app.own?.note && <small>{app.own.note}</small>}</span> : <Art urls={coverUrls(app)} wait={<div className="hs-noart hs-wait">{app.display_name}</div>} fallback={<div className="hs-noart">{app.display_name}</div>} />}
       {tag && <div className="hs-badge">{tag}</div>}
+      {app.own?.progress !== undefined && <div className="hs-bar hs-stand"><i style={{ width: `${100 * app.own.progress}%` }} /></div>}
     </Focusable>
   );
 });

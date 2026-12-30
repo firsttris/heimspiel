@@ -1,13 +1,11 @@
 // Konsolenspiele aus ES-DE. Steam kennt sie nicht; gestartet wird immer über denselben einen Steam-Eintrag.
-import { callable, toaster } from "@decky/api";
+import { callable } from "@decky/api";
 import { Navigation, Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 
 import type { Info } from "./info";
-import { ROM_LAUNCHER, type App, getApp, lastPlayed, play } from "./steam";
-
-declare const SteamClient: any;
-declare const appStore: any;
+import { type Job, isJobRunning, startJob } from "./start";
+import { type App, lastPlayed } from "./steam";
 
 export interface Console {
   id: string;
@@ -61,6 +59,10 @@ export interface Own {
   front?: boolean;
   /** Unterscheidet gleichnamige Spiele, etwa „Europe“. */
   note?: string;
+  /** Angefangen: wie weit, von 0 bis 1. */
+  progress?: number;
+  /** Zu Ende gesehen. */
+  seen?: boolean;
   info?: () => Promise<Info>;
   /** Hintergrundbilder einer Konsole. */
   scenes?: () => Promise<string[]>;
@@ -78,17 +80,14 @@ const api = {
   same: callable<[name: string], { result?: (Rom & { console: string }) | null; error?: string }>("console_same"),
   details: callable<[system: string, path: string], { result?: RomDetails; error?: string }>("console_details"),
   favorite: callable<[system: string, path: string, on: boolean], void>("console_favorite"),
-  launch: callable<[system: string, path: string], { error?: string; script?: string; art?: Record<string, { data: string; type: string }> }>("console_launch"),
+  launch: callable<[system: string, path: string], Job>("console_launch"),
 };
 
-const SHORTCUT = 1073741824;
-const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2 };
 const FIRST_ID = -1_000_000;
 
 let base = "";
 let consoles: Console[] = [];
 let error: string | undefined;
-let running: string | undefined;
 let loading = false;
 /** Bis die Konsolen zum ersten Mal gelesen sind. */
 let waiting = true;
@@ -166,7 +165,7 @@ export const place: { console?: string; rom?: Rom } = {};
 export const CONSOLE_ROUTE = "/heimspiel/konsole";
 export const ROM_ROUTE = "/heimspiel/konsolenspiel";
 
-export const isRomRunning = (r: Rom) => running === romKey(r) && Router.MainRunningApp?.display_name === ROM_LAUNCHER;
+export const isRomRunning = (r: Rom) => isJobRunning(romKey(r));
 
 export function consoleApps(): App[] {
   return consoles.map((c) =>
@@ -308,45 +307,11 @@ export async function infoFromConsole(name: string): Promise<Info | undefined> {
   return { ...info, emulator: undefined, hero: media("fanart", rom), notes: [`Angaben von der Fassung für ${rom.console}`] };
 }
 
-const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
-
-async function launcher(script: string): Promise<App> {
-  const found = [...appStore.allApps].find((a: any) => a.app_type === SHORTCUT && a.display_name === ROM_LAUNCHER);
-  let appid: number | undefined = found?.appid;
-  if (!appid) {
-    appid = (await SteamClient.Apps.AddShortcut(ROM_LAUNCHER, '"/usr/bin/python3"', '"/usr/bin/"', script)) as number;
-    SteamClient.Apps.SetShortcutName(appid, ROM_LAUNCHER);
-  }
-  SteamClient.Apps.SetShortcutLaunchOptions(appid, script);
-  for (let i = 0; i < 20; i++) {
-    const app = getApp(appid);
-    if (app?.display_name === ROM_LAUNCHER) return app;
-    await wait(150);
-  }
-  throw new Error("Steam hat den Starteintrag nicht angelegt");
-}
-
 export async function launchRom(r: Rom) {
-  const now = Router.MainRunningApp;
-  if (now) {
-    if (isRomRunning(r)) play(getApp(Number(now.appid))!);
-    else toaster.toast({ title: "Es läuft schon ein Spiel", body: `Beende zuerst ${now.display_name}` });
-    return;
-  }
-  try {
-    const job = await api.launch(r.system, r.path);
-    if (job.error || !job.script) throw new Error(job.error);
-    const app = await launcher(job.script);
-    // Steams Startbild zeigt so das richtige Spiel.
-    for (const [kind, pic] of Object.entries(job.art ?? {})) await SteamClient.Apps.SetCustomArtworkForApp(app.appid, pic.data, pic.type, ART_TYPES[kind]);
-    running = romKey(r);
-    place.rom = r;
-    play(app);
-    update(r, { last: Math.floor(Date.now() / 1000) });
-  } catch (e) {
-    console.error("[heimspiel] Konsolenspiel", e);
-    toaster.toast({ title: `${r.name} startet nicht`, body: e instanceof Error ? e.message : String(e) });
-  }
+  const starts = await startJob("rom", romKey(r), r.name, () => api.launch(r.system, r.path));
+  if (!starts) return;
+  place.rom = r;
+  update(r, { last: Math.floor(Date.now() / 1000) });
 }
 
 const START_DELAY_MS = 9000;

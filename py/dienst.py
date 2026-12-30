@@ -1,4 +1,4 @@
-"""Eigener Prozess für die Konsolenspiele, weil Deckys Python kein XML lesen kann.
+"""Eigener Prozess für Konsolenspiele und Filme, weil Deckys Python kein XML lesen kann.
 
 Meldet auf der ersten Zeile seine Adresse und endet, sobald Heimspiel endet.
 """
@@ -6,11 +6,13 @@ import json
 import os
 import sys
 
+from filme import Filme
 from konsolen import Fehler, Konsolen
 from medien import Medien
 
 home, runtime, settings = sys.argv[1:4]
 source = Konsolen(home, runtime, settings)
+films = Filme(home, runtime, settings)
 
 
 def games(console: str) -> list:
@@ -30,7 +32,8 @@ def launch(system: str, path: str) -> dict:
     return {"job": job, "art": art}
 
 
-CALLS = {"consoles": source.consoles, "games": games, "mine": source.mine, "scenes": source.scenes, "same": source.same, "search": source.search, "details": source.details, "favorite": source.set_favorite, "launch": launch}
+CALLS = {"consoles": source.consoles, "games": games, "mine": source.mine, "scenes": source.scenes, "same": source.same, "search": source.search, "details": source.details, "favorite": source.set_favorite, "launch": launch,
+         "films": films.titles, "film": films.details, "film_launch": films.launch, "film_setup": films.setup}
 
 
 def call(name: str, args: list) -> dict:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spielt einen Film mit mpv und bedient ihn mit dem Controller.
 
-film.py <Auftrag als JSON>: {"url", "title", "start", "languages", "subtitle", "result"}
+film.py <Auftrag als JSON>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result"}
 Nach `result` schreibt es beim Beenden, bei welcher Sekunde der Film stand und welcher Untertitel
 wie weit verschoben war; als "start" und "subtitle" geht es das nächste Mal dort weiter.
 """
@@ -160,6 +160,8 @@ class Player:
         self.note = ""
         self.drawn = ""
         self.menu = False
+        self.unsent = job.get("subtitles", [])
+        self.missing = len(self.unsent)
 
     def connect(self):
         while self.process.poll() is None:
@@ -196,6 +198,14 @@ class Player:
                     # Beim Beenden wählt mpv alles ab; gemerkt werden soll, was zuletzt lief.
                     continue
                 self.state[event["name"]] = event["data"]
+                if self.unsent and self.state["track-list"]:
+                    # Erst jetzt und mit Sprache: Aus einer Webadresse liest mpv sie nicht heraus und zeigte den ersten immer an.
+                    for s in self.unsent:
+                        self.send("sub-add", s["url"], "auto", "aus Datei", s["language"])
+                    self.unsent = []
+                elif self.missing and len([t for t in self.tracks("sub") if t.get("external")]) >= self.missing:
+                    self.missing = 0
+                    self.choose_subtitle()
             elif event.get("event") == "seek":
                 self.show(self.note)
         return bool(data)
@@ -219,6 +229,16 @@ class Player:
         pick = tracks[(now + 1) % len(tracks)]
         self.send("set_property", "aid", pick["id"])
         self.show(f"Ton: {self.label(pick)}")
+
+    def choose_subtitle(self):
+        """Wie mpv es bei Untertiteln im Film selbst tut: der von letztem Mal, sonst einer in unserer Sprache zu fremdem Ton."""
+        saved, ours = self.job.get("subtitle"), self.job["languages"]
+        audio = next((t.get("lang") for t in self.tracks("audio") if t.get("selected")), None)
+        fitting = next((t["id"] for t in self.tracks("sub") if t.get("lang") in ours and not t.get("forced")), None)
+        if saved:
+            self.send("set_property", "sid", saved["id"])
+        elif not self.subtitle() and audio and audio not in ours and fitting:
+            self.send("set_property", "sid", fitting)
 
     def subtitle(self) -> dict | None:
         return next((t for t in self.tracks("sub") if t.get("selected")), None)
@@ -324,7 +344,7 @@ class Player:
 
 
 def command(job: dict) -> list[str]:
-    languages = ",".join(job.get("languages") or ["de", "deu", "ger"])
+    languages = ",".join(job["languages"])
     subtitle = job.get("subtitle")
     return [
         *(job.get("player") or ["flatpak", "run", "--user", APP]), "--no-config", "--fs", "--no-osc", "--osd-level=0", "--no-input-default-bindings", "--force-window=immediate",
@@ -339,6 +359,7 @@ def command(job: dict) -> list[str]:
 
 def main():
     job = json.loads(sys.argv[1])
+    job["languages"] = job.get("languages") or ["de", "deu", "ger"]
     os.makedirs(os.path.dirname(SOCKET), exist_ok=True)
     if os.path.exists(SOCKET):
         os.remove(SOCKET)

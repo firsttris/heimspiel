@@ -4,6 +4,7 @@ import { FaGamepad } from "react-icons/fa";
 
 import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
+import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
 import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { field } from "./search";
@@ -16,7 +17,8 @@ const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "recent", sort: "recent", sub: "all" };
+const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number } = { view: "recent", sort: "recent", subs: {} };
+const subOf = (view: ViewId): Sub => memory.subs[view] ?? "all";
 
 /** Reiter, in denen auch Konsolenspiele stehen. */
 const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
@@ -24,6 +26,7 @@ const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
 function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
+  if (view === "films") return filmApps(sub as FilmSub, sort);
   if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
   return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
 }
@@ -31,38 +34,43 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
 export function Home() {
   const [view, setView] = useState<ViewId>(memory.view);
   const [sort, setSort] = useState<Sort>(memory.sort);
-  const [sub, setSub] = useState<Sub>(memory.sub);
-  const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, memory.sub));
+  const [sub, setSub] = useState<Sub>(subOf(memory.view));
+  const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
   const [layout, toggleLayout] = useLayout("start");
+  const [filmLayout, toggleFilmLayout] = useLayout("filme");
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
   const { version, error, ready, waiting: readingConsoles } = useKonsolen();
+  const films = useFilme();
+  const views = films.set ? VIEWS : VIEWS.filter((v) => v.id !== "films");
   memory.view = view;
   memory.sort = sort;
-  memory.sub = sub;
+  memory.subs[view] = sub;
 
   // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
   useEffect(() => {
     if (!ready || isMixed(memory.view)) void loadConsoles(ready);
+    void loadFilms(memory.view === "films");
     // Die nächste Suche fängt leer an.
     field.set("");
   }, []);
 
   // Liste aktuell halten; nur neu zeichnen, wenn sich wirklich etwas geändert hat.
   useEffect(() => {
-    const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}:${a.own?.status}`).join();
+    const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}:${a.own?.status}:${a.own?.progress}:${a.own?.seen}`).join();
     const refresh = () => setApps((old) => ((next) => (key(next) === key(old) ? old : next))(listFor(view, sort, sub)));
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, version, apps.length === 0]);
+  }, [view, sort, sub, entries, version, films.version, apps.length === 0]);
 
-  const show = useCallback((v: ViewId, next: Sub = memory.sub) => {
+  const show = useCallback((v: ViewId, next: Sub = subOf(v)) => {
     memory.appid = undefined;
     setApps(listFor(v, memory.sort, next));
     setView(v);
     setSub(next);
     if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
+    if (v === "films") void loadFilms();
     if (v === "consoles" || isMixed(v)) void loadConsoles();
   }, []);
   const toggleSort = useCallback(() => {
@@ -70,11 +78,11 @@ export function Home() {
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "stores" ? subsFor() : [];
+  const subs = view === "stores" ? subsFor() : view === "films" ? FILM_SUBS : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
-    if (button === GamepadButton.BUMPER_LEFT) show(step(VIEWS, view, -1));
-    else if (button === GamepadButton.BUMPER_RIGHT) show(step(VIEWS, view, 1));
+    if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
+    else if (button === GamepadButton.BUMPER_RIGHT) show(step(views, view, 1));
     // Aus der Mitte einer langen Liste wäre der Weg nach oben zur Auswahl weit.
     else if (subs.length && button === GamepadButton.SELECT) show(view, step(subs, sub, 1));
   };
@@ -83,7 +91,7 @@ export function Home() {
     <>
       <Focusable className="hs-tabs" flow-children="row">
         <span className="hs-key">L1</span>
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <Focusable key={v.id} className={`hs-tab ${v.id === view ? "hs-on" : ""}`} focusClassName={FOCUSED} noFocusRing onActivate={() => show(v.id)}>
             {v.label}
           </Focusable>
@@ -106,6 +114,7 @@ export function Home() {
         </Focusable>
       )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
+      {view === "films" && films.error && <div className="hs-warn hs-under">{films.error}</div>}
     </>
   );
   const consoles = view === "consoles";
@@ -119,16 +128,16 @@ export function Home() {
       gridKey={`${view}-${sort}-${sub}`}
       letters={!consoles && !recent}
       front={frontFor(view, sort, sub)}
-      layout={consoles ? "grid" : layout}
-      onLayout={consoles ? toggleShape : toggleLayout}
+      layout={consoles ? "grid" : view === "films" ? filmLayout : layout}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : toggleLayout}
       layoutLabel={consoles ? "Als Karussell" : undefined}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : toggleSort}
       onButtonDown={onButtonDown}
-      hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
+      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : "Store wechseln" } : undefined}
       stars={view !== "favorites"}
-      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles)}
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : undefined}
       tabs={tabs}

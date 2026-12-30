@@ -1,14 +1,16 @@
 import { definePlugin, routerHook } from "@decky/api";
-import { PanelSection, PanelSectionRow, ToggleField, staticClasses } from "@decky/ui";
-import { ReactNode, useState } from "react";
+import { ButtonItem, PanelSection, PanelSectionRow, TextField, ToggleField, staticClasses } from "@decky/ui";
+import { ReactNode, useEffect, useState } from "react";
 import { FaHome } from "react-icons/fa";
 
 import { ConsolePage, RomPage } from "./ConsolePage";
 import { DetailPage } from "./Detail";
+import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { Fallback } from "./common";
+import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { watchLaunchers } from "./steam";
@@ -26,7 +28,7 @@ const PATCHES: [string, Patch][] = [
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 
@@ -36,6 +38,24 @@ function setActive(on: boolean) {
   unwatch?.();
   unwatch = on ? watchLaunchers() : undefined;
   for (const [path, patch] of PATCHES) on ? routerHook.addPatch(path, patch) : routerHook.removePatch(path, patch);
+}
+
+/** Adresse und Schlüssel von Namarr, für Filme und Serien. */
+function Namarr() {
+  const [url, setUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [state, setState] = useState("");
+  useEffect(() => {
+    setupFilms(null, null).then((s) => (setUrl(s.url), setState(s.token ? "Schlüssel ist gespeichert" : "")), (e) => console.error("[heimspiel]", e));
+  }, []);
+  const save = () => setupFilms(url, token).then((s) => (setUrl(s.url), setToken(""), setState(s.url ? "Gespeichert" : "Ausgeschaltet")), (e) => setState(String(e)));
+  return (
+    <PanelSection title="Filme & Serien (Namarr)">
+      <PanelSectionRow><TextField label="Adresse" value={url} onChange={(e) => setUrl(e.target.value)} /></PanelSectionRow>
+      <PanelSectionRow><TextField label="API-Schlüssel" bIsPassword value={token} description={state} onChange={(e) => setToken(e.target.value)} /></PanelSectionRow>
+      <PanelSectionRow><ButtonItem layout="below" onClick={() => void save()}>Speichern</ButtonItem></PanelSectionRow>
+    </PanelSection>
+  );
 }
 
 function Panel() {
@@ -64,14 +84,16 @@ export default definePlugin(() => {
   for (const [path, Page] of ROUTES) routerHook.addRoute(path, () => <Page />, { exact: true });
   startLaufzeit();
   startKonsolen();
+  startFilme();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
-    content: <Panel />,
+    content: <><Panel /><Namarr /></>,
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();
       stopKonsolen();
+      stopFilme();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },

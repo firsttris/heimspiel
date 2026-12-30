@@ -319,7 +319,7 @@ class ConsoleService:
                 return json.load(r)
         except OSError as e:
             decky.logger.error(f"Konsolen, {name}: {e}")
-            return {"error": "Die Konsolenspiele antworten nicht. Ist der Server an?"}
+            return {"error": "Der Server antwortet nicht. Ist er an?"}
 
     def close(self):
         self.proc.kill()
@@ -350,13 +350,18 @@ def console_games(service: ConsoleService, console: str) -> dict:
     return {"games": answer.get("result", []), "error": answer.get("error")}
 
 
-def console_launch(service: ConsoleService, system: str, path: str) -> dict:
+def launch(service: ConsoleService, *call) -> dict:
     """Legt den Startbefehl für starten.py bereit und gibt zurück, womit Steam es aufruft."""
-    answer = service.call("launch", system, path)
+    answer = service.call(*call)
     if "error" in answer:
         return answer
     write_json(START, answer["result"]["job"])
-    art = {name: image(file) for name, file in answer["result"]["art"].items() if file}
+    art = {}
+    for name, source in answer["result"]["art"].items():
+        try:
+            art[name] = image(source) if source else None
+        except OSError as e:
+            decky.logger.warning(f"Startbild {name}: {e}")
     script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/starten.py")
     return {"script": f'"{script}" "{RUNTIME}"', "art": {k: v for k, v in art.items() if v}}
 
@@ -403,7 +408,19 @@ class Plugin:
         await self._console(self.service.call, "favorite", system, path, on)
 
     async def console_launch(self, system: str, path: str) -> dict:
-        return await self._console(console_launch, self.service, system, path)
+        return await self._console(launch, self.service, "launch", system, path)
+
+    async def films(self, cached: bool) -> dict:
+        return await self._console(self.service.call, "films", cached)
+
+    async def film(self, title: int) -> dict:
+        return await self._console(self.service.call, "film", title)
+
+    async def film_launch(self, title: int, file: int, name: str, again: bool) -> dict:
+        return await self._console(launch, self.service, "film_launch", title, file, name, again)
+
+    async def film_setup(self, url: str | None, token: str | None) -> dict:
+        return await self._console(self.service.call, "film_setup", url, token)
 
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
