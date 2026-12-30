@@ -485,6 +485,9 @@ class Plugin:
     async def stremio_sync(self) -> dict:
         return await self._console(self.service.call, "stremio_sync")
 
+    async def stremio_discover(self, cached: bool) -> dict:
+        return await self._console(self.service.call, "stremio_discover", cached)
+
     async def stremio_search(self, text: str) -> dict:
         return await self._console(self.service.call, "stremio_search", text)
 

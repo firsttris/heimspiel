@@ -3,17 +3,19 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import { FILM_ROUTE, Lookup, filmPlace, lookupTitle, minutes, themeOf } from "./filme";
+import { FILM_ROUTE, Lookup, filmPlace, lookupTitle, minutes, ownedFilm, themeOf } from "./filme";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
 import type { Folge, Quelle } from "./quelle";
 import { type Job, isJobRunning, startJob, started } from "./start";
-import type { App, Sort } from "./steam";
+import type { App } from "./steam";
 
 declare const SteamClient: any;
 
 export type StremioKind = "movie" | "series";
-export type StremioSub = "stremio" | "discover-movie" | "discover-series";
+export type StremioSub = "stremio" | "discover";
+/** Was die Reihen zeigen. */
+export type Kinds = "all" | StremioKind;
 
 export interface StremioTitle {
   id: string;
@@ -26,6 +28,10 @@ export interface StremioTitle {
   runtime: number | null;
   rating: number | null;
   overview: string | null;
+  /** Erscheinungstag, bei Serien der ersten Folge. */
+  released?: string | null;
+  /** Die neueste Folge unter „Neue Folgen“. */
+  fresh?: { season: number; episode: number; title: string | null; airDate: string };
   inLibrary?: boolean;
   /** Seit wann in der Bibliothek, in Sekunden. */
   added?: number;
@@ -57,13 +63,16 @@ export interface StremioStand {
   duration: number;
   seen: boolean;
 }
-interface Shelf { set: boolean; library: StremioTitle[]; movies: StremioTitle[]; series: StremioTitle[]; stands: StremioStand[]; error?: string }
+interface Shelf { set: boolean; library: StremioTitle[]; fresh: StremioTitle[]; stands: StremioStand[]; error?: string }
+/** Je Reihe die Nummern ihrer Titel, die beliebtesten zuerst. */
+interface Lists { rows: { id: string; title: string; movie: number[]; series: number[] }[]; titles: StremioTitle[] }
 type Answer<T> = Promise<{ result?: T; error?: string }>;
 
 const api = {
   setup: callable<[email: string | null, password: string | null, logout: boolean, refresh: boolean], { result?: { set: boolean; email: string; addons: number }; error?: string }>("stremio_setup"),
   home: callable<[cached: boolean], Awaited<Answer<Shelf>>>("stremio_home"),
   sync: callable<[], Awaited<Answer<Shelf>>>("stremio_sync"),
+  discover: callable<[cached: boolean], Awaited<Answer<Lists>>>("stremio_discover"),
   search: callable<[text: string], Awaited<Answer<StremioTitle[]>>>("stremio_search"),
   details: callable<[kind: StremioKind, id: string], Awaited<Answer<StremioDetails>>>("stremio_details"),
   streams: callable<[kind: StremioKind, videoId: string], Awaited<Answer<StremioStream[]>>>("stremio_streams"),
@@ -76,26 +85,32 @@ const api = {
 export const STREMIO_ROUTE = "/heimspiel/stremio";
 export const STREMIO_SUBS: { id: StremioSub; label: string }[] = [
   { id: "stremio", label: "Stremio" },
-  { id: "discover-movie", label: "Entdecken: Filme" },
-  { id: "discover-series", label: "Entdecken: Serien" },
+  { id: "discover", label: "Entdecken" },
 ];
 export const isStremioSub = (sub: string): sub is StremioSub => STREMIO_SUBS.some((s) => s.id === sub);
-/** Wie in filme.ts. */
-const NEW_MAX = 30;
+export const REIHE_STREMIO_ROUTE = "/heimspiel/stremio-reihe";
 const WATCHING_MAX = 20;
+/** So viele Titel stehen in einer Reihe, alle zeigt ihre eigene Seite. */
+const ROW_MAX = 25;
+/** So oft fragt Heimspiel höchstens nach neuen Listen. */
+const LISTS_MS = 30 * 60_000;
 
-let shelf: Shelf = { set: false, library: [], movies: [], series: [], stands: [] };
+let shelf: Shelf = { set: false, library: [], fresh: [], stands: [] };
+let lists: Lists = { rows: [], titles: [] };
+let listsAt = 0;
+let listsError: string | undefined;
+let listsWaiting = true;
 let error: string | undefined;
 let waiting = true;
 let loading = false;
 let version = 0;
-export const stremioPlace: { title?: StremioTitle } = {};
+export const stremioPlace: { title?: StremioTitle; row?: string; kinds: Kinds } = { kinds: "all" };
 const listeners = new Set<() => void>();
 const changed = () => {
   version += 1;
   listeners.forEach((l) => l());
 };
-const count = () => shelf.library.length + shelf.movies.length + shelf.series.length;
+const count = () => shelf.library.length + shelf.fresh.length;
 
 export function useStremio() {
   const [, tick] = useState(0);
@@ -104,7 +119,7 @@ export function useStremio() {
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { set: shelf.set, version, error, waiting: waiting && !count() };
+  return { set: shelf.set, version, error, waiting: waiting && !count(), listsError, listsWaiting: listsWaiting && !lists.rows.length };
 }
 
 const standsOf = (id: string) => shelf.stands.filter((s) => s.id === id);
@@ -137,11 +152,36 @@ export async function loadStremio(fresh = true) {
   }
 }
 
+/** Die Listen unter „Entdecken“: erst die gemerkten, dann frische. */
+export async function loadLists() {
+  if (!shelf.set || (listsAt && Date.now() - listsAt < LISTS_MS)) return;
+  listsAt = Date.now();
+  const take = ({ result, error: problem }: Awaited<Answer<Lists>>) => {
+    listsError = problem;
+    if (result) lists = result;
+    if (problem) listsAt = 0;
+    changed();
+  };
+  try {
+    if (!lists.rows.length) take(await api.discover(true));
+    take(await api.discover(false));
+  } catch (e) {
+    listsAt = 0;
+    console.error("[heimspiel] Stremio", e);
+  } finally {
+    listsWaiting = false;
+    changed();
+  }
+}
+
 export async function setupStremio(email: string | null, password: string | null, logout = false, refresh = false) {
   const { result, error: problem } = await api.setup(email, password, logout, refresh);
   if (!result) throw new Error(problem);
   if (logout || email !== null || refresh) {
-    shelf = { set: result.set, library: [], movies: [], series: [], stands: [] };
+    shelf = { set: result.set, library: [], fresh: [], stands: [] };
+    lists = { rows: [], titles: [] };
+    listsAt = 0;
+    listsWaiting = true;
     waiting = result.set;
     changed();
     if (result.set) void loadStremio();
@@ -183,16 +223,116 @@ function stremioApp(t: StremioTitle, front: boolean, mixed = false): App {
 
 const byTitle = (a: StremioTitle, b: StremioTitle) => a.title.localeCompare(b.title, "de", { sensitivity: "base", numeric: true });
 
-/** Die eigene Bibliothek wie bei Namarr: vorn, was man gerade schaut und was neu ist. Entdecken bleibt in der Reihenfolge des Katalogs. */
-export function stremioApps(sub: StremioSub, sort: Sort): App[] {
-  const list = sub === "discover-movie" ? shelf.movies : sub === "discover-series" ? shelf.series : shelf.library;
-  if (sort === "name") return [...list].sort(byTitle).map((t) => stremioApp(t, false));
-  if (sub !== "stremio") return list.map((t) => stremioApp(t, false));
-  const wanted = [...list].sort(byTitle);
-  const now = wanted.filter((t) => t.watching).sort((a, b) => b.watching! - a.watching!).slice(0, WATCHING_MAX);
-  const fresh = wanted.filter((t) => !now.includes(t)).sort((a, b) => (b.added ?? 0) - (a.added ?? 0)).slice(0, NEW_MAX);
-  const front = new Set([...now, ...fresh]);
-  return [...[...front].map((t) => stremioApp(t, true)), ...wanted.filter((t) => !front.has(t)).map((t) => stremioApp(t, false))];
+export type Order = "new" | "popular" | "name";
+export const ORDER_NAMES: Record<Order, string> = { new: "Neueste zuerst", popular: "Beliebteste zuerst", name: "Von A bis Z" };
+export const KIND_NAMES: Record<Kinds, string> = { all: "Alles", movie: "Filme", series: "Serien" };
+export const nextKinds = (k: Kinds): Kinds => (k === "all" ? "movie" : k === "movie" ? "series" : "all");
+
+export interface Row {
+  id: string;
+  title: string;
+  apps: App[];
+  /** Wie viele es insgesamt sind; nur bei Reihen mit eigener Seite. */
+  total?: number;
+}
+const NEW = "neu";
+const POPULAR = "beliebt";
+const MINE = "meine";
+/** Diese Anbieter stehen oben, weitere folgen, wie das Addon sie nennt. */
+const FIRST = ["Netflix", "Apple TV+", "Disney+", "Prime Video"];
+const rankOf = (name: string) => (FIRST.indexOf(name) + FIRST.length + 1) % (FIRST.length + 1);
+
+const providers = () => lists.rows.filter((r) => r.id !== NEW && r.id !== POPULAR).sort((a, b) => rankOf(a.title) - rankOf(b.title));
+const today = () => new Date().toLocaleDateString("sv-SE");
+/** Ohne genauen Tag hinter allen Titeln desselben Jahres, die einen haben. */
+const dateOf = (t: StremioTitle) => t.released ?? `${t.year ?? "0000"}-00-00`;
+const wants = (kinds: Kinds, t: StremioTitle) => kinds === "all" || t.kind === kinds;
+/** Die letzten Jahre einzeln, ältere als Jahrzehnt: so passt es an den Rand. */
+function yearGroup(t: StremioTitle): string {
+  const year = Number(dateOf(t).slice(0, 4));
+  if (!year) return "?";
+  return year > new Date().getFullYear() - 7 ? String(year) : `${String(year).slice(2, 3)}0er`;
+}
+
+/** Filme und Serien abwechselnd, jede Art in ihrer Reihenfolge. */
+function mixed(movies: number[], series: number[]): StremioTitle[] {
+  const out: number[] = [];
+  for (let i = 0; i < Math.max(movies.length, series.length); i++) out.push(...[movies[i], series[i]].filter((n) => n !== undefined));
+  return out.map((n) => lists.titles[n]);
+}
+
+/** Welche Reihenfolgen es auf der Seite einer Reihe gibt; die erste gilt am Anfang. */
+export const ordersOf = (row: string): Order[] => (row === MINE ? ["name"] : row === NEW ? ["new", "name"] : row === POPULAR ? ["popular", "new", "name"] : ["new", "popular", "name"]);
+
+function titlesOf(row: string, kinds: Kinds, order: Order): StremioTitle[] {
+  const of = (id: string) => lists.rows.find((r) => r.id === id);
+  const all = (): StremioTitle[] => {
+    if (row === MINE) return shelf.library.filter((t) => t.inLibrary);
+    const own = of(row);
+    if (own) return mixed(own.movie, own.series);
+    return row === NEW ? [...new Set(providers().flatMap((r) => [...r.movie, ...r.series]))].map((n) => lists.titles[n]) : [];
+  };
+  const found = all().filter((t) => wants(kinds, t));
+  if (order === "name") return found.sort(byTitle);
+  if (order === "popular") return found;
+  // Angekündigtes ist noch nicht neu, sondern noch nicht da.
+  const now = today();
+  return found.filter((t) => dateOf(t) <= now).sort((a, b) => dateOf(b).localeCompare(dateOf(a)) || byTitle(a, b));
+}
+
+/** Ein Titel zum Stöbern. Liegt er in Namarr, führt er dorthin. */
+function browseApp(t: StremioTitle, extra: { source?: string; group?: string } = {}): App {
+  const app = stremioApp(t, false);
+  const mine = ownedFilm(t);
+  const badge = mine ? "Auf dem Server" : [extra.source, t.kind === "series" && "Serie"].filter(Boolean).join("  ·  ");
+  const from = mine?.own && { open: mine.own.open, play: mine.own.play, progress: mine.own.progress, seen: mine.own.seen };
+  return { ...app, own: { ...app.own!, text: t.overview ?? undefined, badge: badge || undefined, group: extra.group, ...from } };
+}
+
+const sourceOf = (t: StremioTitle) => {
+  const at = lists.titles.indexOf(t);
+  return providers().find((r) => r[t.kind].includes(at))?.title;
+};
+
+/** Eine Reihe auf ihrer eigenen Seite. */
+export const rowApps = (row: string, kinds: Kinds, order: Order): App[] =>
+  titlesOf(row, kinds, order).map((t) => browseApp(t, { source: row === NEW ? sourceOf(t) : undefined, group: order === "new" ? yearGroup(t) : undefined }));
+
+const shortDay = (day: string) => new Date(`${day}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+function freshApp(t: StremioTitle): App {
+  const app = stremioApp(t, false);
+  const { season, episode, title, airDate } = t.fresh!;
+  return { ...app, own: { ...app.own!, text: t.overview ?? undefined, badge: `S${season} F${episode}`, status: [`Staffel ${season}, Folge ${episode}`, title, `seit ${shortDay(airDate)}`].filter(Boolean).join("  ·  ") } };
+}
+
+/** Die Reihen mit eigener Seite, in der Reihenfolge von L1 und R1. */
+export function openRows(sub: StremioSub): { id: string; title: string }[] {
+  if (sub === "stremio") return [{ id: MINE, title: "Meine Liste" }];
+  if (!lists.rows.length) return [];
+  const popular = lists.rows.find((r) => r.id === POPULAR);
+  const all = providers();
+  return [{ id: NEW, title: all.length ? "Neu bei allen" : "Neu" }, ...all, ...(popular ? [{ id: POPULAR, title: "Beliebt überall" }] : [])];
+}
+export const subOfRow = (row: string): StremioSub => (row === MINE ? "stremio" : "discover");
+
+/** Alles, was gerade zu sehen ist; leere Reihen fallen weg. */
+export function stremioRows(sub: StremioSub, kinds: Kinds): Row[] {
+  const rows: Row[] = openRows(sub).map(({ id, title }) => {
+    const [order] = ordersOf(id);
+    const found = titlesOf(id, kinds, order);
+    return { id, title, total: found.length, apps: found.slice(0, ROW_MAX).map((t) => browseApp(t, { source: id === NEW ? sourceOf(t) : undefined })) };
+  });
+  if (sub === "stremio") {
+    const now = shelf.library.filter((t) => t.watching && wants(kinds, t)).sort((a, b) => b.watching! - a.watching!).slice(0, WATCHING_MAX);
+    const fresh = shelf.fresh.filter((t) => wants(kinds, t));
+    rows.unshift({ id: "weiter", title: "Weiterschauen", apps: now.map((t) => stremioApp(t, false)) }, { id: "folgen", title: "Neue Folgen", apps: fresh.map(freshApp) });
+  }
+  return rows.filter((r) => r.apps.length);
+}
+
+export function openRow(row: string) {
+  stremioPlace.row = row;
+  Navigation.Navigate(REIHE_STREMIO_ROUTE);
 }
 
 /** `owned`: derselbe Titel aus Namarr; dann steht nur dieser in den Treffern. */
