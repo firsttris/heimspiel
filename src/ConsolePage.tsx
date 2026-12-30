@@ -1,12 +1,13 @@
-import { GamepadButton, GamepadEvent } from "@decky/ui";
+import { GamepadButton, GamepadEvent, Navigation } from "@decky/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Browse, step } from "./Browse";
+import { Browse, step, useLayout } from "./Browse";
 import { Btn } from "./common";
 import { GamePage } from "./GamePage";
 import type { Info } from "./info";
+import type { Jump } from "./Items";
 import { Rom, RomSort, allConsoles, isRomRunning, launchRom, loadRoms, place, romApp, romApps, romInfo, setRomFavorite, useKonsolen } from "./konsolen";
-import { playtime } from "./steam";
+import { App, playtime } from "./steam";
 
 /** Je Konsole: Sortierung und zuletzt gewähltes Spiel, für die Rückkehr aus einem Spiel. */
 const memory = new Map<string, { sort: RomSort; appid?: number }>();
@@ -17,21 +18,45 @@ const letter = (name: string) => {
   return /[A-Z]/.test(c) ? c : "#";
 };
 
+const FRONT = "★";
+/** Unter welchem Zeichen ein Spiel in der gezeigten Reihenfolge steht. */
+const groupOf = (a: App, sort: RomSort) => (sort === "favorites" && a.own?.front ? FRONT : letter(a.display_name));
+
 /** Die Spiele einer Konsole. */
 export function ConsolePage() {
   const [id, setId] = useState(place.console ?? "");
   const [sort, setSort] = useState<RomSort>(remembered(id).sort);
-  const [jump, setJump] = useState(0);
+  const [jump, setJump] = useState<Jump>();
+  const [layout, toggleLayout] = useLayout("konsolenspiele");
   const { version, error } = useKonsolen();
   const apps = useMemo(() => romApps(id, sort), [id, sort, version]);
+  /** Die Anfangsbuchstaben in gezeigter Reihenfolge, je mit dem ersten Spiel. */
+  const groups = useMemo(() => {
+    const found = new Map<string, number>();
+    for (const a of apps ?? []) if (!found.has(groupOf(a, sort))) found.set(groupOf(a, sort), a.appid);
+    return [...found].map(([id, appid]) => ({ id, appid }));
+  }, [apps, sort]);
+  const byId = useMemo(() => new Map((apps ?? []).map((a) => [a.appid, a])), [apps]);
+  const groupAt = (appid?: number) => {
+    const a = byId.get(appid ?? 0) ?? apps?.[0];
+    return a ? groupOf(a, sort) : "";
+  };
+  const [, setShown] = useState("");
+  const here = groupAt(remembered(id).appid);
   const now = allConsoles().find((c) => c.id === id);
 
   useEffect(() => {
+    // Ohne gemerkte Konsole, etwa nach einem Neuladen des Plugins, gibt es hier nichts zu zeigen.
+    if (!id) return Navigation.NavigateBack();
     place.console = id;
     loadRoms(id).catch((e) => console.error("[heimspiel]", e));
   }, [id]);
 
-  const onPick = useCallback((appid: number) => void (remembered(id).appid = appid), [id]);
+  // Neu gezeichnet wird nur, wenn der Buchstabe wechselt.
+  const onPick = useCallback((appid: number) => {
+    remembered(id).appid = appid;
+    setShown(groupAt(appid));
+  }, [id, byId, sort]);
   const order = useCallback((next: RomSort) => {
     const m = remembered(id);
     m.sort = next;
@@ -45,18 +70,13 @@ export function ConsolePage() {
     setId(next);
     setSort(remembered(next).sort);
   };
-  /** Zum nächsten oder vorigen Anfangsbuchstaben; sortiert dafür nach Namen. */
+  /** Zum ersten Spiel des nächsten oder vorigen Buchstabens. */
   const leap = (dir: number) => {
-    const list = romApps(id, "name") ?? [];
-    const m = remembered(id);
-    const at = Math.max(0, list.findIndex((a) => a.appid === m.appid));
-    const letters = [...new Set(list.map((a) => letter(a.display_name)))];
-    if (!letters.length) return;
-    const target = letters[(letters.indexOf(letter(list[at].display_name)) + dir + letters.length) % letters.length];
-    m.appid = list.find((a) => letter(a.display_name) === target)?.appid;
-    m.sort = "name";
-    setSort("name");
-    setJump((n) => n + 1);
+    if (!groups.length) return;
+    const target = step(groups, groupAt(remembered(id).appid), dir);
+    const { appid } = groups.find((g) => g.id === target)!;
+    remembered(id).appid = appid;
+    setJump((old) => ({ appid, n: (old?.n ?? 0) + 1 }));
   };
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
@@ -69,7 +89,10 @@ export function ConsolePage() {
   return (
     <Browse
       apps={apps ?? []}
-      gridKey={`${id}-${sort}-${jump}`}
+      gridKey={`${id}-${sort}`}
+      jump={jump}
+      layout={layout}
+      onLayout={toggleLayout}
       start={remembered(id).appid}
       onPick={onPick}
       onSort={toggleSort}
@@ -77,6 +100,7 @@ export function ConsolePage() {
       ratio={now?.ratio}
       empty={error ?? (apps ? "Hier ist noch nichts." : "Spiele werden gelesen …")}
       tabs={
+        <>
         <div className="hs-subs">
           <span className="hs-key">L2</span>
           <b className="hs-place">{now?.label}</b>
@@ -86,6 +110,15 @@ export function ConsolePage() {
           <span className="hs-hint">Buchstabe</span>
           <span className="hs-key">R1</span>
         </div>
+        {groups.length > 1 && (
+          <div className="hs-abc">
+            {groups.map((g) => (
+              <span key={g.id} className={g.id === here ? "hs-on" : ""}>{g.id}</span>
+            ))}
+          </div>
+        )}
+        {jump && <div className="hs-letter" key={jump.n}>{here}</div>}
+        </>
       }
     />
   );

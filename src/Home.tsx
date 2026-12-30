@@ -1,7 +1,7 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 
-import { Browse, step } from "./Browse";
+import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
 import { consoleApps, loadConsoles, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
@@ -20,6 +20,7 @@ export function Home() {
   const [sort, setSort] = useState<Sort>(memory.sort);
   const [sub, setSub] = useState<Sub>(memory.sub);
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, memory.sub));
+  const [layout, toggleLayout] = useLayout("start");
   const { entries } = useLaufzeit();
   const { version, error } = useKonsolen();
   memory.view = view;
@@ -61,6 +62,8 @@ export function Home() {
     <Browse
       apps={apps}
       gridKey={`${view}-${sort}-${sub}`}
+      layout={view === "consoles" ? "grid" : layout}
+      onLayout={view === "consoles" ? undefined : toggleLayout}
       start={memory.appid}
       onPick={onPick}
       onSort={view === "consoles" ? undefined : toggleSort}

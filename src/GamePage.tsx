@@ -10,13 +10,14 @@ const TRAILER_DELAY_MS = 500;
 /** So viel Text steht höchstens in einem anwählbaren Stück der Beschreibung. */
 const TEXT_CHARS = 700;
 
-function TrailerVideo({ url, direct }: { url: string; direct: boolean }) {
+export function TrailerVideo({ url, direct, muted }: { url: string; direct: boolean; muted?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     const stop = new AbortController();
     const timer = window.setTimeout(() => {
       if (!ref.current) return;
+      ref.current.muted = !!muted;
       if (direct) ref.current.src = url;
       (direct ? ref.current.play() : playTrailer(ref.current, url, stop.signal)).catch((e) => stop.signal.aborted || console.error("[heimspiel] Trailer", e));
     }, TRAILER_DELAY_MS);
@@ -113,6 +114,19 @@ function More({ info }: { info: Info }) {
   );
 }
 
+export function Ratings({ info }: { info: Info }) {
+  const { reviews, metacritic, proton, score } = info;
+  if (!reviews && !metacritic && !proton && !score) return null;
+  return (
+    <div className="hs-ratings">
+      {reviews && <span className={`hs-${reviews.grade}`}><b>{reviews.verdict}</b>{reviews.count}</span>}
+      {metacritic && <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}><b>{metacritic}</b>Metacritic</span>}
+      {score && <span className={score.percent >= 70 ? "hs-positive" : score.percent >= 45 ? "hs-mixed" : "hs-negative"}><b>{score.value}</b>{score.label}</span>}
+      {proton && <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}><b>{proton}</b>ProtonDB</span>}
+    </div>
+  );
+}
+
 interface Props {
   name: string;
   heroes: string[];
@@ -164,7 +178,6 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
   }, []);
 
   const media = info ? [...info.trailers.map((t) => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })), ...info.shots.map((s) => ({ kind: "shot", url: s.full, thumb: s.small }))] : [];
-  const { reviews, metacritic, proton, score } = info ?? {};
   return (
     <div className={`hs-root hs-detail ${picked ? "hs-looking" : ""} ${below ? "hs-below" : ""} ${cinema && picked ? "hs-cinema" : ""}`} ref={root}>
       <style>{CSS}</style>
@@ -179,14 +192,7 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
           <div className="hs-dhead">
             <Art className="hs-logo" urls={logos} fallback={<div className="hs-title">{name}</div>} />
             <div className="hs-meta">{meta}</div>
-            {(reviews || metacritic || proton || score) && (
-              <div className="hs-ratings">
-                {reviews && <span className={`hs-${reviews.grade}`}><b>{reviews.verdict}</b>{reviews.count}</span>}
-                {metacritic && <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}><b>{metacritic}</b>Metacritic</span>}
-                {score && <span className={score.percent >= 70 ? "hs-positive" : score.percent >= 45 ? "hs-mixed" : "hs-negative"}><b>{score.value}</b>{score.label}</span>}
-                {proton && <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}><b>{proton}</b>ProtonDB</span>}
-              </div>
-            )}
+            {info && <Ratings info={info} />}
             {info?.text && <div className="hs-text">{info.text}</div>}
             {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
             {status}

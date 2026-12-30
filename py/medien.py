@@ -6,13 +6,17 @@ import mimetypes
 import os
 import re
 import secrets
+import select
+import socket
 import subprocess
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
 KINDS = {"covers", "marquees", "fanart", "screenshots", "titlescreens", "backcovers", "physicalmedia", "miximages"}
 MAX_VIDEOS = 150
+MINI_WIDTH = 480
 CHUNK = 256 * 1024
 
 
@@ -21,6 +25,9 @@ class Medien:
         self.konsolen, self.cache = konsolen, cache
         self.token = secrets.token_urlsafe(16)
         self.convert = threading.Lock()
+        self.shrink = threading.Semaphore(4)
+        self.asked = 0.0
+        self.round = 0
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -31,7 +38,7 @@ class Medien:
 
             def do_GET(self):
                 try:
-                    path = outer.find([unquote(p) for p in self.path.split("?")[0].strip("/").split("/", 3)])
+                    path = outer.find([unquote(p) for p in self.path.split("?")[0].strip("/").split("/", 3)], self.connection)
                     outer.send(self, path)
                 except (BrokenPipeError, ConnectionResetError):
                     self.close_connection = True
@@ -52,7 +59,7 @@ class Medien:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/{self.token}"
 
-    def find(self, parts: list[str]) -> str | None:
+    def find(self, parts: list[str], client: socket.socket) -> str | None:
         """/<Schlüssel>/<Art>/<Konsole>/<Spiel ohne Endung>"""
         if len(parts) < 3 or not secrets.compare_digest(parts[0].encode(), self.token.encode()):
             return None
@@ -62,7 +69,70 @@ class Medien:
         if kind == "videos":
             source = self.konsolen.media(system, "videos", stem)
             return self.video(source) if source else None
+        if kind == "mini":
+            source = self.konsolen.media(system, "covers", stem)
+            self.asked = time.monotonic()
+            return self.mini(source, client) if source else None
         return self.konsolen.media(system, kind, stem) if kind in KINDS else None
+
+    def prepare(self, system: str, stems: list[str]):
+        """Legt die kleinen Cover einer Konsole im Hintergrund an, damit auch weite Sprünge sofort Bilder zeigen."""
+        self.round += 1
+        mine = self.round
+
+        def run():
+            for stem in stems:
+                # Was gerade zu sehen ist, geht vor.
+                while time.monotonic() - self.asked < 0.6 and mine == self.round:
+                    time.sleep(0.2)
+                if mine != self.round:
+                    return
+                try:
+                    if source := self.konsolen.media(system, "covers", stem):
+                        self.mini(source)
+                except OSError:
+                    return
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def stop_preparing(self):
+        self.round += 1
+
+    @staticmethod
+    def gone(client: socket.socket | None) -> bool:
+        """Beim schnellen Blättern bricht die Oberfläche Anfragen ab; die müssen niemanden mehr aufhalten."""
+        if client is None or not select.select([client], [], [], 0)[0]:
+            return False
+        try:
+            return client.recv(1, socket.MSG_PEEK) == b""
+        except OSError:
+            return True
+
+    def mini(self, source: str, client: socket.socket | None = None) -> str | None:
+        """Kleines Cover auf diesem Gerät; die Originale sind oft über 1 MB groß und liegen meist im Netzwerk."""
+        info = os.stat(source)
+        name = hashlib.sha256(f"{source}|{info.st_size}|{int(info.st_mtime)}".encode()).hexdigest()[:24]
+        folder = os.path.join(os.path.dirname(self.cache), "cover", name[:2])
+        target = os.path.join(folder, f"{name}.webp")
+        if os.path.exists(target):
+            return target
+        os.makedirs(folder, exist_ok=True)
+        work = f"{target}.{secrets.token_hex(4)}"
+        command = ["nice", "-n", "5", "ffmpeg", "-y", "-v", "error", "-threads", "1", "-i", source, "-vf", f"scale='min({MINI_WIDTH},iw)':-2:flags=area",
+                   "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", "-compression_level", "2", "-f", "webp", work]
+        with self.shrink:
+            if self.gone(client):
+                return None
+            try:
+                run = subprocess.run(command, env={"PATH": "/usr/bin:/bin", "HOME": self.cache}, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+            except subprocess.TimeoutExpired:
+                run = None
+        if run is None or run.returncode != 0:
+            if os.path.exists(work):
+                os.remove(work)
+            return source
+        os.replace(work, target)
+        return target
 
     def video(self, source: str) -> str | None:
         """Steams Oberfläche kann kein H.264; beim ersten Ansehen wird umgewandelt, danach liegt es bereit."""

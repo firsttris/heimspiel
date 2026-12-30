@@ -54,6 +54,11 @@ export interface Own {
   /** Farbe der Kachel einer Konsole. */
   color?: string;
   direct: boolean;
+  /** Steht vor dem Alphabet: zuletzt gespielt oder Favorit. */
+  front?: boolean;
+  /** Unterscheidet gleichnamige Spiele, etwa „Europe“. */
+  note?: string;
+  info?: () => Promise<Info>;
   open: () => void;
   play: () => void;
 }
@@ -162,14 +167,17 @@ function openConsole(id: string) {
   Navigation.Navigate(CONSOLE_ROUTE);
 }
 
-export function romApp(r: Rom): App {
+export function romApp(r: Rom, note?: string): App {
   return pseudo(romKey(r), r.name, {
-    covers: [media("covers", r), media("miximages", r)],
+    covers: [media("mini", r), media("miximages", r)],
     heroes: [media("fanart", r), media("screenshots", r), media("titlescreens", r)],
     logos: [media("marquees", r)],
     status: lastPlayed(r.last ?? 0),
     action: isRomRunning(r) ? "Fortsetzen" : "Spielen",
     badge: r.favorite ? "★" : undefined,
+    front: !!r.last || r.favorite,
+    note,
+    info: async () => (await romInfo(r)).info,
     direct: false,
     open: () => {
       place.rom = r;
@@ -185,8 +193,11 @@ const byName = (a: Rom, b: Rom) => a.name.localeCompare(b.name, "de", { sensitiv
 export function romApps(id: string, sort: RomSort): App[] | undefined {
   const list = roms.get(id);
   if (!list) return undefined;
+  const names = new Map<string, number>();
+  for (const r of list) names.set(r.name, (names.get(r.name) ?? 0) + 1);
+  const noteOf = (r: Rom) => (names.get(r.name)! > 1 ? /\(([^)]+)\)/.exec(r.path)?.[1] ?? r.path.replace(/^.*\/|\.[^.]*$/g, "") : undefined);
   const rank = (r: Rom) => (r.last ? 0 : r.favorite ? 1 : 2);
-  return [...list].sort(sort === "name" ? byName : (a, b) => rank(a) - rank(b) || (b.last ?? 0) - (a.last ?? 0) || byName(a, b)).map(romApp);
+  return [...list].sort(sort === "name" ? byName : (a, b) => rank(a) - rank(b) || (b.last ?? 0) - (a.last ?? 0) || byName(a, b)).map((r) => romApp(r, noteOf(r)));
 }
 
 export async function setRomFavorite(r: Rom, on: boolean) {

@@ -13,14 +13,24 @@ home, runtime, settings = sys.argv[1:4]
 source = Konsolen(home, runtime, settings)
 
 
+def games(console: str) -> list:
+    found = source.games(console)
+    by_system = {g["system"] for g in found}
+    # Sammlungen mischen Konsolen; deren Cover entstehen beim Ansehen.
+    if len(by_system) == 1:
+        media.prepare(by_system.pop(), [os.path.splitext(g["path"])[0] for g in found])
+    return found
+
+
 def launch(system: str, path: str) -> dict:
+    media.stop_preparing()
     job = source.launch(system, path)
     stem = os.path.splitext(path)[0]
     art = {name: source.media(system, kind, stem) for name, kind in (("cover", "covers"), ("hero", "fanart"), ("logo", "marquees"))}
     return {"job": job, "art": art}
 
 
-CALLS = {"consoles": source.consoles, "games": source.games, "details": source.details, "favorite": source.set_favorite, "launch": launch}
+CALLS = {"consoles": source.consoles, "games": games, "details": source.details, "favorite": source.set_favorite, "launch": launch}
 
 
 def call(name: str, args: list) -> dict:
