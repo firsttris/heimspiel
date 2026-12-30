@@ -27,6 +27,7 @@ export interface Channel {
   color: string;
   radio: boolean;
   favorite: boolean;
+  favOrder?: number | null;
   last: number;
   now?: Programme;
   next?: Programme;
@@ -42,8 +43,28 @@ export interface ChannelDetails {
   color: string;
   radio: boolean;
   favorite: boolean;
+  favOrder?: number | null;
+  favTotal?: number;
   now: Programme | null;
   schedule: Programme[];
+}
+
+export interface TvGuideRow {
+  id: string;
+  num: number;
+  name: string;
+  logo: string | null;
+  color: string;
+  badge: string;
+  now: Programme | null;
+  next: Programme | null;
+  prime: Programme | null;
+}
+
+export interface TvGuide {
+  scope: string;
+  primeAt: number;
+  rows: TvGuideRow[];
 }
 
 export interface TvPack {
@@ -65,11 +86,14 @@ const api = {
   channels: callable<[cached: boolean, force?: boolean], { result?: { set: boolean; channels: Channel[]; packs: TvPack[]; error?: string }; error?: string }>("tv_channels"),
   details: callable<[id: string], { result?: ChannelDetails; error?: string }>("tv_channel"),
   favorite: callable<[id: string, on: boolean], { result?: string[]; error?: string }>("tv_favorite"),
+  moveFavorite: callable<[id: string, delta: number], { result?: string[]; error?: string }>("tv_move_favorite"),
+  guide: callable<[], { result?: TvGuide; error?: string }>("tv_guide"),
   launch: callable<[id: string, queue?: string[]], Job>("tv_launch"),
   setup: callable<[packs: string[] | null, customUrl: string | null, customEpg: string | null], { result?: TvConfig; error?: string }>("tv_setup"),
 };
 
 export const TV_ROUTE = "/heimspiel/tv";
+export const TV_GUIDE_ROUTE = "/heimspiel/tv-guide";
 
 let channels: Channel[] = [];
 let packs: TvPack[] = [];
@@ -137,13 +161,29 @@ export async function channelDetails(id: string): Promise<ChannelDetails> {
   return result;
 }
 
+export async function loadTvGuide(): Promise<TvGuide> {
+  const { result, error: problem } = await api.guide();
+  if (!result) throw new Error(problem);
+  return result;
+}
+
+function applyFavorites(ordered: string[]) {
+  const pos = new Map(ordered.map((cid, i) => [cid, i + 1]));
+  channels = channels.map((c) => {
+    const order = pos.get(c.id) ?? null;
+    return c.favorite === (order !== null) && c.favOrder === order ? c : { ...c, favorite: order !== null, favOrder: order };
+  });
+  changed();
+}
+
 export async function toggleChannelFavorite(id: string, on: boolean) {
   const { result } = await api.favorite(id, on);
-  if (result) {
-    const favs = new Set(result);
-    channels = channels.map((c) => (c.favorite === favs.has(c.id) ? c : { ...c, favorite: favs.has(c.id) }));
-    changed();
-  }
+  if (result) applyFavorites(result);
+}
+
+export async function moveChannelFavorite(id: string, delta: number) {
+  const { result } = await api.moveFavorite(id, delta);
+  if (result) applyFavorites(result);
 }
 
 export async function setupTv(packsList: string[] | null, customUrl: string | null, customEpg: string | null): Promise<TvConfig> {
@@ -182,13 +222,14 @@ function channelApp(ch: Channel, front: boolean, queue: string[], mixed = false)
     Navigation.Navigate(TV_ROUTE);
   };
   const play = () => void playChannel(ch, queue);
+  const badge = mixed ? "Live-TV" : ch.favOrder ? `#${ch.favOrder}  ${ch.badge}` : ch.badge;
   const own: Own = {
     covers: ch.logo ? [ch.logo] : [],
     heroes: ch.logo ? [ch.logo] : [],
     logos: [],
     status,
     action: "Einschalten",
-    badge: mixed ? "Live-TV" : ch.badge,
+    badge,
     tile: ch.color,
     direct: false,
     favorite: ch.favorite,
@@ -211,6 +252,7 @@ function channelApp(ch: Channel, front: boolean, queue: string[], mixed = false)
 }
 
 const byName = (a: Channel, b: Channel) => a.name.localeCompare(b.name, "de", { sensitivity: "base", numeric: true });
+const byFavOrder = (a: Channel, b: Channel) => (a.favOrder ?? 9999) - (b.favOrder ?? 9999) || byName(a, b);
 
 export function tvApps(sub: TvSub, sort: Sort): App[] {
   const filtered = channels.filter((c) => (sub === "all" ? true : sub === "favorites" ? c.favorite : c.pack === sub));
@@ -219,7 +261,7 @@ export function tvApps(sub: TvSub, sort: Sort): App[] {
   if (sort === "name") {
     ordered = [...filtered].sort(byName);
   } else {
-    const favs = filtered.filter((c) => c.favorite).sort((a, b) => b.last - a.last || byName(a, b));
+    const favs = filtered.filter((c) => c.favorite).sort(byFavOrder);
     const recent = filtered.filter((c) => !c.favorite && c.last > 0).sort((a, b) => b.last - a.last);
     const rest = filtered.filter((c) => !c.favorite && !c.last);
     frontSet = new Set([...favs, ...recent].map((c) => c.id));

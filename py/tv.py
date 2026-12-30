@@ -314,18 +314,34 @@ class Tv:
             "available": [{"id": p["id"], "label": p["label"], "badge": p["badge"]} for p in PACKS],
         }
 
-    def _favorites(self) -> set[str]:
-        return set(_read(self.favorites_path, []))
+    def _favorites_list(self) -> list[str]:
+        raw = _read(self.favorites_path, [])
+        seen: list[str] = []
+        for x in raw if isinstance(raw, list) else []:
+            if isinstance(x, str) and x not in seen:
+                seen.append(x)
+        return seen
 
     def set_favorite(self, channel_id: str, on: bool) -> list[str]:
-        favs = self._favorites()
-        if on:
-            favs.add(channel_id)
-        else:
-            favs.discard(channel_id)
-        ordered = sorted(favs)
-        _write(self.favorites_path, ordered)
-        return ordered
+        favs = self._favorites_list()
+        if on and channel_id not in favs:
+            favs.append(channel_id)
+        elif not on and channel_id in favs:
+            favs.remove(channel_id)
+        _write(self.favorites_path, favs)
+        return favs
+
+    def move_favorite(self, channel_id: str, delta: int) -> list[str]:
+        """Verschiebt einen Favoriten in der festen Kanalreihenfolge (delta = -1 vor, +1 zurück)."""
+        favs = self._favorites_list()
+        if channel_id not in favs:
+            return favs
+        idx = favs.index(channel_id)
+        target = max(0, min(len(favs) - 1, idx + (1 if delta > 0 else -1)))
+        if target != idx:
+            favs.insert(target, favs.pop(idx))
+            _write(self.favorites_path, favs)
+        return favs
 
     def _absorb_last(self):
         """Übernimmt den Sender, auf den der Nutzer beim Zappen in sender.py zuletzt gewechselt hat."""
@@ -429,15 +445,25 @@ class Tv:
         nxt = next((p for p in progs if p["start"] >= (current["stop"] if current else now)), None)
         return current, nxt
 
+    def _prime_target(self) -> int:
+        """Zeitstempel für 20:15 Uhr lokal (heute, oder morgen falls nach 23 Uhr)."""
+        lt = time.localtime()
+        target = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 20, 15, 0, lt.tm_wday, lt.tm_yday, lt.tm_isdst))
+        if lt.tm_hour >= 23:
+            target += 86400
+        return int(target)
+
     def _attach_state(self, channels: list[dict]) -> list[dict]:
         self._absorb_last()
-        favs = self._favorites()
+        fav_list = self._favorites_list()
+        fav_pos = {cid: i + 1 for i, cid in enumerate(fav_list)}
         played = _read(self.played_path, {})
         epg = self._epg_map()
         now = int(time.time())
         out = []
         for ch in channels:
             current, nxt = self._now_next(ch.get("tvgId", ""), epg, now)
+            pos = fav_pos.get(ch["id"])
             item = {
                 "id": ch["id"],
                 "name": ch["name"],
@@ -447,7 +473,8 @@ class Tv:
                 "badge": ch["badge"],
                 "color": ch["color"],
                 "radio": bool(ch.get("radio")),
-                "favorite": ch["id"] in favs,
+                "favorite": pos is not None,
+                "favOrder": pos,
                 "last": played.get(ch["id"], 0),
             }
             if current:
@@ -498,12 +525,50 @@ class Tv:
             answer["error"] = error
         return answer
 
+    def guide(self) -> dict:
+        """TV-Zeitschrift: Jetzt, Danach und 20:15-Primetime für Favoriten (sonst DACH-Free-TV)."""
+        known = _read(self.cache_path, {}).get("channels", [])
+        by_id = {c["id"]: c for c in known}
+        favs = [by_id[i] for i in self._favorites_list() if i in by_id]
+        if favs:
+            picked = favs
+            scope = "Favoriten"
+        else:
+            dach = [c for c in known if c["pack"] == "dach"]
+            picked = (dach or known)[:30]
+            scope = "DACH Free-TV" if dach else "Live-TV"
+
+        epg = self._epg_map()
+        now = int(time.time())
+        prime_ts = self._prime_target()
+        rows = []
+        for idx, ch in enumerate(picked, 1):
+            progs = epg.get(ch.get("tvgId", ""), [])
+            cur, nxt = self._now_next(ch.get("tvgId", ""), epg, now)
+            prime = next((p for p in progs if p["start"] <= prime_ts < p["stop"]), None)
+            if not prime:
+                prime = next((p for p in progs if prime_ts <= p["start"] <= prime_ts + 1800), None)
+            rows.append({
+                "id": ch["id"],
+                "num": idx,
+                "name": ch["name"],
+                "logo": ch.get("logo"),
+                "color": ch["color"],
+                "badge": ch["badge"],
+                "now": cur,
+                "next": nxt,
+                "prime": prime,
+            })
+        return {"scope": scope, "primeAt": prime_ts, "rows": rows}
+
     def channel_details(self, channel_id: str) -> dict:
         known = _read(self.cache_path, {}).get("channels", [])
         ch = next((c for c in known if c["id"] == channel_id), None)
         if not ch:
             raise Fehler("Diesen Sender gibt es nicht mehr.")
         self._absorb_last()
+        fav_list = self._favorites_list()
+        fav_order = (fav_list.index(ch["id"]) + 1) if ch["id"] in fav_list else None
         epg = self._epg_map().get(ch.get("tvgId", ""), [])
         now = int(time.time())
         upcoming = [p for p in epg if p["stop"] > now][:12]
@@ -518,7 +583,9 @@ class Tv:
             "badge": ch["badge"],
             "color": ch["color"],
             "radio": bool(ch.get("radio")),
-            "favorite": ch["id"] in self._favorites(),
+            "favorite": fav_order is not None,
+            "favOrder": fav_order,
+            "favTotal": len(fav_list),
             "now": current,
             "schedule": later,
         }

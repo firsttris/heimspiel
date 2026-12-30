@@ -16,6 +16,8 @@ from film import ACCENT, APP, LANGUAGES, MUTED, Pads, RESCAN_S, SHOW_S, SOCKET, 
 
 LIST_ROWS = 10
 VOL_STEP = 5
+AUTO_SKIP_S = 1.5
+MAX_AUTO_SKIPS = 5
 
 
 def hhmm(ts: int) -> str:
@@ -41,6 +43,9 @@ class LivePlayer:
         self.error = ""
         self.drawn = ""
         self.menu = False
+        self.last_dir = 1
+        self.skip_count = 0
+        self.skip_at = 0.0
 
     @property
     def current(self) -> dict:
@@ -75,6 +80,8 @@ class LivePlayer:
             return
 
     def send(self, *command):
+        if not self.sock:
+            return
         try:
             self.sock.sendall(json.dumps({"command": command}).encode() + b"\n")
         except OSError:
@@ -95,12 +102,20 @@ class LivePlayer:
                 self.state[name] = event["data"]
             elif kind == "playback-restart":
                 self.error = ""
+                self.skip_count = 0
+                self.skip_at = 0.0
                 if self.note == "Verbinde …":
                     self.note = ""
                 self.show()
             elif kind == "end-file":
                 if event.get("reason") == "error":
-                    self.error = "Stream nicht erreichbar  ·  L1 / R1 für nächsten Sender"
+                    if len(self.channels) > 1 and self.skip_count < MAX_AUTO_SKIPS:
+                        self.skip_count += 1
+                        self.skip_at = time.monotonic() + AUTO_SKIP_S
+                        self.error = "Nicht erreichbar  ·  schalte weiter …"
+                    else:
+                        self.skip_at = 0.0
+                        self.error = "Stream nicht erreichbar  ·  L1 / R1 für nächsten Sender"
                     self.show()
             elif kind == "client-message":
                 args = event.get("args") or []
@@ -132,9 +147,12 @@ class LivePlayer:
         self.send("set_property", "aid", pick["id"])
         self.show(f"Ton: {self.label(pick)}")
 
-    def zap_to(self, target: int):
+    def zap_to(self, target: int, manual: bool = True):
         if not self.channels:
             return
+        if manual:
+            self.skip_count = 0
+        self.skip_at = 0.0
         self.index = target % len(self.channels)
         self.cursor = self.index
         self.error = ""
@@ -151,9 +169,15 @@ class LivePlayer:
 
     def zap(self, delta: int):
         if len(self.channels) > 1:
-            self.zap_to(self.index + delta)
+            self.last_dir = 1 if delta >= 0 else -1
+            self.zap_to(self.index + delta, manual=True)
         else:
             self.show()
+
+    def tick(self):
+        if self.skip_at and time.monotonic() >= self.skip_at:
+            self.skip_at = 0.0
+            self.zap_to(self.index + self.last_dir, manual=False)
 
     def in_menu(self, action: str):
         """Senderliste rechts: hoch/runter wählen, L2/R2 blättern, A umschalten, B/Y schließen."""
@@ -342,6 +366,7 @@ def main():
                         player.do(action)
             for action in pads.repeat():
                 player.do(action)
+            player.tick()
             player.draw()
     finally:
         player.save()

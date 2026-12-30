@@ -3,7 +3,7 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 
 import { Art, Btn, Lines } from "./common";
 import { CSS } from "./styles";
-import { ChannelDetails, channelDetails, channelOf, hhmm, isChannelRunning, liveNow, liveProgress, loadTv, playChannel, toggleChannelFavorite, tvPlace, useTv } from "./tv";
+import { ChannelDetails, TV_GUIDE_ROUTE, channelDetails, channelOf, hhmm, isChannelRunning, liveNow, liveProgress, loadTv, moveChannelFavorite, playChannel, toggleChannelFavorite, tvPlace, useTv } from "./tv";
 
 const REFRESH_MS = 15000;
 
@@ -36,6 +36,8 @@ function TvDetail({ id }: { id: string }) {
   if (!channel) return <div className="hs-root"><style>{CSS}</style><div className="hs-empty">{error ?? ""}</div></div>;
 
   const favorite = base?.favorite ?? details?.favorite ?? false;
+  const favOrder = base?.favOrder ?? details?.favOrder ?? null;
+  const favTotal = details?.favTotal ?? 0;
   const current = liveNow(details?.now ?? base?.now);
   const pct = liveProgress(current);
   const schedule = details?.schedule ?? [];
@@ -50,10 +52,15 @@ function TvDetail({ id }: { id: string }) {
 
   const toggleFav = async () => {
     await toggleChannelFavorite(channel.id, !favorite);
-    setDetails((old) => (old ? { ...old, favorite: !favorite } : old));
+    channelDetails(channel.id).then(setDetails, () => {});
   };
 
-  const meta = [channel.group, channel.badge, channel.radio ? "Radio" : "Live-TV"].filter(Boolean).join("  ·  ");
+  const moveFav = async (delta: number) => {
+    await moveChannelFavorite(channel.id, delta);
+    channelDetails(channel.id).then(setDetails, () => {});
+  };
+
+  const meta = [favOrder ? `Kanal #${favOrder}` : "", channel.group, channel.badge, channel.radio ? "Radio" : "Live-TV"].filter(Boolean).join("  ·  ");
 
   return (
     <div className="hs-root hs-detail" style={{ "--hs-tile": channel.color } as CSSProperties}>
@@ -94,7 +101,10 @@ function TvDetail({ id }: { id: string }) {
             <Btn main first onActivate={() => void watch()}>
               <span className={starting ? "hs-pulse" : ""}>{starting ? "Startet …" : running ? "Fortsetzen" : "Einschalten"}</span>
             </Btn>
-            <Btn onActivate={() => void toggleFav()}>{favorite ? "★  Favorit" : "☆  Favorit"}</Btn>
+            <Btn onActivate={() => void toggleFav()}>{favorite ? `★  Favorit${favOrder ? ` (#${favOrder})` : ""}` : "☆  Favorit"}</Btn>
+            {favorite && favOrder && favOrder > 1 && <Btn onActivate={() => void moveFav(-1)}>▲  Vor</Btn>}
+            {favorite && favOrder && favTotal > favOrder && <Btn onActivate={() => void moveFav(1)}>▼  Zurück</Btn>}
+            <Btn onActivate={() => Navigation.Navigate(TV_GUIDE_ROUTE)}>TV-Zeitschrift</Btn>
           </Focusable>
         </Focusable>
         {schedule.length > 0 && (

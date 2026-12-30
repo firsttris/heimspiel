@@ -9,13 +9,14 @@ import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
+import { TvGuidePage } from "./TvGuidePage";
 import { TvPage } from "./TvPage";
 import { Fallback } from "./common";
 import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { watchLaunchers } from "./steam";
-import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
+import { TV_GUIDE_ROUTE, TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 
 const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
@@ -30,7 +31,7 @@ const PATCHES: [string, Patch][] = [
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage], [TV_GUIDE_ROUTE, TvGuidePage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 

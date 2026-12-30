@@ -431,6 +431,12 @@ class Plugin:
     async def tv_favorite(self, channel_id: str, on: bool) -> dict:
         return await self._console(self.service.call, "tv_favorite", channel_id, on)
 
+    async def tv_move_favorite(self, channel_id: str, delta: int) -> dict:
+        return await self._console(self.service.call, "tv_move_favorite", channel_id, delta)
+
+    async def tv_guide(self) -> dict:
+        return await self._console(self.service.call, "tv_guide")
+
     async def tv_launch(self, channel_id: str, queue_ids: list | None = None) -> dict:
         return await self._console(launch, self.service, "tv_launch", channel_id, queue_ids)
 

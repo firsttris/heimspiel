@@ -39,6 +39,7 @@ CALLS = {
     "search": source.search, "details": source.details, "favorite": source.set_favorite, "launch": launch,
     "films": films.titles, "film": films.details, "film_launch": films.launch, "film_setup": films.setup,
     "tv_channels": tv.channels, "tv_channel": tv.channel_details, "tv_favorite": tv.set_favorite,
+    "tv_move_favorite": tv.move_favorite, "tv_guide": tv.guide,
     "tv_launch": tv.launch, "tv_setup": tv.setup,
 }
 

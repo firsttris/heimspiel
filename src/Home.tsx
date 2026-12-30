@@ -1,4 +1,4 @@
-import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
+import { Focusable, GamepadButton, GamepadEvent, Navigation } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 
@@ -10,7 +10,7 @@ import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { field } from "./search";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
-import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
+import { TV_GUIDE_ROUTE, TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
 const RECENT_MAX = 30;
@@ -117,6 +117,11 @@ export function Home() {
               {x.label}
             </Focusable>
           ))}
+          {view === "tv" && (
+            <Focusable className="hs-sub" focusClassName={FOCUSED} noFocusRing onActivate={() => Navigation.Navigate(TV_GUIDE_ROUTE)}>
+              TV-Zeitschrift
+            </Focusable>
+          )}
         </Focusable>
       )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
