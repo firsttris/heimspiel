@@ -1,0 +1,881 @@
+// Das Regal: ein Schrank in 3D, durch den nur die Kamera fährt. Wird erst beim Öffnen geladen (rollup.config.js).
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+
+import { type Light, loadLight } from "./light";
+import { type Colors, type Ctx, type Look, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word } from "./print";
+import { BOARD, FRONT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
+import { STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
+import type { Item, Regal, Setup } from "./types";
+
+/** Höhe des Ausschnitts, den die Kamera am Regal zeigt. */
+const VIEW = 6.1;
+const FOV = 26;
+const DISTANCE = VIEW / 2 / Math.tan((FOV * Math.PI) / 360);
+/** So weit kommt eine Hülle nach vorn und so weit dreht sie sich. */
+const PULL = 5.1;
+const TURN = -1.27;
+/** Mitte des Fachs und Höhe der gehaltenen Hülle über dem Brett. */
+const MIDDLE = 1.06;
+const LIFT = 1.66;
+/** Bildpunkte je Einheit auf den Rücken und auf der gehaltenen Hülle. */
+const SPINE_PX = 300;
+const HELD_PX = 400;
+const COVER_PX = 900;
+/** Auf der Bühne stehen alle Cover gleichzeitig. */
+const STAGE_COVER_PX = 700;
+/** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
+const SPINES_PER_FRAME = 12;
+/** So viele Bretter liegen über und unter dem gewählten bereit. */
+const ROWS_AHEAD = 3;
+/** Oberhalb dieser Geschwindigkeit warten die Bilder auf den Rücken. */
+const FAST = 5;
+const MAX_PICTURES = 500;
+/** So lange wiegt sich die Hülle in der Hand; danach steht alles still und kostet nichts mehr. */
+const SWAY_S = 14;
+/** So weit steht die Hülle vor, an der man gerade vorbeifährt (Teil des ganzen Weges). */
+const PEEK = 0.27;
+/** Falls das Loslassen der Taste nicht ankommt: danach kommt die Hülle trotzdem. Länger als die Pause vor der Tastenwiederholung. */
+const SETTLE_MS = 700;
+
+interface Case3d extends Item {
+  /** Bestimmt den Druck; die Staffeln einer Serie sehen darum alle gleich aus. */
+  n: number;
+  /** Bestimmt, wie sie im Regal steht. */
+  j: number;
+  row: number;
+  /** Etwas kleiner als das Maß der Hülle, wie bei echten. */
+  tall: number;
+  left: number;
+  depthOffset: number;
+  lean: number;
+  yaw: number;
+  /** Mitte des Rückens. */
+  x: number;
+  base: T.Matrix4;
+}
+interface Row { from: number; to: number; y: number }
+/** Bild und Netz eines Bretts; wird für das nächste wiederverwendet. */
+interface Slot { g: Ctx; texture: T.CanvasTexture; mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; shown: boolean }
+interface Held {
+  i: number;
+  group: T.Group;
+  shell: T.Mesh;
+  shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+  body: T.MeshPhysicalMaterial;
+  prints: T.MeshPhysicalMaterial[];
+  label: T.MeshBasicMaterial;
+  textures: T.Texture[];
+  start: T.Vector3;
+  p: number;
+  v: number;
+  q: number;
+  vq: number;
+  goal: number;
+  wait: number;
+  rest: number;
+  sway: number;
+  x: number;
+}
+
+export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal> {
+  const doc = view.document;
+  const canvas = doc.createElement("canvas");
+  const context = (w: number, h: number): Ctx => {
+    const c = doc.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    return c.getContext("2d")!;
+  };
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.toneMapping = T.NeutralToneMapping;
+  let light: Light;
+  try {
+    [light] = await Promise.all([loadLight(view, renderer, base), loadFonts(view, `${base}/schriften`)]);
+  } catch (e) {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw e;
+  }
+  const { uniforms } = light;
+  const camera = new T.PerspectiveCamera(FOV, 1, 0.5, 60);
+  const scene = new T.Scene();
+  scene.background = new T.Color("#060608");
+  const sun = new T.DirectionalLight("#fff0de", 1.9);
+  sun.position.set(-2.2, 3.6, 7);
+  scene.add(sun, sun.target, new T.AmbientLight("#ffffff", 1.75));
+
+  const plane = new T.PlaneGeometry(1, 1);
+  const box = new T.BoxGeometry(1, 1, 1);
+  const rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.1);
+  const scratch = context(20, 30);
+  const colored = (g: Ctx) => {
+    const t = new T.CanvasTexture(g.canvas);
+    t.colorSpace = T.SRGBColorSpace;
+    return t;
+  };
+
+  let items: Case3d[] = [];
+  let rows: Row[] = [];
+  let selected = 0;
+  /** Die Staffeln einer Serie statt des Schranks. */
+  let stage: Stage | undefined;
+  let backdrop: string[] = [];
+  let seasons: Item[] = [];
+  let width = 12;
+  let shelf = new T.Group();
+  let bodies = new T.InstancedMesh(rounded, light.body, 0);
+  let slots: Slot[] = [];
+  let free: Slot[] = [];
+  let held: Held[] = [];
+  /** Hüllen, die nur ein Stück vorstehen: je Nummer, wie weit und wie schnell. */
+  let peeks = new Map<number, { p: number; v: number }>();
+  let passing = false;
+  /** Wandert der Auswahl weich hinterher; die Hülle an dieser Stelle steht vor. */
+  const finger = { at: 0, v: 0 };
+  let jobs: (() => void)[] = [];
+  let settle = 0;
+  let closed = false;
+  const cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, wx: 0, wy: 0 };
+
+  /* ---------- Bilder ---------- */
+  const pictures = new Map<string, Promise<HTMLImageElement | undefined>>();
+  const colors = new Map<number, Colors>();
+  const colorsFor = (it: Case3d) => colors.get(it.id) ?? PLAIN;
+  const load = (url: string) =>
+    new Promise<HTMLImageElement | undefined>((done) => {
+      const i = new view.Image();
+      i.crossOrigin = "anonymous";
+      i.decoding = "async";
+      i.onload = () => done(i);
+      i.onerror = () => done(undefined);
+      i.src = url;
+    });
+  function picture(urls: string[]): Promise<HTMLImageElement | undefined> {
+    const key = urls.join("|");
+    const known = pictures.get(key);
+    if (known) {
+      // Zuletzt gebrauchte nach hinten, die ältesten fallen heraus.
+      pictures.delete(key);
+      pictures.set(key, known);
+      return known;
+    }
+    const found = (async () => {
+      for (const url of urls) {
+        const i = await load(url);
+        if (i) return i;
+      }
+      return undefined;
+    })();
+    pictures.set(key, found);
+    if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
+    return found;
+  }
+  async function small(it: Case3d) {
+    const p = (needsLarge(it.n) && (await picture(it.large))) || (await picture(it.small));
+    if (p && !colors.has(it.id)) {
+      try {
+        colors.set(it.id, colorsOf(scratch, p));
+      } catch {
+        // Ein Bild ohne Freigabe dürfte auch nicht auf die Hülle.
+        return undefined;
+      }
+    }
+    return p;
+  }
+  const look = (it: Case3d, p?: HTMLImageElement): Look => ({ item: it, n: it.n, colors: colorsFor(it), picture: p });
+
+  /* ---------- Aufstellen ---------- */
+  function stand(it: Case3d) {
+    it.base = new T.Matrix4().makeTranslation(it.left, 0, it.depthOffset).multiply(new T.Matrix4().makeRotationZ(it.lean)).multiply(new T.Matrix4().makeRotationY(it.yaw));
+    it.x = new T.Vector3(it.case.width / 2, it.tall / 2, 0).applyMatrix4(it.base).x;
+  }
+  /** Am Ende eines Bretts ist etwas Luft: Die letzten kippen dagegen. */
+  function tip(row: Row, x: number) {
+    if (row.to - row.from < 3) return;
+    const last = items[row.to];
+    const many = 1 + (last.j % 3);
+    const a = Math.min(0.15, 0.07 + ((last.j >> 4) % 4) * 0.02);
+    if (width - x < last.tall * Math.sin(a) + 0.08) return;
+    let left = items[row.to - many + 1].left + last.tall * Math.sin(a);
+    for (let k = 0; k < many; k++) {
+      const it = items[row.to - many + 1 + k];
+      it.lean = a - k * 0.004;
+      it.left = left;
+      it.yaw = 0;
+      left += it.case.width / Math.cos(a) + 0.006;
+    }
+  }
+  function arrange(list: Item[]) {
+    passing = false;
+    const spare = 0.42;
+    items = list.map((x) => {
+      const n = hash(x.name);
+      return { ...x, n, j: hash(x.name + (x.label ?? "")), row: 0, tall: x.case.height * [1, 1, 1, 1, 0.99, 0.985, 0.972][n % 7], left: 0, depthOffset: 0, lean: 0, yaw: 0, x: 0, base: new T.Matrix4() };
+    });
+    rows = [];
+    let x = Infinity;
+    let row: Row | undefined;
+    let since = 0;
+    items.forEach((it, i) => {
+      const w = it.case.width;
+      let lean = 0;
+      if (!row || x + w > width - spare) {
+        if (row) tip(row, x);
+        row = { from: i, to: i, y: -rows.length * PITCH };
+        rows.push(row);
+        x = 0.09;
+        since = 0;
+      } else if (since > 13 && it.j % 9 === 0 && x + w + 0.3 < width - spare) {
+        // Ab und zu lehnt mitten in der Reihe eine an der vorigen.
+        lean = 0.045 + ((it.j >> 6) % 5) * 0.012;
+        x += it.tall * Math.sin(lean);
+        since = 0;
+      }
+      since++;
+      it.row = rows.length - 1;
+      it.lean = lean || (((it.j >> 2) % 7) - 3) * 0.0011;
+      it.depthOffset = -((it.j >> 5) % 9) * 0.0065 + ((it.j >> 9) % 23 === 0 ? 0.05 : 0);
+      it.yaw = (((it.j >> 7) % 11) - 5) * 0.0022;
+      it.left = -width / 2 + x;
+      x += w * Math.cos(it.lean) + 0.0075 + ((it.j >> 4) % 6 === 0 ? 0.008 : 0);
+      row.to = i;
+    });
+    if (row) tip(row, x);
+    items.forEach(stand);
+  }
+
+  const place4 = new T.Matrix4();
+  const corners = (it: Case3d) => ([[0, it.tall], [it.case.width, it.tall], [0, 0], [it.case.width, 0]] as const).map(([x, y]) => new T.Vector3(x, y, 0.001).applyMatrix4(it.base));
+  const moved = new T.Object3D();
+  const size4 = new T.Matrix4();
+  /** Stellt eine Hülle ins Regal, auf Wunsch ein Stück vorgezogen, oder nimmt sie heraus. */
+  function put(i: number, there: boolean, p = 0) {
+    const it = items[i];
+    const { width: w, depth: d } = it.case;
+    if (p) {
+      path(moved, it, p, 0, 0, 0);
+      moved.updateMatrix();
+      place4.copy(moved.matrix).multiply(size4.makeScale(w, it.tall, d));
+    } else if (there) {
+      place4.makeScale(w, it.tall, d).setPosition(w / 2, it.tall / 2, -d / 2 - 0.004).premultiply(it.base);
+      place4.elements[13] += rows[it.row].y;
+    } else place4.makeScale(0, 0, 0);
+    bodies.setMatrixAt(i, place4);
+    bodies.instanceMatrix.needsUpdate = true;
+    const slot = slots.find((s) => s.row === it.row && s.shown);
+    if (!slot) return;
+    const position = slot.mesh.geometry.attributes.position;
+    const at = (i - rows[it.row].from) * 4;
+    const places = p
+      ? [0, 1, 2, 3].map((k) => {
+          const v = new T.Vector3(k % 2 ? w / 2 : -w / 2, k < 2 ? it.tall / 2 : -it.tall / 2, d / 2 + 0.003).applyMatrix4(moved.matrix);
+          v.y -= rows[it.row].y;
+          return v;
+        })
+      : corners(it);
+    places.forEach((v, k) => (there ? position.setXYZ(at + k, v.x, v.y, v.z) : position.setXYZ(at + k, 0, 0, 0)));
+    position.needsUpdate = true;
+  }
+
+  function build(list: Item[]) {
+    clear();
+    arrange(list);
+    shelf = new T.Group();
+    scene.add(shelf);
+    const ends = new Float32Array(Math.max(1, rows.length) * 4);
+    rows.forEach((r, i) => (ends[i * 4 + 1] = items[r.to].left + items[r.to].case.width));
+    const map = new T.DataTexture(ends, Math.max(1, rows.length), 1, T.RGBAFormat, T.FloatType);
+    map.needsUpdate = true;
+    uniforms.ends.value = map;
+    uniforms.rowsN.value = rows.length;
+    uniforms.HW.value = width / 2;
+
+    const top = PITCH * 3;
+    const low = -(rows.length + 2) * PITCH;
+    const wall = new T.Mesh(plane, light.wall);
+    wall.scale.set(width + 0.1, top - low, 1);
+    wall.position.set(0, (top + low) / 2, WALL);
+    // Zuletzt gezeichnet: Was Hüllen verdecken, wird dann gar nicht erst gerechnet.
+    wall.renderOrder = 3.6;
+    shelf.add(wall);
+    for (const s of [-1, 1]) {
+      const side = new T.Mesh(box, light.side);
+      side.scale.set(0.14, top - low, FRONT - WALL + 0.06);
+      side.position.set(s * (width / 2 + 0.07), (top + low) / 2, (FRONT + WALL) / 2 + 0.03);
+      side.renderOrder = 3.5;
+      shelf.add(side);
+    }
+    const boards = new T.InstancedMesh(box, light.board, rows.length + 5);
+    for (let r = 0; r < boards.count; r++) boards.setMatrixAt(r, place4.makeScale(width, BOARD, FRONT - WALL).setPosition(0, -(r - 2) * PITCH - BOARD / 2, (FRONT + WALL) / 2));
+    boards.frustumCulled = false;
+    boards.renderOrder = 0.5;
+    shelf.add(boards);
+    bodies = new T.InstancedMesh(rounded, light.body, items.length);
+    bodies.frustumCulled = false;
+    const color = new T.Color();
+    items.forEach((it, i) => {
+      put(i, true);
+      bodies.setColorAt(i, color.set(it.case.plastic));
+    });
+    shelf.add(bodies);
+    signs();
+  }
+  /** Messingschilder, wo ein Buchstabe beginnt. */
+  function signs() {
+    const made = new Map<string, T.MeshBasicMaterial>();
+    items.forEach((it, i) => {
+      if (i && items[i - 1].group === it.group) return;
+      let material = made.get(it.group);
+      if (!material) {
+        const g = context(96, 48);
+        plate(g, it.group);
+        made.set(it.group, (material = new T.MeshBasicMaterial({ map: colored(g), transparent: true, toneMapped: false })));
+      }
+      const sign = new T.Mesh(plane, material);
+      sign.scale.set(0.27, 0.115, 1);
+      sign.position.set(clamp(it.x - it.case.width / 2 + 0.14, -width / 2 + 0.17, width / 2), rows[it.row].y - 0.052, FRONT + 0.006);
+      sign.renderOrder = 5;
+      shelf.add(sign);
+    });
+  }
+  function clear() {
+    stage?.dispose();
+    stage = undefined;
+    held.forEach(drop);
+    held = [];
+    peeks = new Map();
+    jobs = [];
+    for (const s of slots) retire(s);
+    slots = [];
+    scene.remove(shelf);
+    shelf.traverse((o) => {
+      if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshBasicMaterial)) return;
+      o.material.map?.dispose();
+      o.material.dispose();
+    });
+    shelf.traverse((o) => o instanceof T.InstancedMesh && o.dispose());
+    uniforms.ends.value?.dispose();
+  }
+
+  /* ---------- Rücken eines Bretts: ein Bild und ein Netz für alle zusammen ---------- */
+  function retire(s: Slot) {
+    s.mesh.removeFromParent();
+    s.glass.removeFromParent();
+    s.row = -1;
+    s.shown = false;
+    free.push(s);
+  }
+  const sheet = () => {
+    // In einer Reihe dünner Hüllen kämen sonst Bilder heraus, die keine Grafikkarte mehr annimmt.
+    const k = Math.min(SPINE_PX, 8192 / width);
+    return { k, w: Math.ceil(width * k), h: Math.round(1.9 * k) };
+  };
+  function slotFor(row: number): Slot {
+    const { w, h } = sheet();
+    let s = free.pop();
+    if (s && (s.g.canvas.width !== w || s.g.canvas.height !== h)) {
+      [s, ...free].forEach(scrap);
+      free = [];
+      s = undefined;
+    }
+    if (!s) {
+      const g = context(w, h);
+      const texture = new T.CanvasTexture(g.canvas);
+      texture.anisotropy = 8;
+      const geometry = new T.BufferGeometry();
+      const mesh = new T.Mesh(geometry, light.spine(texture, 0, false));
+      const glass = new T.Mesh(geometry, light.spine(texture, 0, true));
+      mesh.renderOrder = 3;
+      glass.renderOrder = 2;
+      glass.scale.y = -1;
+      mesh.frustumCulled = glass.frustumCulled = false;
+      s = { g, texture, mesh, glass, row, shown: false };
+    }
+    s.row = row;
+    slots.push(s);
+    return s;
+  }
+  function scrap(s: Slot) {
+    s.texture.dispose();
+    s.mesh.geometry.dispose();
+    s.mesh.material.dispose();
+    s.glass.material.dispose();
+  }
+  /** Stellt das Zeichnen eines Bretts in die Schlange; `now` zeichnet sofort. */
+  function fill(row: number, now = false) {
+    const s = slotFor(row);
+    const { from, to, y } = rows[row];
+    const list = items.slice(from, to + 1);
+    const { k, w, h } = sheet();
+    let sum = 0;
+    const at = list.map((it) => {
+      const a = sum;
+      sum += it.case.width + 0.004;
+      return a;
+    });
+    const shots: (HTMLImageElement | undefined)[] = [];
+    const queue = (steps: (() => void)[]) => {
+      for (const step of steps) {
+        if (now) step();
+        else jobs.push(() => s.row === row && step());
+      }
+    };
+    const draw = () => {
+      const steps: (() => void)[] = [];
+      for (let a = 0; a < list.length; a += SPINES_PER_FRAME)
+        steps.push(() => list.slice(a, a + SPINES_PER_FRAME).forEach((it, j) => {
+          const scale = it.tall / it.case.height;
+          s.g.setTransform(1, 0, 0, scale, 0, 0);
+          spine(s.g, look(it, shots[a + j]), at[a + j] * k, k);
+          s.g.setTransform(1, 0, 0, 1, 0, 0);
+        }));
+      return steps;
+    };
+    const showRow = () => {
+      const [position, uv, normal, across, size, index] = [[], [], [], [], [], []] as number[][];
+      list.forEach((it, j) => {
+        const [u0, u1, v] = [(at[j] * k) / w, ((at[j] + it.case.width) * k) / w, 1 - (it.tall * k) / h];
+        corners(it).forEach((p) => position.push(p.x, p.y, p.z));
+        uv.push(u0, 1, u1, 1, u0, v, u1, v);
+        across.push(0, 1, 1, 1, 0, 0, 1, 0);
+        for (let q = 0; q < 4; q++) {
+          normal.push(0, 0, 1);
+          size.push(it.case.width, it.tall);
+        }
+        index.push(j * 4, j * 4 + 2, j * 4 + 1, j * 4 + 2, j * 4 + 3, j * 4 + 1);
+      });
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+      geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+      geometry.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+      geometry.setAttribute("across", new T.Float32BufferAttribute(across, 2));
+      geometry.setAttribute("size", new T.Float32BufferAttribute(size, 2));
+      geometry.setIndex(index);
+      s.mesh.geometry.dispose();
+      s.mesh.geometry = s.glass.geometry = geometry;
+      for (const m of [s.mesh, s.glass]) {
+        m.position.set(0, y, 0.002);
+        m.material.uniforms.ground.value = y;
+        shelf.add(m);
+      }
+      s.texture.needsUpdate = true;
+      s.shown = true;
+      for (const x of held) if (items[x.i].row === row) put(x.i, false);
+      for (const [i, x] of peeks) if (items[i].row === row) put(i, true, x.p);
+    };
+    s.g.clearRect(0, 0, w, h);
+    queue([...draw(), showRow]);
+    now = false;
+    void Promise.all(list.map((it, j) => small(it).then((p) => void (shots[j] = p)))).then(() => {
+      if (closed || s.row !== row || items[from] !== list[0]) return;
+      queue([...draw(), () => void (s.texture.needsUpdate = true)]);
+      wake();
+    });
+  }
+  function stream(): boolean {
+    const here = clamp(Math.round(-(cam.y - 1) / PITCH), 0, rows.length - 1);
+    const goal = items[selected].row;
+    for (const s of slots.filter((x) => Math.abs(x.row - goal) > ROWS_AHEAD + 1 && Math.abs(x.row - here) > ROWS_AHEAD)) {
+      slots.splice(slots.indexOf(s), 1);
+      retire(s);
+    }
+    const wanted = [goal, ...Array.from({ length: ROWS_AHEAD }, (_, d) => [goal + d + 1, goal - d - 1]).flat()];
+    const next = wanted.find((r) => r >= 0 && r < rows.length && !slots.some((s) => s.row === r));
+    // Was zu sehen sein wird, geht vor den Bildern, die auf ruhigere Zeiten warten können.
+    if (next !== undefined && jobs.length < 2 * Math.ceil(60 / SPINES_PER_FRAME)) fill(next);
+    const job = jobs.shift();
+    job?.();
+    return !!job || next !== undefined;
+  }
+
+  /* ---------- Eine herausgezogene Hülle ---------- */
+  const plastic = (o: T.MeshPhysicalMaterialParameters) =>
+    new T.MeshPhysicalMaterial({ envMap: light.studio, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 1, clearcoatRoughnessMap: light.film, ...o });
+  const shadow = (() => {
+    const g = context(128, 128);
+    const f = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+    f.addColorStop(0, "#000f");
+    f.addColorStop(0.55, "#000a");
+    f.addColorStop(1, "#0000");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 128, 128);
+    return new T.CanvasTexture(g.canvas);
+  })();
+  /** Alles, woraus eine Hülle zum Anfassen besteht; das Cover zeigt nach rechts. */
+  function makeCase(it: Pick<Case3d, "n" | "tall"> & Item, px: number) {
+    const { width: w, depth: d, band, foot } = it.case;
+    const tall = it.tall - band - foot;
+    const back = context(Math.ceil(w * HELD_PX), Math.round(tall * HELD_PX));
+    const cover = context(px, Math.round((px * tall) / (d - 0.05)));
+    const text = context(512, 44);
+    word(text, it.case);
+    const textures = [colored(cover), colored(back), colored(text)];
+    textures.forEach((t) => (t.anisotropy = 16));
+    let whole = false;
+    const print = (p: HTMLImageElement | undefined, large: boolean) => {
+      if (large) whole = !!p;
+      if (large && !p) return;
+      if (large || !whole) front(cover, look(it as Case3d, p));
+      if (!large) paper(back, look(it as Case3d, p), 0, 0, back.canvas.width, back.canvas.height);
+      textures.forEach((t) => (t.needsUpdate = true));
+      wake();
+    };
+    print(undefined, false);
+    void small(it as Case3d).then((p) => p && !closed && print(p, false));
+    void picture(it.large).then((p) => !closed && print(p, true));
+
+    const group = new T.Group();
+    const body = plastic({ color: it.case.plastic, roughness: 0.3, clearcoat: 0.7 });
+    const shell = new T.Mesh(new RoundedBoxGeometry(w, it.tall, d, 4, Math.min(0.032, w * 0.16)), body);
+    shell.renderOrder = 6;
+    const label = new T.MeshBasicMaterial({ map: textures[2], transparent: true, toneMapped: false });
+    const prints = [plastic({ map: textures[0] }), plastic({ map: textures[1] })];
+    const flat = (m: T.Material, wide: number, high: number, order = 7) => {
+      const o = new T.Mesh(plane, m);
+      o.scale.set(wide, high, 1);
+      o.renderOrder = order;
+      group.add(o);
+      return o;
+    };
+    group.add(shell);
+    const up = (foot - band) / 2;
+    const face = flat(prints[0], d - 0.05, tall);
+    face.rotation.y = Math.PI / 2;
+    face.position.set(w / 2 + 0.0012, up, -0.002);
+    flat(prints[1], w * 0.88, tall).position.set(0, up, d / 2 + 0.0012);
+    if (it.case.word) {
+      const name = flat(label, 0.8, 0.069, 8);
+      name.rotation.y = Math.PI / 2;
+      name.position.set(w / 2 + 0.002, it.tall / 2 - band / 2 - 0.004, 0);
+    }
+    return { group, shell, body, prints, label, textures };
+  }
+  type Parts = ReturnType<typeof makeCase>;
+  function scrapCase({ group, shell, body, prints, label, textures }: Pick<Held, "group" | "shell" | "body" | "prints" | "label" | "textures">) {
+    group.removeFromParent();
+    shell.geometry.dispose();
+    [body, label, ...prints, ...textures].forEach((x) => x.dispose());
+  }
+  function take(i: number): Held {
+    const known = held.find((x) => x.i === i);
+    if (known) return known;
+    const it = items[i];
+    const parts = makeCase(it, COVER_PX);
+    const { group } = parts;
+    const shade = new T.Mesh(plane, new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, opacity: 0 }));
+    shade.renderOrder = 5;
+    shelf.add(group, shade);
+    // Was schon ein Stück vorsteht, kommt von dort weiter.
+    const p = peeks.get(i)?.p ?? 0;
+    peeks.delete(i);
+    const h: Held = { ...parts, i, shade, start: startOf(it), p, v: 0, q: p, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0 };
+    held.push(h);
+    put(i, false);
+    pose(h);
+    return h;
+  }
+  function drop(h: Held) {
+    scrapCase(h);
+    h.shade.removeFromParent();
+    h.shade.material.dispose();
+  }
+  /** Im Regal so matt wie die Nachbarn, draußen im vollen Licht. */
+  function shine({ body, prints }: Pick<Parts, "body" | "prints">, plastic: string, lit: number) {
+    body.envMapIntensity = 0.05 + 0.95 * lit;
+    body.clearcoat = 0.7 * (0.2 + 0.8 * lit);
+    body.color.set(plastic).multiplyScalar(0.45 + 0.55 * lit);
+    for (const m of prints) {
+      m.envMapIntensity = 0.22 + 0.78 * lit;
+      m.clearcoat = 0.2 + 0.8 * lit;
+      m.color.setScalar(0.95 + 0.05 * lit);
+    }
+  }
+  function openStage(at: number) {
+    build([]);
+    const mine = shelf;
+    const boxes = seasons.map((x): Box => {
+      const tall = x.case.height;
+      const parts = makeCase({ ...x, n: hash(x.name), tall }, STAGE_COVER_PX);
+      const lit = (k: number) => {
+        shine(parts, x.case.plastic, k);
+        for (const m of parts.prints) m.color.setScalar(0.25 + 0.75 * k);
+      };
+      return { group: parts.group, tall, lit, dispose: () => scrapCase(parts) };
+    });
+    stage = createStage(shelf, boxes, width, plane, shadow, spring);
+    selected = clamp(at, 0, boxes.length - 1);
+    Object.assign(cam, { x: 0, mx: 0, y: STAGE_MIDDLE, my: STAGE_MIDDLE, z: 2.2, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
+    void picture(backdrop).then((p) => {
+      if (!p || closed || shelf !== mine) return;
+      const g = context(2048, Math.round((2048 * (PITCH - BOARD)) / width));
+      poster(g, p);
+      const sheet = new T.Mesh(plane, new T.MeshBasicMaterial({ map: colored(g), toneMapped: false }));
+      sheet.scale.set(width, PITCH - BOARD, 1);
+      sheet.position.set(0, (PITCH - BOARD) / 2, WALL + 0.02);
+      sheet.renderOrder = 3.4;
+      mine.add(sheet);
+      wake();
+    });
+    wake();
+    tell();
+  }
+  /** Die Folgen stehen fest am rechten Rand, also ist nur wichtig, welche Staffel gewählt ist. */
+  const tell = () => onHeld({ id: selected, left: 0, right: 0 });
+
+  /* ---------- Bewegung ---------- */
+  const goalY = (i = selected) => rows[items[i].row].y + MIDDLE;
+  const goalX = (i = selected) => items[i].x * 0.1;
+  /** Gedämpfte Feder ohne Überschwingen, unabhängig von der Bildrate. */
+  function spring<K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) {
+    const w = 2 / time;
+    const x = w * dt;
+    const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const d = o[at] - to;
+    const t = (o[speed] + w * d) * dt;
+    (o as Record<string, number>)[speed] = (o[speed] - w * t) * e;
+    (o as Record<string, number>)[at] = to + (d + t) * e;
+  }
+  function startOf(it: Case3d) {
+    const s = new T.Vector3(it.case.width / 2, it.tall / 2, -it.case.depth / 2).applyMatrix4(it.base);
+    s.y += rows[it.row].y;
+    return s;
+  }
+  /** Der Weg einer Hülle: oben ankippen, herausgleiten, erst draußen drehen, zur Ruhe kommen. */
+  function path(o: T.Object3D, it: Case3d, p: number, aim: number, rest: number, sway: number, s = startOf(it)) {
+    const tilt = smooth(0, 0.11, p) * (1 - smooth(0.15, 0.44, p));
+    const out = smoother(0.05, 0.8, p);
+    const turn = smoother(0.3, 1, p);
+    const x = s.x + (aim - s.x) * smoother(PEEK, 0.96, p);
+    const y = s.y + (rows[it.row].y + LIFT - s.y) * out + 0.1 * Math.sin(Math.PI * out);
+    o.position.set(x, y - 0.02 * tilt + Math.sin(rest * 1.1) * 0.012 * sway, s.z + (PULL - s.z) * out + 0.075 * tilt);
+    o.rotation.set(
+      0.105 * tilt - 0.025 * out + Math.sin(rest * 0.8) * 0.012 * sway,
+      it.yaw * (1 - out) + TURN * turn + Math.sin(rest * 0.62) * 0.05 * sway,
+      it.lean * (1 - out) - 0.045 * Math.sin(Math.PI * turn),
+    );
+    return { x, out, turn };
+  }
+  function pose(h: Held) {
+    const it = items[h.i];
+    const p = clamp(h.p, 0, 1);
+    const near = (DISTANCE - PULL) / DISTANCE;
+    const half = (DISTANCE - PULL) * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
+    const middle = goalX();
+    const [first, last] = [middle - half + 1.15, middle + half - 1.5];
+    h.x = clamp(middle + (it.x - middle) * near, first, last);
+    const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, h.start);
+    shine(h, it.case.plastic, smooth(0.08, 0.6, p));
+    h.shade.position.set(x + 0.1, h.start.y - 0.1, 0.075);
+    h.shade.scale.set(it.case.width * 2.2 + 2.5 * turn + 0.6 * out, it.tall * (1.15 + 0.35 * out), 1);
+    h.shade.material.opacity = 0.9 * smooth(0.04, 0.45, p);
+  }
+  function stepStage(on: Stage, dt: number): boolean {
+    spring(cam, "z", "vz", 0, 0.42, dt);
+    spring(cam, "x", "vx", (selected / Math.max(1, on.boxes.length - 1) - 0.5) * 0.35, 0.4, dt);
+    uniforms.dim.value = 0;
+    uniforms.focus.value = STAGE_MIDDLE;
+    camera.position.set(cam.x, STAGE_MIDDLE + 0.42, STAGE_VIEW / 2 / Math.tan((FOV * Math.PI) / 360) + cam.z);
+    camera.lookAt(cam.x * 0.5, STAGE_MIDDLE, 0);
+    camera.updateMatrixWorld();
+    return on.step(selected, dt) || Math.abs(cam.vz) > 0.002 || Math.abs(cam.vx) > 0.002;
+  }
+  function step(dt: number): boolean {
+    spring(cam, "my", "wy", goalY(), 0.25, dt);
+    spring(cam, "y", "vy", cam.my, 0.25, dt);
+    spring(cam, "mx", "wx", goalX(), 0.3, dt);
+    spring(cam, "x", "vx", cam.mx, 0.3, dt);
+    // Auf langen Wegen geht der Blick kurz etwas zurück.
+    spring(cam, "z", "vz", clamp((Math.abs(cam.vy) - 7) * 0.16, 0, 5), 0.3, dt);
+    let busy = Math.abs(cam.vy) > 0.002 || Math.abs(cam.y - goalY()) > 0.001 || Math.abs(cam.vx) > 0.002 || Math.abs(cam.vz) > 0.002;
+    for (const h of [...held]) {
+      if (h.wait > 0) {
+        h.wait -= dt;
+        busy = true;
+      }
+      const time = h.goal ? 0.3 : 0.19;
+      spring(h, "q", "vq", h.wait > 0 ? 0 : h.goal, time, dt);
+      spring(h, "p", "v", h.q, time, dt);
+      if (h.goal === 1 && h.p > 0.9) {
+        h.rest += dt;
+        h.sway = smooth(0, 2.5, h.rest) * (1 - smooth(SWAY_S - 5, SWAY_S, h.rest));
+        if (h.rest < SWAY_S) busy = true;
+      } else {
+        h.sway *= Math.max(0, 1 - dt * 5);
+        h.rest = 0;
+      }
+      if (h.goal === 0 && h.p < 0.004 && h.q < 0.004) {
+        held.splice(held.indexOf(h), 1);
+        put(h.i, true);
+        drop(h);
+        busy = true;
+        continue;
+      }
+      if (Math.abs(h.p - h.goal) > 0.0008 || Math.abs(h.v) > 0.002) busy = true;
+      pose(h);
+    }
+    if (passing) {
+      spring(finger, "at", "v", selected, 0.09, dt);
+      for (const i of [Math.floor(finger.at), Math.ceil(finger.at)]) if (items[i] && !peeks.has(i) && !held.some((h) => h.i === i)) peeks.set(i, { p: 0, v: 0 });
+    }
+    for (const [i, x] of peeks) {
+      // Steht der Finger genau auf einer, steht nur sie vor; dazwischen gibt die eine an die nächste ab.
+      const goal = passing ? PEEK * clamp(1.25 - 1.25 * Math.abs(i - finger.at), 0, 1) : 0;
+      spring(x, "p", "v", goal, 0.035, dt);
+      const there = Math.abs(x.p - goal) < 0.0008 && Math.abs(x.v) < 0.004;
+      if (there && !goal) peeks.delete(i);
+      put(i, true, peeks.has(i) ? Math.max(0, x.p) : 0);
+      if (!there) busy = true;
+    }
+    const now = held.find((h) => h.i === selected);
+    uniforms.dim.value += ((now ? smooth(0.3, 1, now.p) : 0) - uniforms.dim.value) * Math.min(1, dt * 9);
+    uniforms.focus.value = cam.y - 0.1;
+    camera.position.set(cam.x, cam.y + 1.75, DISTANCE + cam.z);
+    camera.lookAt(cam.x, cam.y, 0);
+    camera.updateMatrixWorld();
+    report(now);
+    return busy;
+  }
+  let reported = -1;
+  const point = new T.Vector3();
+  /** Meldet, wo die Hülle steht, sobald sie fast zur Ruhe gekommen ist. */
+  function report(h?: Held) {
+    if (!h || h.goal < 0.5 || h.p < 0.7 || Math.abs(cam.y - goalY()) > 0.3) {
+      if (reported >= 0) onHeld(undefined);
+      reported = -1;
+      return;
+    }
+    if (reported === h.i) return;
+    reported = h.i;
+    const at = (x: number) => (point.set(x, cam.y, PULL).project(camera).x * 0.5 + 0.5) * canvas.clientWidth;
+    const reach = (items[h.i].case.depth / 1.32) * 0.86;
+    onHeld({ id: items[h.i].id, left: at(h.x - reach), right: at(h.x + reach) });
+  }
+
+  /* ---------- Bilder zeichnen, solange sich etwas bewegt ---------- */
+  let running = false;
+  let last = 0;
+  let calm = 0;
+  function wake() {
+    calm = 0;
+    if (running || closed) return;
+    running = true;
+    last = 0;
+    view.requestAnimationFrame(tick);
+  }
+  function tick(t: number) {
+    if (closed || !(items.length || stage) || !canvas.isConnected) return void (running = false);
+    const dt = last ? Math.min(0.034, (t - last) / 1000) : 0.016;
+    last = t;
+    const working = !stage && (Math.abs(cam.vy) < FAST || slots.length < 2 * ROWS_AHEAD) ? stream() : false;
+    const busy = stage ? stepStage(stage, dt) : step(dt);
+    renderer.render(scene, camera);
+    calm = working || busy ? 0 : calm + 1;
+    if (calm < 40) view.requestAnimationFrame(tick);
+    else running = false;
+  }
+
+  function size() {
+    const [w, h] = [canvas.clientWidth || view.innerWidth, canvas.clientHeight || view.innerHeight];
+    renderer.setPixelRatio(Math.min(view.devicePixelRatio, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    width = seasons.length ? STAGE_VIEW * camera.aspect * 0.985 - 0.35 : Math.max(2, VIEW * camera.aspect * 0.985 - 1.15);
+  }
+  /** Holt die gewählte Hülle ganz heraus. */
+  function pull() {
+    view.clearTimeout(settle);
+    passing = false;
+    const far = Math.abs(cam.y - goalY()) > PITCH / 2;
+    const h = take(selected);
+    h.goal = 1;
+    if (far && h.p < 0.02) h.wait = 0.2;
+    wake();
+  }
+  function choose(i: number, down = false) {
+    if (stage) {
+      selected = clamp(i, 0, stage.boxes.length - 1);
+      tell();
+      return wake();
+    }
+    if (!items.length) return;
+    selected = clamp(i, 0, items.length - 1);
+    for (const h of held) if (h.i !== selected) h.goal = 0;
+    if (!down) return pull();
+    // Am Ende des Regals gibt es nichts mehr, woran man vorbeifahren könnte.
+    if (held.some((h) => h.i === selected && h.goal === 1)) return;
+    // Aus der Ruhe und beim Wechsel des Bretts beginnt der Finger gleich an der neuen Stelle.
+    if (!passing || Math.abs(finger.at - selected) > 6) Object.assign(finger, { at: selected, v: 0 });
+    passing = true;
+    view.clearTimeout(settle);
+    settle = view.setTimeout(pull, SETTLE_MS);
+    wake();
+  }
+  function open(list: Item[], at: number) {
+    reported = -1;
+    onHeld(undefined);
+    if (seasons.length) return openStage(at);
+    build(list);
+    if (!items.length) return;
+    selected = clamp(at, 0, items.length - 1);
+    Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
+    for (const r of [0, 1, -1].map((d) => items[selected].row + d)) if (rows[r]) fill(r, true);
+    choose(selected);
+  }
+
+  let list: Item[] = [];
+  const ray = new T.Raycaster();
+  return {
+    canvas,
+    show(next, at, options = {}) {
+      seasons = options.stage ? next : [];
+      backdrop = options.stage?.backdrop ?? [];
+      list = next;
+      size();
+      open(next, at);
+    },
+    choose,
+    release: () => void (passing && items.length && pull()),
+    beside(i, dir) {
+      const it = items[i];
+      const row = it && rows[it.row + dir];
+      if (!row) return undefined;
+      let best = row.from;
+      for (let k = row.from; k <= row.to; k++) if (Math.abs(items[k].x - it.x) < Math.abs(items[best].x - it.x)) best = k;
+      return best;
+    },
+    hit(x, y) {
+      ray.setFromCamera(new T.Vector2((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2), camera);
+      if (stage) {
+        const boxes = stage.boxes.map((b) => b.group);
+        const found = ray.intersectObjects(boxes)[0]?.object.parent;
+        return found ? boxes.indexOf(found as T.Group) : undefined;
+      }
+      const now = held.find((h) => h.i === selected);
+      if (now && ray.intersectObject(now.shell).length) return selected;
+      return ray.intersectObject(bodies)[0]?.instanceId;
+    },
+    resize() {
+      const old = [canvas.width, canvas.height].join();
+      size();
+      if (old === [canvas.width, canvas.height].join() || !list.length) return wake();
+      open(list, selected);
+    },
+    dispose() {
+      closed = true;
+      view.clearTimeout(settle);
+      clear();
+      free.forEach(scrap);
+      light.dispose();
+      shadow.dispose();
+      plane.dispose();
+      box.dispose();
+      rounded.dispose();
+      pictures.clear();
+      renderer.dispose();
+      // Der Speicher der Grafikkarte gehört danach wieder dem Spiel.
+      renderer.forceContextLoss();
+    },
+  };
+}

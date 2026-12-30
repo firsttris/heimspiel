@@ -65,6 +65,8 @@ class Medien:
         if len(parts) < 3 or not secrets.compare_digest(parts[0].encode(), self.token.encode()):
             return None
         kind, system, stem = parts[1], parts[2], parts[3] if len(parts) > 3 else ""
+        if kind == "regal":
+            return self.shelf("/".join(parts[2:]))
         if kind == "art":
             return self.konsolen.art(system)
         if kind == "musik":
@@ -82,6 +84,12 @@ class Medien:
             source = self.konsolen.media(system, "fanart", stem)
             return self.mini(source, client, WIDE_WIDTH) if source else None
         return self.konsolen.media(system, kind, stem) if kind in KINDS else None
+
+    @staticmethod
+    def shelf(name: str) -> str | None:
+        """Das Regal: Programm, Holz, Licht und Schriften liegen neben dieser Datei."""
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "regal", name)
+        return path if re.fullmatch(r"(?:schriften/)?[a-z-]+\.(?:js|json|bin|webp|woff2)", name) and os.path.isfile(path) else None
 
     def prepare(self, system: str, stems: list[str]):
         """Legt die kleinen Cover einer Konsole im Hintergrund an, damit auch weite Sprünge sofort Bilder zeigen."""
@@ -189,6 +197,8 @@ class Medien:
         request.send_header("Content-Length", str(end - start + 1))
         request.send_header("Accept-Ranges", "bytes")
         request.send_header("Cache-Control", "max-age=3600")
+        # Nur mit dem Schlüssel in der Adresse erreichbar; 3D-Grafik darf fremde Bilder sonst nicht benutzen.
+        request.send_header("Access-Control-Allow-Origin", "*")
         request.end_headers()
         with open(path, "rb") as f:
             f.seek(start)

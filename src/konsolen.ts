@@ -3,7 +3,9 @@ import { callable } from "@decky/api";
 import { Navigation, Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 
+import type { Inside } from "./Regal";
 import type { Info } from "./info";
+import type { Item } from "./regal/types";
 import { type Job, isJobRunning, startJob } from "./start";
 import { type App, lastPlayed } from "./steam";
 
@@ -68,6 +70,10 @@ export interface Own {
   /** Zu Ende gesehen. */
   seen?: boolean;
   info?: () => Promise<Info>;
+  /** Die Hülle im Regal; ohne sie gibt es diese Ansicht nicht. Cover kommen sonst aus `covers`. */
+  shelf?: () => Omit<Item, "id" | "name" | "group" | "small" | "large"> & Partial<Pick<Item, "small" | "large">>;
+  /** Was in der Hülle steckt, etwa die Staffeln einer Serie. */
+  inside?: () => Promise<Inside>;
   /** Hintergrundbilder einer Konsole. */
   scenes?: () => Promise<string[]>;
   open: () => void;
@@ -90,6 +96,8 @@ const api = {
 const FIRST_ID = -1_000_000;
 
 let base = "";
+/** Adresse des kleinen Servers auf diesem Gerät (py/medien.py). */
+export const mediaBase = async () => (base ||= await api.base());
 let consoles: Console[] = [];
 let error: string | undefined;
 let loading = false;

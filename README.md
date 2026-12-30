@@ -27,6 +27,9 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Untertitel gehen passend zum Ton von allein an: zu englischem Ton englische, zu deutschem nur für fremdsprachige Stellen. Fehlen englische, holt sie Namarr; bei Stremio kommen sie aus den Addons, die zur Fassung passenden zuerst. Was man selbst wählt oder ausschaltet, gilt auch beim Weiterschauen.
 - Solange etwas läuft, bleiben Bildschirmschoner und Ruhezustand aus; bei Pause gelten sie wieder
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
+- Filme und Serien auch als **Regal**: ein Schrank in 3D mit einer Hülle für jeden Titel, DVD oder Blu-ray, auf dem Rücken Jahr,
+  Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn, dahinter das Szenenbild.
+  Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
 - YouTube öffnet das dritte Symbol, sobald [VacuumTube](https://flathub.org/apps/rocks.shy.VacuumTube) da ist
   (`flatpak install --user flathub rocks.shy.VacuumTube`)

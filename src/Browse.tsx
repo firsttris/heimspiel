@@ -4,6 +4,7 @@ import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { onUp, upward } from "./Bar";
 import { Art, Btn } from "./common";
 import { Ghosts, Items, Jump, Layout, frame } from "./Items";
+import { Regal } from "./Regal";
 import { Side } from "./Side";
 import { App, FRONT, actionLabel, coverUrls, heroUrls, letterOf, logoUrls, openDetails, play, statusText } from "./steam";
 import { CSS } from "./styles";
@@ -11,20 +12,17 @@ import { CSS } from "./styles";
 /** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
 const HERO_DELAY_MS = 120;
 
-/** Welche von zwei Ansichten ein Bereich zeigt; gemerkt, auch über einen Neustart. Die erste gilt am Anfang. */
-export function useLayout<T extends string = Layout>(area: string, pair: readonly [T, T] = ["grid", "list"] as any): [T, () => void] {
+const PLAIN = ["grid", "list"] as const;
+/** Welche seiner Ansichten ein Bereich zeigt; gemerkt, auch über einen Neustart. Die erste gilt am Anfang. Dazu, wie es weitergeht und was dann kommt. */
+export function useLayout<T extends string = Layout>(area: string, all: readonly T[] = PLAIN as readonly any[]): [T, () => void, T] {
   const key = `heimspiel-ansicht-${area}`;
-  const [layout, setLayout] = useState<T>(() => (localStorage.getItem(key) === pair[1] ? pair[1] : pair[0]));
-  const toggle = useCallback(
-    () =>
-      setLayout((old) => {
-        const next = old === pair[1] ? pair[0] : pair[1];
-        localStorage.setItem(key, next);
-        return next;
-      }),
-    [key],
-  );
-  return [layout, toggle];
+  const [layout, setLayout] = useState<T>(() => all.find((l) => l === localStorage.getItem(key)) ?? all[0]);
+  const next = all[(all.indexOf(layout) + 1) % all.length];
+  const toggle = useCallback(() => {
+    localStorage.setItem(key, next);
+    setLayout(next);
+  }, [key, next]);
+  return [layout, toggle, next];
 }
 
 interface Props {
@@ -61,9 +59,13 @@ interface Props {
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout: wanted = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
+  /** Ohne 3D-Grafik bleibt es beim Raster. */
+  const [flat, setFlat] = useState(false);
+  const shelved = wanted === "regal" && !flat && !typing && apps.length > 0 && apps.every((a) => a.own?.shelf);
+  const layout = wanted === "regal" && !shelved ? "grid" : wanted;
 
   const app = apps.find((a) => a.appid === picked) ?? apps.find((a) => a.appid === start) ?? apps[0];
   useEffect(() => {
@@ -109,16 +111,16 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
   const list = layout === "list";
   const text = app?.own?.text;
   return (
-    <div className={`hs-root ${list ? "hs-aslist" : ""} ${typing ? "hs-typing" : ""}`}>
+    <div className={`hs-root ${shelved ? "hs-asregal" : ""} ${list ? "hs-aslist" : ""} ${typing ? "hs-typing" : ""}`}>
       <style>{CSS}</style>
-      <div className="hs-back">
+      {!shelved && <div className="hs-back">
         {hero && (
           <div className={`hs-hero ${hero.own?.color ? "hs-glow" : ""}`} key={hero.appid} style={{ "--hs-tile": hero.own?.color } as CSSProperties}>
             {hero.own?.color ? <Art urls={coverUrls(hero)} /> : <Art urls={heroUrls(hero)} />}
           </div>
         )}
         <div className="hs-shade" />
-      </div>
+      </div>}
       <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={hints}>
         {tabs}
         {groups.length > 1 && (
@@ -133,7 +135,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
         {jump && <div className={`hs-letter ${(here?.length ?? 0) > 1 ? "hs-years" : ""}`} key={jump.n}>{here}</div>}
         {/* In der Liste liegt alles auf A und X; Knöpfe daneben wären nur ein Umweg. */}
         {list && hero && <Side key={hero.appid} app={hero} />}
-        {!list && app && (
+        {!list && !shelved && app && (
           <div className="hs-info">
             <Art className="hs-logo" key={app.appid} urls={logoUrls(app)} fallback={<div className="hs-title">{app.display_name}</div>} />
             <div className="hs-meta">{statusText(app)}</div>
@@ -144,7 +146,9 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
             </Focusable>
           </div>
         )}
-        {apps.length === 0 ? (
+        {shelved ? (
+          <Regal key={gridKey} {...{ apps, jump, groupOf, onSort, sortLabel, onLayout, layoutLabel, home }} passive={typing} start={app?.appid ?? start} onPick={pick} onFail={() => setFlat(true)} />
+        ) : apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
           <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars, home }} passive={typing} start={app?.appid ?? start} onPick={pick} />

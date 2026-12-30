@@ -1,0 +1,66 @@
+/** Maße und Aussehen einer Hülle. Eine Einheit sind zehn Zentimeter. */
+export interface Case {
+  /** Farbe des Kunststoffs. */
+  plastic: string;
+  /** Zeichen auf dem Rücken, etwa „DVD“. */
+  mark?: string;
+  /** Steht oben auf der Hülle. */
+  word?: string;
+  height: number;
+  /** So breit wie das Cover. */
+  depth: number;
+  /** Breite des Rückens. */
+  width: number;
+  /** Höhe des Streifens über und unter dem Einleger. */
+  band: number;
+  foot: number;
+}
+/** Was im Regal steht. */
+export interface Item {
+  id: number;
+  name: string;
+  /** Kleines Cover für den Rücken und großes für die Vorderseite; je die Adressen, die der Reihe nach probiert werden. */
+  small: string[];
+  large: string[];
+  /** Anfangsbuchstabe oder Jahr; ein Schild am Brett zeigt, wo eine Gruppe beginnt. */
+  group: string;
+  case: Case;
+  /** Bestimmt die Schrift auf dem Rücken. */
+  genre?: string;
+  /** Kleingedrucktes auf dem Rücken, von unten nach oben: Jahr, Qualität, „Staffel 1–4“ … */
+  facts?: string[];
+  /** Bewertung auf dem Rücken, etwa „7,4“. */
+  rating?: string;
+  /** Steht groß auf dem Cover, etwa „Staffel 2“. */
+  label?: string;
+}
+/** Wo die gehaltene Hülle steht, in Bildpunkten; daneben ist Platz für die Beschreibung. */
+export interface Held {
+  id: number;
+  left: number;
+  right: number;
+}
+export interface Options {
+  /** Staffeln einer Serie: ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild. */
+  stage?: { backdrop: string[] };
+}
+export interface Regal {
+  readonly canvas: HTMLCanvasElement;
+  show(items: Item[], at: number, options?: Options): void;
+  /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */
+  choose(index: number, down?: boolean): void;
+  release(): void;
+  /** Nachbar im Brett darüber oder darunter; am Rand nichts. */
+  beside(index: number, dir: number): number | undefined;
+  /** Welche Hülle an dieser Stelle des Bildes steht. */
+  hit(x: number, y: number): number | undefined;
+  resize(): void;
+  dispose(): void;
+}
+export interface Setup {
+  /** Das Fenster, das zu sehen ist; Heimspiel selbst läuft in einem anderen. */
+  view: Window & typeof globalThis;
+  /** Adresse, unter der Holz, Licht und Schriften liegen. */
+  base: string;
+  onHeld: (held: Held | undefined) => void;
+}

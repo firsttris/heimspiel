@@ -18,5 +18,8 @@ install -m 644 "$here/plugin.json" "$target/"
 install -d -o "$SUDO_USER" -g "$SUDO_USER" "$target/dist"
 install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here/main.py" "$here/package.json" "$target/"
 install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/index.js "$here"/dist/*.py "$target/dist/"
+install -d -o "$SUDO_USER" -g "$SUDO_USER" "$target/dist/regal/schriften"
+install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/regal/*.* "$target/dist/regal/"
+install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/regal/schriften/* "$target/dist/regal/schriften/"
 systemctl restart plugin_loader
 echo "Heimspiel ist eingerichtet. Bitte das Gerät jetzt neu starten."

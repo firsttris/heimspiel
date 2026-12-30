@@ -1,0 +1,311 @@
+// Holz, Licht und Kunststoff. Das Licht eines Fachs ist einmal ausgerechnet (tools/regal/licht.py) und gilt für alle gleich.
+import * as T from "three";
+
+import { BOARD, FRONT, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL } from "./shape";
+
+/** Wie rund die Kanten der Hüllen sind. */
+const ROUND = "0.028";
+
+const COMMON = /* glsl */ `
+uniform float focus, dim, rowsN, HW;
+uniform sampler2D ends, hd, hn, hr, fo;
+varying vec3 W; varying vec3 N; varying vec2 V;
+#define P ${PITCH.toFixed(3)}
+#define H ${(PITCH - BOARD).toFixed(3)}
+#define ZF ${FRONT.toFixed(3)}
+#define ZD ${(FRONT - WALL).toFixed(3)}
+#define CH ${LIT_HEIGHT.toFixed(3)}
+#define CD ${LIT_DEPTH.toFixed(3)}
+#define EX 6.6
+#define WB vec3(.86, 1., 1.30)
+float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/* Das gewählte Fach ist hell, die anderen treten zurück. */
+float eye() { return mix(.42, 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
+/* Ob hier Hüllen stehen: Hinter ihnen ist es dunkel. */
+float full(float y, float x) {
+  float r = -floor(y / P);
+  if (r < 0. || r >= rowsN) return 0.;
+  vec4 e = texelFetch(ends, ivec2(int(r), 0), 0);
+  return smoothstep(e.y + .30, e.y - .15, x);
+}
+float lu() { return clamp((HW - abs(W.x)) / ${LIT_REACH.toFixed(1)}, .002, .998); }
+vec3 lm(sampler2D a, sampler2D b, vec2 q, float m) { return mix(texture2D(a, q).rgb, texture2D(b, q).rgb, m) * WB; }
+/* Nussbaum aus dem Scan, dunkel geölt; seed: jedes Brett bekommt ein anderes Stück. */
+vec3 wood(vec2 p, float seed, out float ro, out vec2 nn) {
+  vec2 q = p / 6.3 + vec2(hs(vec2(seed, 3.)), hs(vec2(seed, 7.)));
+  vec3 c = texture2D(hd, q).rgb;
+  float l = dot(c, vec3(.3, .59, .11)) / .215;
+  c *= pow(max(l, .05), 1.15) * (.86 + .67 * texture2D(hd, q * .31 + .37).g);
+  ro = clamp(texture2D(hr, q).r * .75, .22, .8);
+  nn = (texture2D(hn, q).xy * 2. - 1.) * .9;
+  c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, .82);
+  return c * vec3(.50, .385, .335);
+}
+float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; return a2 / (3.1416 * d * d); }
+/* Glanz der langen Leuchtleiste: der Punkt der Leiste, der am ehesten gespiegelt wird. */
+vec3 strip(vec3 n, float ro, float base) {
+  vec3 v = normalize(cameraPosition - W), r = reflect(-v, n);
+  vec2 l = vec2(base + H - .03, .32) - W.yz;
+  float t = dot(l, l) / max(dot(l, r.yz), .02);
+  vec3 L = vec3(clamp(W.x + r.x * t, -HW + .1, HW - .1) - W.x, l);
+  float d = length(L);
+  L /= d;
+  vec3 h = normalize(L + v);
+  float f = .04 + .96 * pow(1. - max(dot(h, v), 0.), 5.);
+  return vec3(1., .82, .62) * ggx(max(dot(n, h), 0.), ro * ro) * f * max(dot(n, L), 0.) / (1. + d * 1.4) * .30;
+}
+/* Das Zimmer, das sich im Kunststoff spiegelt: ein großes weiches Fenster links, etwas Decke. */
+vec3 room(vec3 r, float ro) {
+  float s = .10 + ro * .6;
+  float x = smoothstep(-.62 - s, -.62 + s, r.x) * (1. - smoothstep(-.20 - s, -.20 + s, r.x));
+  float y = smoothstep(-.35 - s, -.35 + s, r.y) * (1. - smoothstep(.55 - s, .55 + s, r.y));
+  return vec3(.80, .90, 1.) * x * y * 1.5 * step(0., r.z) + vec3(.05, .045, .04) * (1. + r.y);
+}
+void show(vec3 c) {
+  gl_FragColor = vec4(max(c, 0.), 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor.rgb += (hs(gl_FragCoord.xy) - .5) / 255.;
+}
+`;
+
+const VERTEX = /* glsl */ `
+varying vec3 W; varying vec3 N; varying vec2 V; varying vec2 A; varying vec2 S;
+attribute vec2 across;
+attribute vec2 size;
+#ifdef USE_INSTANCING_COLOR
+varying vec3 C;
+#endif
+void main() {
+  vec4 p = vec4(position, 1.);
+  A = across;
+  S = size;
+  #if defined(ROUND) && defined(USE_INSTANCING)
+  /* Die Kanten bleiben gleich rund, egal wie dick die Hülle ist. */
+  vec3 k = sign(position);
+  p.xyz = k * .5 + ROUND * (normal - k) / vec3(length(instanceMatrix[0]), length(instanceMatrix[1]), length(instanceMatrix[2]));
+  #endif
+  #ifdef USE_INSTANCING
+  p = instanceMatrix * p;
+  #endif
+  #ifdef USE_INSTANCING_COLOR
+  C = instanceColor;
+  #endif
+  p = modelMatrix * p;
+  W = p.xyz;
+  N = normalize(mat3(modelMatrix) * normal);
+  V = uv;
+  gl_Position = projectionMatrix * viewMatrix * p;
+}`;
+
+const WALL_SHADER = /* glsl */ `
+uniform sampler2D leer_wall, voll_wall;
+void main() {
+  float h = mod(W.y, P), ro;
+  vec2 nn;
+  vec3 w = wood(W.xy, floor(W.y / P), ro, nn);
+  vec3 L = lm(leer_wall, voll_wall, vec2(lu(), clamp(h / H, 0., 1.)), full(W.y, W.x)) * (1. + nn.y * .55);
+  show((w * L * EX + strip(normalize(vec3(nn, 1.)), ro, W.y - h) * smoothstep(.0, .6, L.g * 20.)) * eye());
+}`;
+
+const SIDE_SHADER = /* glsl */ `
+uniform sampler2D leer_side, voll_side, leer_edge;
+void main() {
+  float h = mod(W.y, P), ro;
+  vec2 nn;
+  vec3 w = wood(vec2(W.y, W.z + W.x), floor(W.x) + 5., ro, nn);
+  vec3 L = texture2D(leer_edge, vec2(.5)).rgb * WB;
+  if (abs(N.z) < .5 && W.z < ZF) {
+    L = lm(leer_side, voll_side, vec2(clamp((ZF - W.z) / ZD, .003, .997), clamp(h / H, 0., 1.)), full(W.y, W.x * .98)) * (1. + nn.y * .5);
+    if (h > H) L *= .3;
+  }
+  show(w * L * EX * eye());
+}`;
+
+const BOARD_SHADER = /* glsl */ `
+uniform sampler2D leer_top, voll_top, leer_under, voll_under, leer_edge;
+void main() {
+  float ro, m = full(W.y + .06, W.x), z = clamp((ZF - W.z) / ZD, .003, .997), seed = floor(W.y / P + .5);
+  vec2 nn;
+  vec3 c;
+  if (N.y > .5) {
+    vec3 w = wood(W.xz, seed + 20., ro, nn);
+    vec3 L = lm(leer_top, voll_top, vec2(lu(), z), m) * (1. + nn.y * .4);
+    c = w * L * EX + strip(normalize(vec3(nn.x * .6, 1., -nn.y * .6)), ro * .72, W.y) * (1. - m * smoothstep(.06, -.04, W.z));
+  } else if (N.y < -.5) {
+    vec3 w = wood(W.xz, seed + 30., ro, nn);
+    c = w * min(lm(leer_under, voll_under, vec2(lu(), 1. - z), m), vec3(1.2)) * EX;
+  } else {
+    vec3 w = wood(vec2(W.x, W.y + W.z), seed + 40., ro, nn);
+    vec3 L = texture2D(leer_edge, vec2(lu(), V.y)).rgb * (1. + nn.y * .5);
+    L = vec3(dot(L, vec3(.33))) * 1.9 * vec3(1., .93, .85);
+    /* Die gefaste Kante fängt Licht aus dem Fach darüber. */
+    float e = smoothstep(.88, .97, V.y) * (1. - smoothstep(.985, 1., V.y) * .4);
+    L = mix(L, lm(leer_top, voll_top, vec2(lu(), .01), m) * .62, e) * mix(1., .45, smoothstep(.10, .0, V.y));
+    vec3 v = normalize(cameraPosition - W);
+    c = w * L * EX + room(reflect(-v, normalize(vec3(nn * .5, 1.))), ro) * .045 * (1. - e);
+  }
+  show(c * eye());
+}`;
+
+const BODY_SHADER = /* glsl */ `
+uniform sampler2D voll_lid;
+varying vec3 C;
+void main() {
+  vec2 q = vec2(lu(), clamp(-W.z / CD, .01, .99));
+  vec3 c = C * texture2D(voll_lid, vec2(q.x, .2)).rgb * WB * EX * mix(.10, .5, smoothstep(.3, .9, N.z));
+  float up = smoothstep(.15, .8, N.y);
+  if (up > 0.) {
+    float s = texture2D(fo, W.xz * .55).g;
+    vec3 t = C * texture2D(voll_lid, q).rgb * WB * EX * .42 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, floor(W.y / P) * P) * 1.5 * smoothstep(-1.2, 0., W.z);
+    c = mix(c, t, up);
+  }
+  show(c * eye());
+}`;
+
+const SPINE_SHADER = /* glsl */ `
+uniform sampler2D voll_spine, voll_lid, map;
+uniform float mirror, ground;
+varying vec2 A;
+varying vec2 S;
+void main() {
+  /* Runde Ecken */
+  vec2 e = abs(A - .5) * S - S * .5 + ROUND;
+  float o = length(max(e, 0.)) - ROUND, soft = clamp(.5 - o / max(fwidth(o), 1e-4), 0., 1.);
+  if (soft <= 0.) discard;
+  /* Die Umrechnung steht hier statt in der Grafikkarte: So lässt sich ein neues Brett schneller hochladen. */
+  vec3 t = pow(texture2D(map, V, mirror * 2.9 - .7).rgb, vec3(2.2));
+  float h = clamp(mirror > .5 ? ground - W.y : W.y - ground, 0., CH);
+  vec3 L = texture2D(voll_spine, vec2(lu(), h / CH)).rgb * WB + .020;
+  if (mirror > .5) {
+    vec3 q = mix(cameraPosition, W, (ground - cameraPosition.y) / (W.y - cameraPosition.y));
+    if (q.z > ZF) discard;
+    show(t * L * EX * .26 * exp(-h * 3.2) * (1.3 - texture2D(hr, q.xz / 6.3).r) * eye());
+    return;
+  }
+  /* Leicht gewölbt, darüber Folie mit feinen Kratzern und Abdrücken */
+  float a = A.x * 2. - 1.;
+  vec3 s = texture2D(fo, W.xy * .42).rgb, v = normalize(cameraPosition - W);
+  vec3 n = normalize(vec3(sign(a) * pow(abs(a), 5.) * .95 + a * .10, 0., 1.));
+  float f = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
+  vec3 c = t * L * EX * (1. - .55 * pow(abs(a), 9.));
+  c += room(reflect(-v, n), .16 + .30 * s.r + .12 * s.b) * f * 1.35 + strip(n, .42, ground) * .9 + s.g * .02 * L * EX;
+  /* Langer weicher Glanz auf der Wölbung */
+  c += (.022 + .10 * t) * L * exp(-pow((a + .52) * 4.2, 2.)) * (.7 + .3 * s.r);
+  /* Die runde Oberkante fängt die Leuchtleiste. */
+  float top = smoothstep(.965, .99, A.y) * (1. - .5 * smoothstep(.992, 1., A.y));
+  c += (t * texture2D(voll_lid, vec2(lu(), .02)).rgb * WB * EX * 1.2 + strip(normalize(vec3(a * .12, .75, .66)), .24, ground) * 2. + .035) * top;
+  show(c * eye());
+  gl_FragColor.a = soft;
+}`;
+
+export type Uniforms = Record<string, T.IUniform>;
+export interface Light {
+  uniforms: Uniforms;
+  wall: T.ShaderMaterial;
+  side: T.ShaderMaterial;
+  board: T.ShaderMaterial;
+  body: T.ShaderMaterial;
+  spine: (map: T.Texture, ground: number, mirror: boolean) => T.ShaderMaterial;
+  /** Fingerspuren und Kratzer auf der Folie der gehaltenen Hülle. */
+  film: T.Texture;
+  /** Was sich in ihr spiegelt. */
+  studio: T.Texture;
+  dispose: () => void;
+}
+
+function studio(renderer: T.WebGLRenderer): T.WebGLRenderTarget {
+  const scene = new T.Scene();
+  scene.background = new T.Color("#0a0a0c");
+  const lamp = (color: string, power: number, x: number, y: number, z: number, w: number, h: number) => {
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(power), side: T.DoubleSide }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    scene.add(m);
+  };
+  // Das erste ist das Fenster, dessen Rand über das Cover wandert.
+  lamp("#e8f0ff", 1.25, 4.72, -0.3, 4.1, 1.5, 5.2);
+  lamp("#fff2e0", 7, -3.2, 4.6, 3.2, 1.1, 5);
+  lamp("#ffe2bd", 3.2, 5.5, 1.2, 3, 0.7, 6);
+  lamp("#9db7ff", 1.1, -6, 0, -1, 2, 5);
+  lamp("#ffd7a8", 2.2, 0, 6, -2, 7, 0.8);
+  lamp("#302620", 1, 0, -5, 0, 9, 9);
+  const maker = new T.PMREMGenerator(renderer);
+  const target = maker.fromScene(scene, 0.02);
+  maker.dispose();
+  scene.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    o.geometry.dispose();
+    o.material.dispose();
+  });
+  return target;
+}
+
+export async function loadLight(view: Window & typeof globalThis, renderer: T.WebGLRenderer, base: string): Promise<Light> {
+  const owned: { dispose: () => void }[] = [];
+  const keep = <X extends { dispose: () => void }>(x: X) => (owned.push(x), x);
+  const image = (name: string) =>
+    new Promise<HTMLImageElement>((done, fail) => {
+      const i = new view.Image();
+      i.crossOrigin = "anonymous";
+      i.onload = () => done(i);
+      i.onerror = () => fail(new Error(`${name} fehlt`));
+      i.src = `${base}/${name}`;
+    });
+  const tiled = (i: TexImageSource, color = false) => {
+    const t = keep(new T.Texture(i as HTMLImageElement));
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.anisotropy = 16;
+    if (color) t.colorSpace = T.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const [wood, relief, gloss, marks, index, packed] = await Promise.all([
+    image("holz.webp"), image("holz-relief.webp"), image("holz-glanz.webp"), image("folie.webp"),
+    view.fetch(`${base}/licht.json`).then((r) => r.json() as Promise<Record<string, [number, number, number]>>),
+    view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
+  ]);
+  const uniforms: Uniforms = {
+    focus: { value: 0 }, dim: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, ends: { value: null },
+    hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
+  };
+  const half = new Uint16Array(packed);
+  const one = T.DataUtils.toHalfFloat(1);
+  for (const [name, [from, w, h]] of Object.entries(index)) {
+    const data = new Uint16Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      for (let k = 0; k < 3; k++) data[i * 4 + k] = half[from + i * 3 + k];
+      data[i * 4 + 3] = one;
+    }
+    const t = keep(new T.DataTexture(data, w, h, T.RGBAFormat, T.HalfFloatType));
+    t.minFilter = t.magFilter = T.LinearFilter;
+    t.needsUpdate = true;
+    uniforms[name.replace("-", "_")] = { value: t };
+  }
+
+  const canvas = view.document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const g = canvas.getContext("2d")!;
+  g.drawImage(marks, 0, 0, 512, 512);
+  const pixels = g.getImageData(0, 0, 512, 512);
+  const d = pixels.data;
+  for (let k = 0; k < d.length; k += 4) d[k] = d[k + 1] = d[k + 2] = 14 + Math.min(120, d[k] * 0.42 + d[k + 1] * 0.35 + d[k + 2] * 0.14);
+  g.putImageData(pixels, 0, 0);
+
+  const material = (fragmentShader: string, more: Uniforms = {}, options: T.ShaderMaterialParameters = {}) =>
+    new T.ShaderMaterial({ uniforms: { ...uniforms, ...more }, vertexShader: VERTEX, fragmentShader: COMMON + fragmentShader, ...options });
+  const env = keep(studio(renderer));
+  return {
+    uniforms,
+    wall: keep(material(WALL_SHADER)),
+    side: keep(material(SIDE_SHADER)),
+    board: keep(material(BOARD_SHADER)),
+    body: keep(material(BODY_SHADER, {}, { defines: { ROUND } })),
+    spine: (map, ground, mirror) =>
+      material(SPINE_SHADER, { map: { value: map }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },
+        mirror ? { side: T.DoubleSide, depthTest: false, depthWrite: false, blending: T.AdditiveBlending, defines: { ROUND } } : { alphaToCoverage: true, defines: { ROUND } }),
+    film: tiled(canvas),
+    studio: env.texture,
+    dispose: () => owned.forEach((x) => x.dispose()),
+  };
+}

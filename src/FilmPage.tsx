@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { clock, filmPlace, minutes, ratingsOf, stills, useNamarrQuelle } from "./filme";
+import { clock, filmPlace, minutes, ratingsOf, seasonName, stills, useNamarrQuelle } from "./filme";
 import { useMusic } from "./musik";
 import type { Auswahl, Folge, Fortschritt, Quelle } from "./quelle";
 import { StremioTitle, stremioPlace, useStremioQuelle } from "./stremio";
@@ -11,7 +11,6 @@ import { CSS } from "./styles";
 
 const REFRESH_MS = 1500;
 
-const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
 const episodeName = (e: Folge) => `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`;
 const shortName = (e: Folge) => (e.season ? `S${e.season} F${e.episode}` : episodeName(e));
 
@@ -27,7 +26,7 @@ const Bar = ({ stand }: { stand?: Fortschritt }) => (stand?.position && stand.du
 
 /** Die Seite eines Films oder einer Serie, gleich woher. */
 function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
-  const [season, setSeason] = useState<number>();
+  const [season, setSeason] = useState(q.season);
   const [picked, setPicked] = useState<number>();
   const [starting, setStarting] = useState(false);
   /** Offene Quellenwahl, für eine Folge oder den Film. */
@@ -45,7 +44,12 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
 
   const seasons = useMemo((): { id: number; episodes: F[] }[] => details?.seasons?.map((s) => ({ id: s.season, episodes: s.episodes })) ?? [], [details?.seasons]);
   const all = useMemo(() => seasons.flatMap((s) => s.episodes), [seasons]);
-  const next = useMemo(() => nextEpisode(all, q.last), [all, q.version]);
+  const next = useMemo(() => {
+    const on = nextEpisode(all, q.last);
+    // Wer eine Staffel ausgesucht hat, will auch in ihr anfangen.
+    const own = q.season === undefined || on?.season === q.season ? undefined : seasons.find((s) => s.id === q.season)?.episodes;
+    return own?.find((e) => !q.standOf(e)?.watched) ?? own?.[0] ?? on;
+  }, [all, q.version]);
   const shown = seasons.find((s) => s.id === (season ?? next?.season)) ?? seasons[0];
   const episode = picked === undefined ? undefined : shown?.episodes[picked];
 
