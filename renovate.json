@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "group:allNonMajor"],
+  "packageRules": [
+    {
+      "description": "React kommt zur Laufzeit von Steam; die Fassung hier muss zu dessen passen",
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
+      "enabled": false
+    }
+  ]
+}
