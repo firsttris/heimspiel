@@ -42,6 +42,8 @@ export function ReihePage() {
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.SELECT) return order(sort === "name" ? "recent" : "name");
+    // Bei „Neueste zuerst“ gibt es kein Alphabet; wer springen will, bekommt es.
+    if (button === GamepadButton.TRIGGER_LEFT || button === GamepadButton.TRIGGER_RIGHT) return order("name");
     const dir = button === GamepadButton.BUMPER_LEFT ? -1 : button === GamepadButton.BUMPER_RIGHT ? 1 : 0;
     const next = dir && neighbour(show, dir);
     if (!next) return;
@@ -62,7 +64,7 @@ export function ReihePage() {
       onSort={toggleFavorite}
       sortLabel={favorite ? "Kein Favorit" : "Favorit"}
       onButtonDown={onButtonDown}
-      hints={{ [GamepadButton.SELECT]: sort === "name" ? "Neueste zuerst" : "Nach Name" }}
+      hints={{ [GamepadButton.SELECT]: sort === "name" ? "Neueste zuerst" : "Von A bis Z" }}
       ratio={16 / 9}
       loading={!apps && !error}
       empty={error ?? "Hier ist gerade nichts."}
@@ -71,7 +73,7 @@ export function ReihePage() {
           <span className="hs-key">L1</span>
           <b className="hs-place">{favorite ? "★  " : ""}{show.topic}</b>
           <span className="hs-key">R1</span>
-          <span className="hs-hint">{apps ? `${show.sender}  ·  ${count === 1 ? "1 Sendung" : `${count} Sendungen`}  ·  ${sort === "name" ? "Nach Name" : "Neueste zuerst"}` : ""}</span>
+          <span className="hs-hint">{apps ? `${show.sender}  ·  ${count === 1 ? "1 Sendung" : `${count} Sendungen`}  ·  ${sort === "name" ? "Von A bis Z" : "Neueste zuerst"}` : ""}</span>
         </div>
       }
     />

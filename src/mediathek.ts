@@ -253,11 +253,11 @@ export function mediathekApp(item: MediathekItem, front: boolean, mixed = false,
 
 const byTitle = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base", numeric: true });
 
-/** Angefangenes, dann Lieblingsreihen, dann alle Reihen mit der neuesten Folge zuerst. */
+/** Angefangenes, dann Lieblingsreihen, dann alle Reihen: von A bis Z oder die mit der neuesten Folge zuerst. */
 export function mediathekApps(sort: Sort): App[] {
   const begun = new Set(watching.map((x) => x.id));
   const all = shows.filter((s) => !s.single || !begun.has(s.item.id)).map((s) => (s.single || !s.item.topic ? mediathekApp(s.item, false) : showApp(s)));
-  if (sort === "name") return all.sort(byTitle);
+  if (sort === "name") all.sort(byTitle);
   return [...watching.map((x) => mediathekApp(x, true)), ...all.filter((a) => a.own!.front), ...all.filter((a) => !a.own!.front)];
 }
 
