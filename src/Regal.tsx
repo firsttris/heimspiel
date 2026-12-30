@@ -10,7 +10,8 @@ import { type Rating, useFilme } from "./filme";
 import { mediaBase } from "./konsolen";
 import { useMusic } from "./musik";
 import type { Held, Item, Line, Regal as Engine, Setup } from "./regal/types";
-import { App, coverUrls, openDetails, statusText } from "./steam";
+import { infoFor } from "./Side";
+import { App, coverUrls, isPlayable, openDetails, play, shelfOf, statusText } from "./steam";
 
 /** So lange bleibt das Regal nach dem Verlassen geladen; danach gehört der Speicher der Grafikkarte wieder dem Spiel. */
 const KEEP_MS = 20_000;
@@ -164,7 +165,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   };
   const itemOf = (a: App, id: number): Item => {
     const covers = coverUrls(a);
-    return { small: covers, large: covers, ...a.own!.shelf!(), name: a.display_name, id, group: groupOf(a) };
+    return { small: covers, large: covers, ...shelfOf(a)!, name: a.display_name, id, group: groupOf(a) };
   };
 
   const go = (i: number, down = false) => {
@@ -236,6 +237,13 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     else if (app) openDetails(app);
   };
 
+  const here = apps[at.current];
+  const second = () => {
+    const app = apps[at.current];
+    if (app?.own?.inside) openDetails(app);
+    else if (app && !app.own && isPlayable(app)) play(app);
+  };
+
   const onDirection = (e: GamepadEvent) => {
     const button = e.detail?.button;
     const { inner, episode, button: on } = now.current;
@@ -259,9 +267,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   // Die Beschreibung einer Karte steht oft nicht in der Liste und kommt nach.
   const app = held && !inner ? apps[held.id] : undefined;
   useEffect(() => {
-    if (!app?.own?.info) return;
+    if (!app) return;
     let alive = true;
-    app.own.info().then((i) => alive && setText({ appid: app.appid, info: i }), () => undefined);
+    infoFor(app).then((i) => alive && i && setText({ appid: app.appid, info: i }), () => undefined);
     return () => void (alive = false);
   }, [app?.appid]);
   const open = inner && episode !== undefined;
@@ -278,8 +286,8 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       noFocusRing
       onActivate={activate}
       onOKActionDescription={open ? (about?.buttons[button ?? 0]?.label ?? "Abspielen") : inner ? "Aufklappen" : "Ansehen"}
-      onSecondaryButton={about ? about.toggleSeen : inner ? () => inner.list[place.at].open() : () => apps[at.current]?.own?.inside && openDetails(apps[at.current])}
-      onSecondaryActionDescription={about ? (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : apps[at.current]?.own?.inside ? "Direkt zur Serie" : undefined}
+      onSecondaryButton={about ? about.toggleSeen : inner ? () => inner.list[place.at].open() : second}
+      onSecondaryActionDescription={about ? (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Direkt zur Serie" : here && !here.own && isPlayable(here) ? "Direkt starten" : undefined}
       onOptionsButton={inner ? undefined : onSort}
       onOptionsActionDescription={inner ? undefined : onSort && (sortLabel ?? "Sortieren")}
       onMenuButton={onLayout}

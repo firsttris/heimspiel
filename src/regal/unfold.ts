@@ -2,13 +2,13 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-import { type Ctx, HOLE, PRINT, booklet, disc, molded } from "./print";
+import { type Ctx, type Picture, HOLE, PRINT, booklet, disc, molded } from "./print";
 import type { Item, Page } from "./types";
 
 /** Ganz flach läge sie wie ein Blatt da. */
 const WIDE_OPEN = Math.PI - 0.2;
 
-type Pair = [HTMLImageElement, HTMLImageElement];
+type Pair = [Picture, Picture];
 export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
 export interface Kit {
   plane: T.PlaneGeometry;
@@ -34,7 +34,7 @@ export interface Unfolded {
   dispose: () => void;
 }
 
-export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, body: T.Material, picture: () => HTMLImageElement | undefined, mural: () => HTMLImageElement | undefined): Unfolded {
+export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, body: T.Material, picture: () => Picture | undefined, mural: () => Picture | undefined): Unfolded {
   const { width: w, depth: d, band, foot } = item.case;
   let gone = false;
   let last: Page | undefined;

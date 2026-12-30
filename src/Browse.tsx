@@ -6,7 +6,7 @@ import { Art, Btn } from "./common";
 import { Ghosts, Items, Jump, Layout, frame } from "./Items";
 import { Regal } from "./Regal";
 import { Side } from "./Side";
-import { App, FRONT, actionLabel, coverUrls, heroUrls, letterOf, logoUrls, openDetails, play, statusText } from "./steam";
+import { App, FRONT, actionLabel, coverUrls, heroUrls, isShelved, letterOf, logoUrls, openDetails, play, statusText } from "./steam";
 import { CSS } from "./styles";
 
 /** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
@@ -64,7 +64,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
   const [hero, setHero] = useState<App | undefined>();
   /** Ohne 3D-Grafik bleibt es beim Raster. */
   const [flat, setFlat] = useState(false);
-  const shelved = wanted === "regal" && !flat && !typing && apps.length > 0 && apps.every((a) => a.own?.shelf);
+  const shelved = wanted === "regal" && !flat && !typing && apps.length > 0 && apps.every(isShelved);
   const layout = wanted === "regal" && !shelved ? "grid" : wanted;
 
   const app = apps.find((a) => a.appid === picked) ?? apps.find((a) => a.appid === start) ?? apps[0];

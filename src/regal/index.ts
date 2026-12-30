@@ -3,7 +3,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { type Light, loadLight } from "./light";
-import { type Colors, type Ctx, type Look, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
+import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
 import { BOARD, FRONT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Inside, insideOf, unfold } from "./unfold";
@@ -27,6 +27,8 @@ const COVER_PX = 900;
 const SIDE = 2.0;
 /** Auf der Bühne stehen alle Cover gleichzeitig. */
 const STAGE_COVER_PX = 700;
+/** Für die Rücken reicht ein kleines Cover, auch auf einem breiten Schuber. */
+const SMALL_PX = 300;
 /** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
 const SPINES_PER_FRAME = 12;
 /** So viele Bretter liegen über und unter dem gewählten bereit. */
@@ -127,7 +129,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let seasons: Item[] = [];
   let mural: T.MeshBasicMaterial | undefined;
   /** Das Szenenbild, auch für den Kopf des Hefts. */
-  let still: HTMLImageElement | undefined;
+  let still: Picture | undefined;
   let width = 12;
   let shelf = new T.Group();
   let bodies = new T.InstancedMesh(rounded, light.body, 0);
@@ -145,20 +147,29 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, wx: 0, wy: 0 };
 
   /* ---------- Bilder ---------- */
-  const pictures = new Map<string, Promise<HTMLImageElement | undefined>>();
+  const pictures = new Map<string, Promise<Picture | undefined>>();
   const colors = new Map<number, Colors>();
   const colorsFor = (it: Case3d) => colors.get(it.id) ?? PLAIN;
-  const load = (url: string) =>
-    new Promise<HTMLImageElement | undefined>((done) => {
+  /** Die Stores liefern riesige Cover. Aus der Datei entpackt und verkleinert sie der Browser nebenher, ohne dass die Fahrt stockt. */
+  const shrink = async (i: HTMLImageElement, resizeWidth: number): Promise<Picture> => {
+    try {
+      const file = await (await view.fetch(i.src, { cache: "force-cache" })).blob();
+      return await view.createImageBitmap(file, { resizeWidth, resizeQuality: "high" });
+    } catch {
+      return i;
+    }
+  };
+  const load = (url: string, most: number) =>
+    new Promise<Picture | undefined>((done) => {
       const i = new view.Image();
       i.crossOrigin = "anonymous";
       i.decoding = "async";
-      i.onload = () => done(i);
+      i.onload = () => done(i.width > 1.3 * most ? shrink(i, most) : i);
       i.onerror = () => done(undefined);
       i.src = url;
     });
-  function picture(urls: string[]): Promise<HTMLImageElement | undefined> {
-    const key = urls.join("|");
+  function picture(urls: string[], most = Infinity): Promise<Picture | undefined> {
+    const key = `${most} ${urls.join("|")}`;
     const known = pictures.get(key);
     if (known) {
       // Zuletzt gebrauchte nach hinten, die ältesten fallen heraus.
@@ -168,7 +179,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     const found = (async () => {
       for (const url of urls) {
-        const i = await load(url);
+        const i = await load(url, most);
         if (i) return i;
       }
       return undefined;
@@ -178,7 +189,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     return found;
   }
   async function small(it: Case3d) {
-    const p = (needsLarge(it.n) && (await picture(it.large))) || (await picture(it.small));
+    const p = (needsLarge(it.n) && (await picture(it.large, COVER_PX))) || (await picture(it.small, SMALL_PX));
     if (p && !colors.has(it.id)) {
       try {
         colors.set(it.id, colorsOf(scratch, p));
@@ -189,7 +200,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     return p;
   }
-  const look = (it: Case3d, p?: HTMLImageElement): Look => ({ item: it, n: it.n, colors: colorsFor(it), picture: p });
+  const look = (it: Case3d, p?: Picture): Look => ({ item: it, n: it.n, colors: colorsFor(it), picture: p });
 
   /* ---------- Aufstellen ---------- */
   function stand(it: Case3d) {
@@ -423,7 +434,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       sum += it.case.width + 0.004;
       return a;
     });
-    const shots: (HTMLImageElement | undefined)[] = [];
+    const shots: (Picture | undefined)[] = [];
     const queue = (steps: (() => void)[]) => {
       for (const step of steps) {
         if (now) step();
@@ -540,7 +551,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const textures = [colored(cover), colored(back), colored(text)];
     textures.forEach((t) => (t.anisotropy = 16));
     let whole = false;
-    const print = (p: HTMLImageElement | undefined, large: boolean) => {
+    const print = (p: Picture | undefined, large: boolean) => {
       if (large) whole = !!p;
       if (large && !p) return;
       if (large || !whole) front(cover, look(it as Case3d, p));
@@ -550,7 +561,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     };
     print(undefined, false);
     void small(it as Case3d).then((p) => p && !closed && print(p, false));
-    void picture(it.large).then((p) => !closed && print(p, true));
+    void picture(it.large, COVER_PX).then((p) => !closed && print(p, true));
 
     const group = new T.Group();
     const body = plastic({ color: it.case.plastic, roughness: 0.3, clearcoat: 0.7 });
@@ -628,8 +639,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         shine(parts, x.case.plastic, k);
         for (const m of parts.prints) m.color.setScalar(0.25 + 0.75 * k);
       };
-      let whole: HTMLImageElement | undefined;
-      void picture(x.large).then((p) => {
+      let whole: Picture | undefined;
+      void picture(x.large, COVER_PX).then((p) => {
         whole = p;
         if (p && !closed && shelf === mine) stage?.refresh();
       });

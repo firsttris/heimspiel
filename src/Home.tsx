@@ -19,7 +19,7 @@ import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, 
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
-const FILM_LAYOUTS = ["grid", "list", "regal"] as const;
+const SHELVED_LAYOUTS = ["grid", "list", "regal"] as const;
 const TV_SHAPES = ["guide", "grid"] as const;
 const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
@@ -52,8 +52,9 @@ export function Home() {
   const [mediaSort, setMediaSort] = useState<Sort>(memory.media);
   const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
-  const [layout, toggleLayout] = useLayout("start");
-  const [filmLayout, toggleFilmLayout, nextFilmLayout] = useLayout("filme", FILM_LAYOUTS);
+  const [mixedLayout, toggleMixedLayout] = useLayout("zuletzt");
+  const [gameLayout, toggleGameLayout, nextGameLayout] = useLayout("start", SHELVED_LAYOUTS);
+  const [filmLayout, toggleFilmLayout, nextFilmLayout] = useLayout("filme", SHELVED_LAYOUTS);
   const [mediaLayout, toggleMediaLayout] = useLayout("mediathek");
   const [tvLayout, toggleTvLayout] = useLayout("tv", TV_SHAPES);
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
@@ -183,9 +184,9 @@ export function Home() {
       gridKey={`${view}-${media ? mediaSort : sort}-${sub}`}
       letters={!consoles && !recent && !(media && mediaSort === "recent")}
       front={frontFor(view, media ? "recent" : sort, sub)}
-      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : layout}
-      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : toggleLayout}
-      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : undefined}
+      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : isMixed(view) ? mixedLayout : gameLayout}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : isMixed(view) ? toggleMixedLayout : toggleGameLayout}
+      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media || isMixed(view) ? undefined : LAYOUT_LABELS[nextGameLayout]}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}

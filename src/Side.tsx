@@ -11,7 +11,7 @@ import { App, coverUrls, isLauncher, isShortcut, logoUrls, statusText } from "./
 const SETTLE_MS = 250;
 const NEXT_SHOT_MS = 4000;
 
-function infoFor(app: App): Promise<Info | undefined> {
+export function infoFor(app: App): Promise<Info | undefined> {
   if (app.own) return app.own.info?.() ?? Promise.resolve(undefined);
   if (isLauncher(app)) return Promise.resolve(undefined);
   if (app.store) return loadInfo({ name: app.display_name, entry: app.store });

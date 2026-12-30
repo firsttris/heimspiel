@@ -1,7 +1,7 @@
 // Die Staffeln einer Serie: ein einzelnes Fach aus der Nähe, die Cover nach vorn wie die Empfehlungen in einer Videothek.
 import * as T from "three";
 
-import type { Ctx } from "./print";
+import type { Ctx, Picture } from "./print";
 import type { Page } from "./types";
 import type { Unfolded } from "./unfold";
 import { WALL, clamp } from "./shape";
@@ -23,7 +23,7 @@ export interface Stage { step: (selected: number, dt: number) => boolean; unfold
 type Spring = <K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) => void;
 
 /** Das Szenenbild als großes Plakat an der Rückwand, von der Leuchtleiste angestrahlt. */
-export function poster(g: Ctx, picture: HTMLImageElement) {
+export function poster(g: Ctx, picture: Picture) {
   const { width: w, height: h } = g.canvas;
   const s = Math.max(w / picture.width, h / picture.height);
   g.imageSmoothingQuality = "high";

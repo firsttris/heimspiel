@@ -1,12 +1,13 @@
 // Zugriff auf Steams interne Objekte. Vorgehen angelehnt an decky-ps5-dashboard (MIT, kromossomo).
 import { Navigation, Router } from "@decky/ui";
 
+import { type Shelved, gameCase } from "./cases";
 import type { Own } from "./konsolen";
 import type { FilmSub } from "./filme";
 import type { StremioSub } from "./stremio";
 import type { MediaSub } from "./mediathek";
 import type { TvSub } from "./tv";
-import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, openStoreGame } from "./laufzeit";
+import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, entryOf, openStoreGame } from "./laufzeit";
 
 export interface App {
   appid: number;
@@ -19,6 +20,9 @@ export interface App {
   per_client_data?: { clientid: string; installed?: boolean; status_percentage?: number }[];
   review_percentage_with_bombs?: number;
   metacritic_score?: number;
+  rt_original_release_date?: number;
+  rt_steam_release_date?: number;
+  store_tag?: Iterable<number>;
   /** Gesetzt bei Store-Spielen aus Laufzeit, die noch nicht installiert sind; Steam kennt sie nicht. */
   store?: Entry;
   /** Gesetzt bei Konsolen und Konsolenspielen. */
@@ -214,6 +218,26 @@ export const coverUrls = (a: App): string[] => a.own?.covers ?? [
   ...custom("GetCachedVerticalCapsuleURL", a),
   ...asset(a, "library_600x900.jpg"),
 ];
+/** Schlagworte im Shop, nach denen sich die Schrift auf dem Rücken richtet; die genauen zuerst. */
+const TAG_GENRES: [number, string][] = [[1667, "Horror"], [3942, "Science Fiction"], [1684, "Fantasy"], [5716, "Mystery"], [1719, "Komödie"], [3987, "Historie"], [21, "Abenteuer"]];
+
+/** Die Hülle im Regal; ohne sie gibt es diese Ansicht nicht. */
+export const isShelved = (a: App) => (a.own ? !!a.own.shelf : !isLauncher(a));
+export function shelfOf(a: App): Shelved | undefined {
+  if (a.own) return a.own.shelf?.();
+  const released = a.rt_original_release_date || a.rt_steam_release_date;
+  const tags = [...(a.store_tag ?? [])];
+  const covers = coverUrls(a);
+  // Steam selbst hält nur kleine Cover bereit; ein selbst gewähltes geht vor.
+  const chosen = custom("GetCustomVerticalCapsuleURLs", a);
+  return {
+    case: gameCase(a.display_name, a.store?.source ?? (isShortcut(a) ? (entryOf(a.appid)?.source ?? "local") : "steam")),
+    large: chosen.length ? covers : [...asset(a, "library_600x900_2x.jpg").slice(-1), ...covers],
+    facts: released ? [String(new Date(released * 1000).getFullYear())] : [],
+    rating: a.review_percentage_with_bombs ? `${a.review_percentage_with_bombs}%` : undefined,
+    genre: TAG_GENRES.find(([id]) => tags.includes(id))?.[1],
+  };
+}
 export const heroUrls = (a: App): string[] => a.own?.heroes ?? [...custom("GetCustomHeroImageURLs", a), ...asset(a, "library_hero.jpg")];
 export const logoUrls = (a: App): string[] => a.own?.logos ?? [...custom("GetCustomLogoImageURLs", a), ...asset(a, "logo.png")];
 
