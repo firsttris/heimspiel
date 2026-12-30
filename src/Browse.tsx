@@ -55,10 +55,14 @@ interface Props {
   /** Es kommen noch Spiele nach. */
   loading?: boolean;
   ratio?: number;
+  /** Favoriten mit Stern markieren; überflüssig, wo nur Favoriten stehen. */
+  stars?: boolean;
+  /** Es wird gerade getippt: kein großes Bild, die Treffer stehen über der Bildschirmtastatur. */
+  typing?: boolean;
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3 }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
 
@@ -106,7 +110,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
   const list = layout === "list";
   const text = app?.own?.text;
   return (
-    <div className={`hs-root ${list ? "hs-aslist" : ""}`}>
+    <div className={`hs-root ${list ? "hs-aslist" : ""} ${typing ? "hs-typing" : ""}`}>
       <style>{CSS}</style>
       <div className="hs-back">
         {hero && (
@@ -144,7 +148,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
         {apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
-          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout, layoutLabel }} start={app?.appid ?? start} onPick={pick} />
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout, layoutLabel, stars }} passive={typing} start={app?.appid ?? start} onPick={pick} />
         )}
       </Focusable>
     </div>

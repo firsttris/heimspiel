@@ -56,6 +56,7 @@ export interface Own {
   /** Hintergrund für ein Cover, das nicht ins hochkante Format passt; es wird dann ganz gezeigt. */
   tile?: string;
   direct: boolean;
+  favorite?: boolean;
   /** Steht vor dem Alphabet: zuletzt gespielt oder Favorit. */
   front?: boolean;
   /** Unterscheidet gleichnamige Spiele, etwa „Europe“. */
@@ -73,6 +74,7 @@ const api = {
   mine: callable<[cached: boolean], Rom[]>("console_mine"),
   games: callable<[id: string], { games: Rom[]; error?: string }>("console_games"),
   scenes: callable<[id: string], Rom[]>("console_scenes"),
+  search: callable<[text: string], { result?: { games: Rom[]; count: number }; error?: string }>("console_search"),
   same: callable<[name: string], { result?: (Rom & { console: string }) | null; error?: string }>("console_same"),
   details: callable<[system: string, path: string], { result?: RomDetails; error?: string }>("console_details"),
   favorite: callable<[system: string, path: string, on: boolean], void>("console_favorite"),
@@ -157,7 +159,7 @@ function idFor(key: string): number {
 }
 const romKey = (r: Rom) => `${r.system}/${r.path}`;
 const media = (kind: string, r: Rom) => `${base}/${kind}/${r.system}/${encodeURIComponent(r.path.replace(/\.[^./]*$/, ""))}`;
-const pseudo = (key: string, name: string, own: Own, last?: number): App => ({ appid: idFor(key), display_name: name, app_type: 0, installed: true, own, rt_last_time_played: last });
+export const pseudo = (key: string, name: string, own: Own, last?: number): App => ({ appid: idFor(key), display_name: name, app_type: 0, installed: true, own, rt_last_time_played: last });
 
 /** Merkt sich, welche Konsole und welches Spiel offen ist; Steams Adressen vertragen keine Dateinamen. */
 export const place: { console?: string; rom?: Rom } = {};
@@ -207,7 +209,8 @@ export function romApp(r: Rom, note?: string, mixed = false): App {
     logos: [media("marquees", r)],
     status: lastPlayed(r.last ?? 0),
     action: isRomRunning(r) ? "Fortsetzen" : "Spielen",
-    badge: mixed ? (SHORT[r.system] ?? r.system.toUpperCase()) : r.favorite ? "★" : undefined,
+    badge: mixed ? (SHORT[r.system] ?? r.system.toUpperCase()) : undefined,
+    favorite: r.favorite,
     tile: from && (from.ratio < UPRIGHT.min || from.ratio > UPRIGHT.max) ? (from.color ?? "#5a5560") : undefined,
     front: !!r.last || r.favorite,
     note,
@@ -235,6 +238,14 @@ export function myRomApps(which: "recent" | "favorites", byDate: boolean): App[]
   const list = mine.filter((r) => (which === "recent" ? r.last : r.favorite));
   const noteOf = notes(list);
   return list.sort((a, b) => (byDate ? (b.last ?? 0) - (a.last ?? 0) : 0) || byName(a, b)).map((r) => romApp(r, noteOf(r), true));
+}
+/** Konsolenspiele zum Suchwort; `count` zählt auch die, die nicht mehr mitkommen. */
+export async function searchRoms(text: string): Promise<{ apps: App[]; count: number }> {
+  const { result, error: problem } = await api.search(text);
+  if (!result) throw new Error(problem);
+  if (!base) base = await api.base();
+  const noteOf = notes(result.games);
+  return { apps: result.games.map((r) => romApp(r, noteOf(r), true)), count: result.count };
 }
 /** Zuletzt gespielte zuerst, dann Favoriten, dann der Rest; oder alles nach Namen. */
 export function romApps(id: string, sort: RomSort): App[] | undefined {

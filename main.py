@@ -390,6 +390,9 @@ class Plugin:
     async def console_scenes(self, console: str) -> list:
         return (await self._console(self.service.call, "scenes", console)).get("result", [])
 
+    async def console_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "search", text)
+
     async def console_same(self, name: str) -> dict:
         return await self._console(self.service.call, "same", name)
 

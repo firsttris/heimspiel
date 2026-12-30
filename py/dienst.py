@@ -30,7 +30,7 @@ def launch(system: str, path: str) -> dict:
     return {"job": job, "art": art}
 
 
-CALLS = {"consoles": source.consoles, "games": games, "mine": source.mine, "scenes": source.scenes, "same": source.same, "details": source.details, "favorite": source.set_favorite, "launch": launch}
+CALLS = {"consoles": source.consoles, "games": games, "mine": source.mine, "scenes": source.scenes, "same": source.same, "search": source.search, "details": source.details, "favorite": source.set_favorite, "launch": launch}
 
 
 def call(name: str, args: list) -> dict:

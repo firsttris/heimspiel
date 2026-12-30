@@ -133,6 +133,31 @@ export const CSS = `
 .hs-place { font-size: 2.6vh; font-weight: 800; padding: 0 0.6vh; }
 .hs-hint { font-size: 1.8vh; color: #b9b2ac; white-space: pre; margin: 0 1.6vh; }
 
+/* ---------- Suche ---------- */
+.hs-grid { transition: top 220ms ease; }
+.hs-typing .hs-grid { top: 13vh; }
+.hs-typing .hs-info, .hs-typing:not(.hs-aslist) .hs-hero { display: none; }
+.hs-past { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 2vh; }
+
+/* Steams Suchfeld, sonst eine weiße Leiste über die ganze Breite */
+#header > :first-child > div:first-child { background: #232125 !important; border-radius: 99px; top: 0.5vh !important; bottom: 0.5vh !important; left: 0.8vh !important; right: 1.6vh !important; width: auto !important; height: auto !important; }
+#header > :first-child:focus-within > div:first-child { box-shadow: 0 0 0 0.25vh #ff6a1f; }
+#header > :first-child input { color: #f4f1ee !important; caret-color: #ff6a1f; }
+#header > :first-child svg { color: #f4f1ee !important; }
+#header > :first-child > svg:first-of-type { left: 2vh !important; }
+#header > :first-child input::-webkit-search-cancel-button { margin-right: 2vh; }
+
+/* Bildschirmtastatur: Steams Standardfarben gegen unsere getauscht. Wer in Steam eine andere Tastatur gewählt hat, behält sie. */
+div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-color: #232125; --key-spacebar-background-color: #232125; --key-spacer-background-color: #17161a;
+  --key-meta-background-color: #17161a; --key-tab-background-color: #17161a; --key-caps-background-color: #17161a; --key-shift-background-color: #17161a;
+  --key-backspace-background-color: #17161a; --key-deadkey-background-color: #17161a; --key-enter-background-color: #6b2f12;
+  --key-focused-background-color: #ff6a1f; --key-focused-color: #140800; --key-focused-shift-label-color: #140800; --key-touched-background-color: #ff8a4d; --key-touched-color: #140800;
+  --key-extendedkey-background-color: #3a1c0d; --key-extendedkey-focused-background-color: #ff6a1f; --key-extendedkey-focused-color: #140800;
+  --key-extendedkey-hover-background-color: #ff6a1f; --key-extendedkey-hover-color: #140800; --key-toggleon-background-color: #ff6a1f; --key-toggleon-color: #140800;
+  --key-toggleoneshot-color: #ff6a1f; --key-emoji-focused-background-color: #ff6a1f; --key-emoji-category-highlight-background-color: #3a1c0d;
+  --key-pointer-background-color: #ff6a1f; --key-deadkeyactive-color: #ff6a1f; }
+.DefaultTheme [data-key] > div { border-radius: 0.8vh; }
+
 /* ---------- Liste und Buchstaben ---------- */
 .hs-list { --hs-gap: 0.4vh; position: absolute; top: 12.5vh; left: 0; width: 46vw; bottom: 0; overflow: hidden; padding: 2vh 1.5vw 12vh var(--hs-pad);
   display: grid; grid-template-columns: 1fr; gap: var(--hs-gap); align-content: start; overflow-anchor: none;

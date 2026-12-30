@@ -6,6 +6,7 @@ import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
 import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
+import { field } from "./search";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 
@@ -43,6 +44,8 @@ export function Home() {
   // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
   useEffect(() => {
     if (!ready || isMixed(memory.view)) void loadConsoles(ready);
+    // Die nächste Suche fängt leer an.
+    field.set("");
   }, []);
 
   // Liste aktuell halten; nur neu zeichnen, wenn sich wirklich etwas geändert hat.
@@ -124,6 +127,7 @@ export function Home() {
       onSort={consoles || recent ? undefined : toggleSort}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
+      stars={view !== "favorites"}
       loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : undefined}

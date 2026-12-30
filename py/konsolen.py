@@ -9,6 +9,7 @@ import shutil
 import struct
 import subprocess
 import threading
+import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
@@ -40,6 +41,21 @@ def bare(name: str) -> str:
     """Name ohne Zeichen, Klammern und Ausgabe: „God of War III Remastered“ und „God of War III“ sind dasselbe Spiel."""
     plain = re.sub(r"[\W_]+", "", re.sub(r"\([^)]*\)|\[[^\]]*\]", "", name).replace("&", " and ").lower())
     return EDITION.sub("", plain) or plain
+
+
+def words(name: str) -> str:
+    """Zum Suchen: nur Buchstaben und Ziffern, ohne Akzente, Wörter durch Leerzeichen getrennt. Wie `words` in search.ts."""
+    plain = "".join(c for c in unicodedata.normalize("NFD", name.casefold()) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[^\W_]+", re.sub(r"['’]", "", plain)))
+
+
+def rank(name: str, wanted: str) -> int | None:
+    """0: Name beginnt so, 1: alle Wörter kommen als Wortanfang vor, 2: steht mittendrin. Wie `rank` in search.ts."""
+    if name.startswith(wanted) or name.replace(" ", "").startswith(wanted.replace(" ", "")):
+        return 0
+    if all(f" {w}" in f" {name}" for w in wanted.split()):
+        return 1
+    return 2 if len(wanted) > 2 and wanted.replace(" ", "") in name.replace(" ", "") else None
 
 
 def stamp(text: str | None) -> int:
@@ -289,20 +305,39 @@ class Konsolen:
                 wanted = [(s, p) for s, p in self._collection(console.partition(":")[2]) if p in self._system_games(s)["games"]]
             else:
                 wanted = [(console, p) for p in self._system_games(console)["games"]]
-            favorites, played = read_json(self.favorites_file, {}), read_json(self.played_file, {})
-            out = []
-            for system, path in wanted:
-                game = self._system_games(system)["games"][path]
-                g, key = game["meta"], f"{system}/{path}"
-                text = g.findtext if g is not None else lambda _tag: None
-                entry = {"system": system, "path": path, "name": game["name"]}
-                if favorites.get(key, text("favorite") == "true"):
-                    entry["favorite"] = True
-                last = max(stamp(text("lastplayed")), (played.get(key) or {}).get("last", 0))
-                if last:
-                    entry["last"] = last
-                out.append(entry)
-            return out
+            return self._entries(wanted)
+
+    def _entries(self, wanted: list[tuple[str, str]]) -> list:
+        favorites, played = read_json(self.favorites_file, {}), read_json(self.played_file, {})
+        out = []
+        for system, path in wanted:
+            game = self._system_games(system)["games"][path]
+            g, key = game["meta"], f"{system}/{path}"
+            text = g.findtext if g is not None else lambda _tag: None
+            entry = {"system": system, "path": path, "name": game["name"]}
+            if favorites.get(key, text("favorite") == "true"):
+                entry["favorite"] = True
+            last = max(stamp(text("lastplayed")), (played.get(key) or {}).get("last", 0))
+            if last:
+                entry["last"] = last
+            out.append(entry)
+        return out
+
+    def search(self, text: str, most: int = 200) -> dict:
+        """Spiele aller Konsolen, die zum Suchwort passen, die besten zuerst."""
+        if not self._complete:
+            self.consoles()
+        wanted = words(text)
+        if not wanted:
+            return {"games": [], "count": 0}
+        with self.lock:
+            hits = []
+            for system, data in self._games.items():
+                if "words" not in data:
+                    data["words"] = [(words(g["name"]), path) for path, g in data["games"].items()]
+                hits += [(r, name, system, path) for name, path in data["words"] if (r := rank(name, wanted)) is not None]
+            hits.sort()
+            return {"games": self._entries([(system, path) for _, _, system, path in hits[:most]]), "count": len(hits)}
 
     def same(self, name: str) -> dict | None:
         """Dasselbe Spiel auf einer Konsole, am liebsten mit Beschreibung und Video."""

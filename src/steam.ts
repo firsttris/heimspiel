@@ -212,6 +212,7 @@ export function progress(a: App): number | undefined {
 }
 
 export function isFavorite(a: App): boolean {
+  if (a.own) return !!a.own.favorite;
   try {
     return !!collectionStore.BIsFavorite(a.appid);
   } catch {

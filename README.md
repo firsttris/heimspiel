@@ -14,6 +14,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die zwei Symbole neben den Reitern
 - L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt im Reiter Stores den Store
+- Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen auf einmal, am Ende geht es weiter in den Steam-Shop
 - Abschalten: Schnellmenü → Decky → Heimspiel
 
 Der Umgang mit Steams internen Objekten ist angelehnt an

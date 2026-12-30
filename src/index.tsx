@@ -6,6 +6,7 @@ import { FaHome } from "react-icons/fa";
 import { ConsolePage, RomPage } from "./ConsolePage";
 import { DetailPage } from "./Detail";
 import { Home } from "./Home";
+import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { Fallback } from "./common";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
@@ -22,6 +23,7 @@ const swap = (page: (original: ReactNode) => ReactNode): Patch => (props) => {
 };
 const PATCHES: [string, Patch][] = [
   ["/library/home", swap(() => <Home />)],
+  ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
 const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage]] as const;
