@@ -34,6 +34,10 @@ LOOKED_S = 60
 # Länger sollen die Adressen der Quellen nicht gelten; Debrid-Links laufen ab.
 STREAMS_S = 30 * 60
 KINDS = ("movie", "series")
+# So lange gelten die Listen unter „Entdecken“, und so alt darf eine Folge unter „Neue Folgen“ sein.
+DISCOVER_S = 6 * 3600
+FRESH_DAYS = 60
+ROWS_MAX = 12
 USER_AGENT = "Heimspiel/1.0"
 SUB_LANGS = {"de", "deu", "ger", "en", "eng"}
 
@@ -143,6 +147,11 @@ def _catalogs(addon: dict, kind: str) -> list[tuple[dict, str]]:
     ]
 
 
+def _day(value) -> str | None:
+    """Nur der Tag, etwa 2026-12-23."""
+    return value[:10] if isinstance(value, str) and re.match(r"\d{4}-\d\d-\d\d", value) else None
+
+
 def _year(value) -> int | None:
     m = re.search(r"\b(19\d{2}|20\d{2})\b", str(value or ""))
     return int(m.group(1)) if m else None
@@ -194,6 +203,7 @@ def _normalize_meta(raw, kind: str | None = None) -> dict | None:
         "kind": item_kind,
         "title": _text(raw.get("name"), 300) or item_id,
         "year": _year(raw.get("releaseInfo") or raw.get("year")),
+        "released": _day(raw.get("released")),
         "poster": _url(raw.get("poster")),
         "backdrop": _url(raw.get("background")),
         "genres": [g for g in _list(genres) if isinstance(g, str) and g][:5],
@@ -255,13 +265,12 @@ def _seasons(meta: dict) -> list[dict]:
         season, episode = _int(v.get("season")), _int(v.get("episode") or v.get("number"))
         if not video_id or CONTROL.search(video_id) or (season == 0 and episode == 0):
             continue
-        released = _text(v.get("released"), 40) or ""
         by_season.setdefault(season, {})[episode] = {
             "season": season,
             "episode": episode,
             "videoId": video_id,
             "title": _text(v.get("name"), 300) or _text(v.get("title"), 300),
-            "airDate": released[:10] if re.match(r"\d{4}-\d\d-\d\d", released) else None,
+            "airDate": _day(v.get("released")),
             "overview": _text(v.get("overview"), 4000) or _text(v.get("description"), 4000),
             "still": _url(v.get("thumbnail")),
         }
@@ -283,6 +292,7 @@ class Stremio:
         self.home_dir = home
         self.config = os.path.join(settings, "stremio.json")
         self.cache = os.path.join(runtime, "stremio.json")
+        self.lists = os.path.join(runtime, "stremio-entdecken.json")
         self.titles = os.path.join(runtime, "stremio-titel.json")
         self.played = os.path.join(runtime, "stremio-gesehen.json")
         self.results = os.path.join(runtime, "stremio")
@@ -312,7 +322,7 @@ class Stremio:
         """Anmelden, Abmelden, Addons neu laden oder aktuellen Stand melden. Passwort und AuthKey bleiben geheim."""
         if logout:
             # Was hier gesehen wurde, gehört zu diesem Konto und darf nicht ins nächste wandern.
-            for path in (self.config, self.cache, self.titles, self.job):
+            for path in (self.config, self.cache, self.lists, self.titles, self.job):
                 if os.path.exists(path):
                     os.remove(path)
             shutil.rmtree(self.results, ignore_errors=True)
@@ -554,16 +564,98 @@ class Stremio:
                 out.append({**meta, "inLibrary": False, "added": int(mtime), "watching": watching})
         return out
 
-    def _fetch_catalogs(self, addons: list[dict]) -> dict[str, list[dict]]:
-        jobs: list[tuple[str, str]] = []
-        for kind in KINDS:
-            urls = [
-                f"{base}.json"
-                for addon in addons for cat, base in _catalogs(addon, kind)
-                if not any(isinstance(e, dict) and e.get("isRequired") for e in _list(cat.get("extra")))
-            ]
-            jobs += [(kind, url) for url in list(dict.fromkeys(urls))[:3] or [f"{CINEMETA}/catalog/{kind}/top.json"]]
-        return self._metas(jobs, 100)
+    def _fresh_episodes(self, cloud: list) -> list[dict]:
+        """Je Serie, die man schaut oder in der Bibliothek hat, die neueste Folge, wenn sie frisch ist. Ob gesehen, prüft `home`."""
+        ids = [i for raw in cloud if (i := _text(_dict(raw).get("_id"), 200)) and raw.get("type") == "series" and re.fullmatch(r"tt\d+", i)
+               and (not raw.get("removed") or raw.get("temp"))]
+        now = datetime.now(timezone.utc)
+        today, oldest = now.strftime("%Y-%m-%d"), _iso(now.timestamp() - FRESH_DAYS * 86400)[:10]
+        out = []
+        for at in range(0, len(ids), 60):
+            try:
+                body = _http_json(f"{CINEMETA}/catalog/series/last-videos/lastVideosIds={','.join(ids[at:at + 60])}.json", timeout=12)
+            except Netz as e:
+                _log("Neue Folgen", e)
+                continue
+            for meta in map(_dict, _list(body.get("metasDetailed"))):
+                norm = _normalize_meta({**meta, "id": meta.get("id") or meta.get("imdb_id")}, "series")
+                aired = [e for x in _seasons(meta) if x["season"] for e in x["episodes"] if e["airDate"] and e["airDate"] <= today]
+                if norm:
+                    self._extend(norm["id"], [e["videoId"] for e in aired])
+                newest = max(aired, key=lambda e: (e["airDate"], e["season"], e["episode"]), default=None)
+                if norm and newest and newest["airDate"] >= oldest:
+                    out.append({**norm, "fresh": {k: newest[k] for k in ("season", "episode", "videoId", "title", "airDate")}})
+        return sorted(out, key=lambda t: t["fresh"]["airDate"], reverse=True)
+
+    def _extend(self, item_id: str, aired: list[str]):
+        """Hängt neue Folgen an die gemerkten an; sonst gälte eine Serie mit neuer Staffel weiter als zu Ende geschaut."""
+        videos = _read(self.titles, {}).get(item_id, {}).get("videos")
+        added = [v for v in aired if v not in videos] if videos else []
+        if added:
+            self._remember(item_id, {"videos": [*videos, *added]})
+
+    def _providers(self, addons: list[dict]) -> list[tuple[str, str, str, str]]:
+        """Benannte Listen der Addons, etwa Netflix: Kennung, Name, Art und Adresse. Filme und Serien einer Liste gehören zusammen."""
+        out, names = [], {}
+        for addon in addons:
+            if addon["url"] == CINEMETA or "cinemeta" in str(_dict(addon.get("manifest")).get("id")):
+                continue
+            for kind in KINDS:
+                for cat, base in _catalogs(addon, kind):
+                    # Ohne eigenen Namen ist es die einzige Liste eines Addons und keine Auswahl nach Anbieter.
+                    name = " ".join((_text(cat.get("name"), 40) or "").split())
+                    if not name or any(isinstance(e, dict) and e.get("isRequired") for e in _list(cat.get("extra"))) or _list(cat.get("extraRequired")):
+                        continue
+                    key = names.setdefault((addon["url"], name), f"liste-{len(names)}")
+                    out.append((key, name, kind, f"{base}.json"))
+        allowed = {f"liste-{i}" for i in range(ROWS_MAX)}
+        return [x for x in out if x[0] in allowed]
+
+    def discover(self, cached: bool) -> dict:
+        """Was es sonst noch gibt: je Anbieter und beliebt überall, die Titel nur einmal und in den Reihen ihre Nummern."""
+        if not self._auth():
+            return {"rows": [], "titles": []}
+        known = _read(self.lists, {})
+        age = time.time() - known.get("at", 0)
+        if cached or (known.get("rows") and 0 <= age < DISCOVER_S):
+            return {"rows": known.get("rows", []), "titles": known.get("titles", [])}
+        year = datetime.now().year
+        providers = self._providers(self._addons())
+        jobs = [*providers, *(("beliebt", "Beliebt", kind, f"{CINEMETA}/catalog/{kind}/top.json") for kind in KINDS)]
+        if not providers:
+            jobs += [("neu", "Neu", kind, f"{CINEMETA}/catalog/{kind}/year/genre={year}.json") for kind in KINDS]
+
+        def fetch(job: tuple[str, str, str, str]) -> list:
+            try:
+                return _list(_http_json(job[3], timeout=15).get("metas"))[:200]
+            except Netz as e:
+                _log("Liste", job[1], job[2], e)
+                return []
+
+        titles: list[dict] = []
+        numbers: dict[tuple[str, str], int] = {}
+        rows: dict[str, dict] = {}
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for (key, name, kind, _), metas in zip(jobs, pool.map(fetch, jobs)):
+                row = rows.setdefault(key, {"id": key, "title": name, "movie": [], "series": []})
+                for raw in metas:
+                    norm = _normalize_meta(raw, kind)
+                    if not norm:
+                        continue
+                    at = numbers.setdefault((norm["kind"], norm["id"]), len(titles))
+                    if at == len(titles):
+                        titles.append({**norm, "overview": (norm["overview"] or "")[:600] or None})
+                    if at not in row[norm["kind"]]:
+                        row[norm["kind"]].append(at)
+        filled = [r for r in rows.values() if r["movie"] or r["series"]]
+        if not filled:
+            if known.get("rows"):
+                return {"rows": known["rows"], "titles": known["titles"]}
+            raise Fehler("Die Listen konnten nicht geladen werden.")
+        # Fehlte unterwegs eine Liste, gilt der Rest nur bis zum nächsten Mal.
+        with self.writing:
+            _write(self.lists, {"at": time.time() if len(filled) == len(rows) else 0, "rows": filled, "titles": titles})
+        return {"rows": filled, "titles": titles}
 
     def _metas(self, jobs: list[tuple[str, str]], per_catalog: int) -> dict[str, list[dict]]:
         def fetch(item: tuple[str, str]) -> tuple[str, list]:
@@ -586,23 +678,25 @@ class Stremio:
     def home(self, cached: bool) -> dict:
         auth = self._auth()
         if not auth:
-            return {"set": False, "library": [], "movies": [], "series": [], "stands": []}
+            return {"set": False, "library": [], "fresh": [], "stands": []}
         error = None
         if not cached:
             try:
                 self._deliver()
-                cfg = _read(self.config, {})
-                addons = self._addons(refresh=not cfg.get("addons"))
+                self._addons()
                 res = _api("datastoreGet", {"type": "DatastoreGet", "authKey": auth, "collection": "libraryItem", "ids": [], "all": True})
-                catalogs = self._fetch_catalogs(addons)
-                self._learn_library(_list(res))
+                cloud = [x for x in _list(res) if isinstance(x, dict)]
+                self._learn_library(cloud)
+                fresh = self._fresh_episodes(cloud)
                 with self.writing:
-                    _write(self.cache, {"movies": catalogs["movie"], "series": catalogs["series"], "cloud": [x for x in _list(res) if isinstance(x, dict)]})
+                    _write(self.cache, {"fresh": fresh, "cloud": cloud})
             except Fehler as e:
                 error = str(e)
         known = _read(self.cache, {})
         stands = self.stands(known.get("cloud", []))
-        answer = {"set": True, "library": self._library(known.get("cloud", []), stands), "movies": known.get("movies", []), "series": known.get("series", []), "stands": stands}
+        seen = {s["videoId"] for s in stands if s["seen"]}
+        fresh = [t for t in known.get("fresh", []) if t["fresh"].get("videoId") not in seen]
+        answer = {"set": True, "library": self._library(known.get("cloud", []), stands), "fresh": fresh, "stands": stands}
         return {**answer, "error": error} if error else answer
 
     def sync(self) -> dict:

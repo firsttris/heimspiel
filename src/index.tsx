@@ -11,6 +11,7 @@ import { MediathekPage } from "./MediathekPage";
 import { ReihePage } from "./ReihePage";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
+import { StremioReihePage } from "./StremioReihePage";
 import { TvPage } from "./TvPage";
 import { Fallback } from "./common";
 import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
@@ -18,7 +19,7 @@ import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsole
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { musicOn, setMusicOn } from "./musik";
 import { MEDIATHEK_ROUTE, REIHE_ROUTE, startMediathek, stopMediathek } from "./mediathek";
-import { STREMIO_ROUTE, setupStremio, startStremio, stopStremio } from "./stremio";
+import { REIHE_STREMIO_ROUTE, STREMIO_ROUTE, setupStremio, startStremio, stopStremio } from "./stremio";
 import { watchLaunchers } from "./steam";
 import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 import { startYoutube, stopYoutube } from "./youtube";
@@ -37,7 +38,7 @@ const PATCHES: [string, Patch][] = [
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
 const StremioFilmPage = () => <FilmPage stremio />;
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [REIHE_STREMIO_ROUTE, StremioReihePage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 

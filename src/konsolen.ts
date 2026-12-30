@@ -59,6 +59,8 @@ export interface Own {
   favorite?: boolean;
   /** Steht vor dem Alphabet: zuletzt gespielt oder Favorit. */
   front?: boolean;
+  /** Gruppe zum Springen statt des Anfangsbuchstabens, etwa ein Jahr. */
+  group?: string;
   /** Unterscheidet gleichnamige Spiele, etwa „Europe“. */
   note?: string;
   /** Angefangen: wie weit, von 0 bis 1. */

@@ -83,7 +83,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
   }, [onPick]);
 
   const [jump, setJump] = useState<Jump>();
-  const groupOf = (a: App) => (front?.(a) ? FRONT : letterOf(a.display_name));
+  const groupOf = (a: App) => (front?.(a) ? FRONT : (a.own?.group ?? letterOf(a.display_name)));
   /** Die Anfangsbuchstaben in gezeigter Reihenfolge, je mit dem ersten Spiel. */
   const groups = useMemo(() => {
     const found = new Map<string, number>();
@@ -122,7 +122,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
       <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={hints}>
         {tabs}
         {groups.length > 1 && (
-          <div className="hs-abc">
+          <div className={`hs-abc ${groups.some((g) => g.id.length > 1) ? "hs-years" : ""}`}>
             <span className="hs-key">L2</span>
             {groups.map((g) => (
               <span key={g.id} className={g.id === here ? "hs-on" : ""}>{g.id}</span>
@@ -130,7 +130,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
             <span className="hs-key">R2</span>
           </div>
         )}
-        {jump && <div className="hs-letter" key={jump.n}>{here}</div>}
+        {jump && <div className={`hs-letter ${(here?.length ?? 0) > 1 ? "hs-years" : ""}`} key={jump.n}>{here}</div>}
         {/* In der Liste liegt alles auf A und X; Knöpfe daneben wären nur ein Umweg. */}
         {list && hero && <Side key={hero.appid} app={hero} />}
         {!list && app && (

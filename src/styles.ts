@@ -325,4 +325,25 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; }
 .hs-capped .hs-badge { top: 0.8vh; bottom: auto; }
 .hs-capped img { object-fit: cover; }
+
+.hs-abc.hs-years span:not(.hs-key) { width: 5.2vh; height: 3vh; }
+.hs-letter.hs-years { width: 44vh; }
+
+/* Reihen untereinander: Weiterschauen, Neue Folgen, Anbieter */
+.hs-shelves { --hs-step: 16.9vh; --hs-line: 31vh; }
+.hs-shelves .hs-info { top: 12vh; height: 27vh; }
+.hs-shelves .hs-title { font-size: 4.4vh; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.hs-shelves .hs-text { max-width: 96vh; font-size: 1.95vh; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hs-stack { position: absolute; top: 40.5vh; left: 0; right: 0; bottom: 6vh; overflow: hidden; }
+.hs-stack > div { transition: transform 200ms ease; }
+.hs-shelf { position: relative; height: var(--hs-line); opacity: 0.55; transition: opacity 200ms ease; }
+.hs-shelf.hs-on { opacity: 1; }
+.hs-shelf h3 { margin: 0; height: 5vh; padding: 0.4vh var(--hs-pad) 0; font-size: 2.3vh; line-height: 3.4vh; font-weight: 700; color: #f4f1ee; }
+.hs-shelf h3 small { font-size: 1.7vh; font-weight: 500; color: #b9b2ac; margin-left: 1.4vh; }
+.hs-track { position: absolute; top: 5vh; left: var(--hs-pad); transition: transform 180ms ease; }
+.hs-track .hs-card { position: absolute; top: 0; width: 15vh; height: 22.5vh; aspect-ratio: auto; }
+.hs-track .hs-noart { font-size: 1.7vh; }
+.hs-kinds { position: absolute; top: 7.6vh; right: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 1.6vh; font-size: 1.75vh; font-weight: 600; color: #b9b2ac; }
+.hs-kinds .hs-on { color: var(--hs-acc); }
+.hs-stack.hs-focused .hs-chosen { transform: scale(1.06); z-index: 2; box-shadow: 0 0 0 0.35vh #0b0b0d, 0 0 0 0.75vh var(--hs-acc), 0 0 4vh 0.5vh #ff6a1f99; }
 `;

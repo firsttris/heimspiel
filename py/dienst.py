@@ -38,6 +38,12 @@ def launch(system: str, path: str) -> dict:
     return {"job": job, "art": art}
 
 
+def discover(cached: bool) -> dict:
+    found = stremio.discover(cached)
+    films.owned(found["titles"])
+    return found
+
+
 CALLS = {
     "consoles": source.consoles, "games": games, "mine": source.mine, "scenes": source.scenes, "same": source.same,
     "search": source.search, "details": source.details, "favorite": source.set_favorite, "launch": launch,
@@ -50,7 +56,8 @@ CALLS = {
     "mediathek_details": mediathek.details, "mediathek_launch": mediathek.launch, "mediathek_mark": mediathek.mark,
     "mediathek_show": mediathek.show, "mediathek_favorite": mediathek.favorite,
     "film_lookup": films.lookup,
-    "stremio_setup": stremio.setup, "stremio_home": stremio.home, "stremio_sync": stremio.sync, "stremio_search": lambda text: films.owned(stremio.search(text)),
+    "stremio_setup": stremio.setup, "stremio_home": stremio.home, "stremio_sync": stremio.sync, "stremio_discover": discover,
+    "stremio_search": lambda text: films.owned(stremio.search(text)),
     "stremio_details": stremio.details, "stremio_streams": stremio.streams, "stremio_library": stremio.set_library, "stremio_mark": stremio.mark,
     "stremio_launch": stremio.launch, "stremio_trailer": stremio.trailer,
 }
