@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Browse, step, useLayout } from "./Browse";
 import { useFilme } from "./filme";
-import { KIND_NAMES, Kinds, ORDER_NAMES, Order, nextKinds, openRows, ordersOf, rowApps, stremioPlace, subOfRow, useStremio } from "./stremio";
+import { KIND_NAMES, Kinds, ORDER_NAMES, Order, isMine, nextKinds, openRows, ordersOf, rowApps, stremioPlace, useStremio } from "./stremio";
 
 /** Für die Rückkehr von einem Titel. */
 let memory: { row?: string; order?: Order; appid?: number } = {};
@@ -14,12 +14,12 @@ export function StremioReihePage() {
   if (memory.row !== row) memory = { row };
   const orders = ordersOf(row ?? "");
   const [order, setOrder] = useState<Order>(memory.order ?? orders[0]);
-  const [kinds, setKinds] = useState<Kinds>(stremioPlace.kinds);
+  const [kinds, setKinds] = useState<Kinds>(stremioPlace.rowKinds);
   const [layout, toggleLayout] = useLayout("filme");
   const { version } = useStremio();
   const films = useFilme();
   const apps = useMemo(() => (row ? rowApps(row, kinds, order) : []), [row, kinds, order, version, films.version]);
-  const rows = row ? openRows(subOfRow(row)) : [];
+  const rows = row ? openRows(isMine(row)) : [];
 
   useEffect(() => {
     if (!row) Navigation.NavigateBack();
@@ -37,8 +37,8 @@ export function StremioReihePage() {
     const button = e.detail?.button;
     if (button === GamepadButton.SELECT) {
       memory.appid = undefined;
-      stremioPlace.kinds = nextKinds(kinds);
-      return setKinds(stremioPlace.kinds);
+      stremioPlace.rowKinds = nextKinds(kinds, !isMine(row));
+      return setKinds(stremioPlace.rowKinds);
     }
     // Nach Beliebtheit gibt es nichts zum Springen; wer springen will, bekommt das Alphabet.
     if (button === GamepadButton.TRIGGER_LEFT || button === GamepadButton.TRIGGER_RIGHT) return show("name");
@@ -63,7 +63,7 @@ export function StremioReihePage() {
       onSort={orders.length > 1 ? () => show(next) : undefined}
       sortLabel={ORDER_NAMES[next]}
       onButtonDown={onButtonDown}
-      hints={{ [GamepadButton.SELECT]: "Filme oder Serien" }}
+      hints={{ [GamepadButton.SELECT]: KIND_NAMES[nextKinds(kinds, !isMine(row))] }}
       stars={false}
       empty="Hier ist gerade nichts."
       tabs={

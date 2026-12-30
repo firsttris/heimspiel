@@ -22,7 +22,8 @@ interface Props {
   area: string;
   rows: Row[];
   kinds: Kinds;
-  onKinds: () => void;
+  /** Ohne gibt es nur eine Art und nichts umzuschalten. */
+  onKinds?: () => void;
   /** Öffnet eine Reihe mit allen Titeln. */
   onOpen: (row: string) => void;
   onButtonDown: (e: GamepadEvent) => void;
@@ -123,10 +124,12 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onButtonDown, hint
       </div>
       <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={{ ...hints, [GamepadButton.TRIGGER_RIGHT]: "Blättern" }}>
         {tabs}
-        <div className="hs-kinds">
-          <span className="hs-key">Y</span>
-          {(Object.keys(KIND_NAMES) as Kinds[]).map((k) => <span key={k} className={k === kinds ? "hs-on" : ""}>{KIND_NAMES[k]}</span>)}
-        </div>
+        {onKinds && (
+          <div className="hs-kinds">
+            <span className="hs-key">Y</span>
+            {(Object.keys(KIND_NAMES) as Kinds[]).map((k) => <span key={k} className={k === kinds ? "hs-on" : ""}>{KIND_NAMES[k]}</span>)}
+          </div>
+        )}
         {!row && <div className={`hs-empty ${loading ? "hs-pulse" : ""}`}>{loading ? "Wird geladen …" : empty}</div>}
         {row && (
           <div className="hs-info">
@@ -145,7 +148,7 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onButtonDown, hint
           onSecondaryButton={row?.total ? () => onOpen(rows[rowAt()].id) : undefined}
           onSecondaryActionDescription={row?.total ? "Ganze Reihe" : undefined}
           onOptionsButton={onKinds}
-          onOptionsActionDescription="Filme oder Serien"
+          onOptionsActionDescription={onKinds && "Filme oder Serien"}
           onGamepadDirection={onDirection}
           onGamepadFocus={() => void (bar.held = false)}
           {...upward}

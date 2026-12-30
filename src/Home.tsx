@@ -12,7 +12,7 @@ import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, useMediathek } from "
 import { field } from "./search";
 import { Guide } from "./Guide";
 import { Shelves } from "./Shelves";
-import { STREMIO_SUBS, isStremioSub, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
+import { STREMIO_SUBS, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
@@ -69,12 +69,14 @@ export function Home() {
   memory.sort = sort;
   memory.subs[view] = wantedSub;
 
-  const [kinds, setKinds] = useState(stremioPlace.kinds);
+  const [ownKinds, setKinds] = useState(stremioPlace.kinds);
   const shelves = view === "films" && isStremioSub(sub) ? sub : undefined;
+  const discover = !!shelves && shelves !== "stremio";
+  const kinds = shelves ? kindsOf(shelves, ownKinds) : "all";
   const rows = useMemo(() => (shelves ? stremioRows(shelves, kinds) : []), [shelves, kinds, stremio.version, films.version]);
   useEffect(() => {
-    if (shelves === "discover") void loadLists();
-  }, [shelves, stremio.set]);
+    if (discover) void loadLists();
+  }, [discover, stremio.set]);
 
   // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
   useEffect(() => {
@@ -144,7 +146,7 @@ export function Home() {
       </Bar>
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && !isStremioSub(sub) && films.error && <div className="hs-warn hs-under">{films.error}</div>}
-      {shelves && (stremio.error || (shelves === "discover" && stremio.listsError)) && <div className="hs-warn hs-under">{stremio.error ?? stremio.listsError}</div>}
+      {shelves && (stremio.error || (discover && stremio.listsError)) && <div className="hs-warn hs-under">{stremio.error ?? stremio.listsError}</div>}
       {view === "tv" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
       {view === "media" && mediathek.error && <div className="hs-warn hs-under">{mediathek.error}</div>}
     </>
@@ -157,18 +159,18 @@ export function Home() {
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
   if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
   if (shelves) {
-    const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(kinds)));
+    const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(ownKinds)));
     return (
       <Shelves
         area={shelves}
         rows={rows}
         kinds={kinds}
-        onKinds={toggleKinds}
-        onOpen={openRow}
+        onKinds={discover ? undefined : toggleKinds}
+        onOpen={(row) => openRow(row, kinds)}
         onButtonDown={onButtonDown}
         hints={{ [GamepadButton.SELECT]: "Bereich wechseln" }}
         tabs={tabs}
-        loading={shelves === "discover" ? stremio.listsWaiting : stremio.waiting}
+        loading={discover ? stremio.listsWaiting : stremio.waiting}
         empty="Hier ist noch nichts."
       />
     );
