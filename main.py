@@ -422,6 +422,27 @@ class Plugin:
     async def film_setup(self, url: str | None, token: str | None) -> dict:
         return await self._console(self.service.call, "film_setup", url, token)
 
+    async def stremio_setup(self, email: str | None, password: str | None, logout: bool = False, refresh: bool = False) -> dict:
+        return await self._console(self.service.call, "stremio_setup", email, password, logout, refresh)
+
+    async def stremio_home(self, cached: bool) -> dict:
+        return await self._console(self.service.call, "stremio_home", cached)
+
+    async def stremio_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "stremio_search", text)
+
+    async def stremio_details(self, kind: str, item_id: str) -> dict:
+        return await self._console(self.service.call, "stremio_details", kind, item_id)
+
+    async def stremio_streams(self, kind: str, video_id: str) -> dict:
+        return await self._console(self.service.call, "stremio_streams", kind, video_id)
+
+    async def stremio_library(self, kind: str, item_id: str, title: str, poster: str | None, add: bool) -> dict:
+        return await self._console(self.service.call, "stremio_library", kind, item_id, title, poster, add)
+
+    async def stremio_launch(self, kind: str, item_id: str, video_id: str, url: str, name: str, again: bool, headers: dict | None = None, poster: str | None = None, backdrop: str | None = None) -> dict:
+        return await self._console(launch, self.service, "stremio_launch", kind, item_id, video_id, url, name, again, headers, poster, backdrop)
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 

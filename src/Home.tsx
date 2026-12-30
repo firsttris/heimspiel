@@ -8,6 +8,7 @@ import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
 import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { field } from "./search";
+import { STREMIO_SUBS, StremioSub, loadStremio, stremioApps, useStremio } from "./stremio";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 
@@ -18,7 +19,7 @@ const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
 const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number } = { view: "recent", sort: "recent", subs: {} };
-const subOf = (view: ViewId): Sub => memory.subs[view] ?? "all";
+const subOf = (view: ViewId): Sub => memory.subs[view] ?? (view === "stremio" ? "library" : "all");
 
 /** Reiter, in denen auch Konsolenspiele stehen. */
 const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
@@ -27,6 +28,7 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
   if (view === "films") return filmApps(sub as FilmSub, sort);
+  if (view === "stremio") return stremioApps(sub as StremioSub, sort);
   if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
   return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
 }
@@ -42,7 +44,8 @@ export function Home() {
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
   const { version, error, ready, waiting: readingConsoles } = useKonsolen();
   const films = useFilme();
-  const views = films.set ? VIEWS : VIEWS.filter((v) => v.id !== "films");
+  const stremio = useStremio();
+  const views = VIEWS.filter((v) => (v.id !== "films" || films.set) && (v.id !== "stremio" || stremio.set));
   memory.view = view;
   memory.sort = sort;
   memory.subs[view] = sub;
@@ -51,6 +54,7 @@ export function Home() {
   useEffect(() => {
     if (!ready || isMixed(memory.view)) void loadConsoles(ready);
     void loadFilms(memory.view === "films");
+    void loadStremio(memory.view === "stremio");
     // Die nächste Suche fängt leer an.
     field.set("");
   }, []);
@@ -62,7 +66,7 @@ export function Home() {
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, version, films.version, apps.length === 0]);
+  }, [view, sort, sub, entries, version, films.version, stremio.version, apps.length === 0]);
 
   const show = useCallback((v: ViewId, next: Sub = subOf(v)) => {
     memory.appid = undefined;
@@ -71,6 +75,7 @@ export function Home() {
     setSub(next);
     if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
     if (v === "films") void loadFilms();
+    if (v === "stremio") void loadStremio();
     if (v === "consoles" || isMixed(v)) void loadConsoles();
   }, []);
   const toggleSort = useCallback(() => {
@@ -78,7 +83,7 @@ export function Home() {
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "stores" ? subsFor() : view === "films" ? FILM_SUBS : [];
+  const subs = view === "stores" ? subsFor() : view === "films" ? FILM_SUBS : view === "stremio" ? STREMIO_SUBS : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
@@ -115,10 +120,12 @@ export function Home() {
       )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && films.error && <div className="hs-warn hs-under">{films.error}</div>}
+      {view === "stremio" && stremio.error && <div className="hs-warn hs-under">{stremio.error}</div>}
     </>
   );
   const consoles = view === "consoles";
   const recent = view === "recent";
+  const media = view === "films" || view === "stremio";
   // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
   const early = isMixed(view) && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
@@ -126,18 +133,18 @@ export function Home() {
     <Browse
       apps={early ? [] : apps}
       gridKey={`${view}-${sort}-${sub}`}
-      letters={!consoles && !recent}
+      letters={!consoles && !recent && (view !== "stremio" || sort === "name")}
       front={frontFor(view, sort, sub)}
-      layout={consoles ? "grid" : view === "films" ? filmLayout : layout}
-      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : toggleLayout}
+      layout={consoles ? "grid" : media ? filmLayout : layout}
+      onLayout={consoles ? toggleShape : media ? toggleFilmLayout : toggleLayout}
       layoutLabel={consoles ? "Als Karussell" : undefined}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : toggleSort}
       onButtonDown={onButtonDown}
-      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : "Store wechseln" } : undefined}
+      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : view === "stremio" ? "Bereich wechseln" : "Store wechseln" } : undefined}
       stars={view !== "favorites"}
-      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting)}
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "stremio" && stremio.waiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : undefined}
       tabs={tabs}

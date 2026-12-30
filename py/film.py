@@ -342,13 +342,14 @@ class Player:
         with open(self.job["result"] + ".neu", "w", encoding="utf-8") as f:
             track = self.subtitle()
             subtitle = {"id": track["id"], "delay": round(self.state["sub-delay"], 1)} if track else None
-            json.dump({"position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
+            json.dump({**(self.job.get("meta") or {}), "position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
         os.replace(self.job["result"] + ".neu", self.job["result"])
 
 
 def command(job: dict) -> list[str]:
     languages = ",".join(job["languages"])
     subtitle = job.get("subtitle")
+    headers = [f"--http-header-fields-append={k}: {v}" for k, v in (job.get("headers") or {}).items()]
     return [
         *(job.get("player") or ["flatpak", "run", "--user", APP]), "--no-config", "--fs", "--no-osc", "--osd-level=0", "--no-input-default-bindings", "--force-window=immediate",
         "--vo=gpu-next", "--gpu-api=vulkan", "--hwdec=auto-safe", "--target-colorspace-hint=auto", "--audio-channels=auto-safe",
@@ -356,6 +357,7 @@ def command(job: dict) -> list[str]:
         "--cache=yes", "--demuxer-max-bytes=1500MiB", "--demuxer-readahead-secs=300",
         f"--alang={languages}", f"--slang={languages}", "--subs-with-matching-audio=forced", "--subs-fallback=no",
         *([f"--sid={subtitle['id']}", f"--sub-delay={subtitle['delay']}"] if subtitle else []),
+        *headers,
         f"--start={job.get('start') or 0}", f"--title={job['title']}", f"--input-ipc-server={SOCKET}", *job.get("options", []), "--", job["url"],
     ]
 

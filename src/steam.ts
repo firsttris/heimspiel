@@ -3,6 +3,7 @@ import { Navigation, Router } from "@decky/ui";
 
 import type { Own } from "./konsolen";
 import type { FilmSub } from "./filme";
+import type { StremioSub } from "./stremio";
 import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, openStoreGame } from "./laufzeit";
 
 export interface App {
@@ -37,9 +38,9 @@ const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 const LAUFZEIT = /^laufzeit$/i;
 const ESDE = /^(es-de|emulationstation)/i;
 
-export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "films" | "favorites";
-/** Auswahl in den Reitern Stores und Filme & Serien. */
-export type Sub = FilmSub | "installed" | Exclude<Source, "local">;
+export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "films" | "stremio" | "favorites";
+/** Auswahl in den Reitern Stores, Filme & Serien und Stremio. */
+export type Sub = FilmSub | StremioSub | "installed" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
 export const VIEWS: { id: ViewId; label: string }[] = [
@@ -49,6 +50,7 @@ export const VIEWS: { id: ViewId; label: string }[] = [
   { id: "stores", label: "Stores" },
   { id: "consoles", label: "Konsolen" },
   { id: "films", label: "Filme & Serien" },
+  { id: "stremio", label: "Stremio" },
   { id: "favorites", label: "Favoriten" },
 ];
 
@@ -95,7 +97,7 @@ export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
   const list = collection(view === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
   if (view === "recent") return list.filter(isPlayed);
   if (view === "installed") return list.filter(isPlayable);
-  if (view === "consoles" || view === "films") return [];
+  if (view === "consoles" || view === "films" || view === "stremio") return [];
   if (view === "steam") return list.filter((a) => !isShortcut(a));
   if (view !== "stores") return list;
 
@@ -116,7 +118,7 @@ const isNoRomOrPlayed = (a: App) => isNoRom(a) || isPlayed(a);
 /** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
 export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
   if (view === "stores" && sub !== "installed") return isSetUp;
-  if (view === "films") return sort === "recent" ? isFront : undefined;
+  if (view === "films" || view === "stremio") return sort === "recent" ? isFront : undefined;
   if (view === "favorites") return sort === "recent" ? isNoRomOrPlayed : isNoRom;
   return sort === "recent" ? isPlayed : undefined;
 }

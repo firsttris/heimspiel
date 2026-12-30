@@ -3,6 +3,7 @@ import { Navigation, Router } from "@decky/ui";
 
 import { searchableFilms } from "./filme";
 import { pseudo, searchRoms } from "./konsolen";
+import { searchStremio } from "./stremio";
 import { App, appsFor, isPlayable } from "./steam";
 
 declare const searchstore: any;
@@ -36,11 +37,14 @@ export async function search(text: string): Promise<Hits> {
   const own = new Map<number, App>();
   for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name"), ...searchableFilms()]) own.set(a.appid, a);
   const found = [...own.values()].filter((a) => rank(words(a.display_name), wanted) !== undefined);
-  const roms = await searchRoms(text).catch((e) => ({ apps: [] as App[], count: 0, error: e instanceof Error ? e.message : String(e) }));
-  const sorted = [...found, ...roms.apps]
+  const [roms, stremio] = await Promise.all([
+    searchRoms(text).catch((e) => ({ apps: [] as App[], count: 0, error: e instanceof Error ? e.message : String(e) })),
+    searchStremio(text).catch((e) => ({ apps: [] as App[], count: 0, error: e instanceof Error ? e.message : String(e) })),
+  ]);
+  const sorted = [...found, ...roms.apps, ...stremio.apps]
     .map((app) => ({ app, rank: rank(words(app.display_name), wanted) ?? 2, ready: isPlayable(app) ? 0 : 1, last: app.rt_last_time_played ?? 0 }))
     .sort((a, b) => a.rank - b.rank || a.ready - b.ready || b.last - a.last || a.app.display_name.localeCompare(b.app.display_name, "de", { sensitivity: "base", numeric: true }));
-  return { text, apps: sorted.map((x) => x.app), count: found.length + roms.count, error: "error" in roms ? roms.error : undefined };
+  return { text, apps: sorted.map((x) => x.app), count: found.length + roms.count + stremio.count, error: ("error" in roms ? roms.error : undefined) ?? stremio.error };
 }
 
 /** Letzte Kachel: weiter im Steam-Shop. */
