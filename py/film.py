@@ -36,6 +36,7 @@ LANGUAGES = {"de": "Deutsch", "deu": "Deutsch", "ger": "Deutsch", "en": "Englisc
 # Farben für mpvs Einblendungen stehen als Blau-Grün-Rot.
 ACCENT, MUTED = "1F6AFF", "C4CCCF"
 MENU_ROWS = 8
+FORCED = "nur Fremdsprachiges"
 STEAM_PAD = (0x28DE, 0x11FF)
 
 
@@ -201,7 +202,7 @@ class Player:
                 if self.unsent and self.state["track-list"]:
                     # Erst jetzt und mit Sprache: Aus einer Webadresse liest mpv sie nicht heraus und zeigte den ersten immer an.
                     for s in self.unsent:
-                        self.send("sub-add", s["url"], "auto", "aus Datei", s["language"])
+                        self.send("sub-add", s["url"], "auto", FORCED if s.get("forced") else "aus Datei", s["language"])
                     self.unsent = []
                 elif self.missing and len([t for t in self.tracks("sub") if t.get("external")]) >= self.missing:
                     self.missing = 0
@@ -219,7 +220,7 @@ class Player:
     @staticmethod
     def label(track: dict) -> str:
         name = LANGUAGES.get(track.get("lang", ""), track.get("lang") or f"Spur {track['id']}")
-        return "  ·  ".join(filter(None, (name, track.get("title"), "nur Fremdsprachiges" if track.get("forced") else "")))
+        return "  ·  ".join(filter(None, (name, track.get("title"), FORCED if track.get("forced") else "")))
 
     def next_audio(self):
         tracks = self.tracks("audio")
@@ -234,10 +235,12 @@ class Player:
         """Wie mpv es bei Untertiteln im Film selbst tut: der von letztem Mal, sonst einer in unserer Sprache zu fremdem Ton."""
         saved, ours = self.job.get("subtitle"), self.job["languages"]
         audio = next((t.get("lang") for t in self.tracks("audio") if t.get("selected")), None)
-        fitting = next((t["id"] for t in self.tracks("sub") if t.get("lang") in ours and not t.get("forced")), None)
+        # Zu unserem Ton nur, was fremde Dialoge übersetzt; sonst der ganze Text.
+        foreign = bool(audio) and audio not in ours
+        fitting = next((t["id"] for t in self.tracks("sub") if t.get("lang") in ours and foreign != bool(t.get("forced") or t.get("title") == FORCED)), None)
         if saved:
             self.send("set_property", "sid", saved["id"])
-        elif not self.subtitle() and audio and audio not in ours and fitting:
+        elif not self.subtitle() and audio and fitting:
             self.send("set_property", "sid", fitting)
 
     def subtitle(self) -> dict | None:

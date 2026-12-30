@@ -117,7 +117,7 @@ class Filme:
             "url": full(link["url"]), "title": name, "result": result,
             "start": 0 if again or not resume else max(0, resume["position"] - 3),
             "subtitle": old.get("subtitle"),
-            "subtitles": [{"language": s["language"], "url": full(s["url"])} for s in link.get("subtitles", [])],
+            "subtitles": [{"language": s["language"], "url": full(s["url"]), "forced": ".forced." in s["url"].lower()} for s in link.get("subtitles", [])],
         }
         known = next((t for t in _read(self.cache, {}).get("titles", []) if t["id"] == title), {})
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "film.py")
