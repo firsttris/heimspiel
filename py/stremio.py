@@ -22,6 +22,7 @@ import urllib.request
 
 from ablage import read as _read, write
 from filme import TRAILER
+from folgen import following, play_name
 from konsolen import Fehler
 
 API = "https://api.strem.io/api"
@@ -255,6 +256,8 @@ def _stream_info(raw, addon_name: str) -> dict | None:
         "label": "  ·  ".join(filter(None, (resolution, hdr, "DE" if german else "", size, addon_name))) or name or "Stream",
         "detail": first_line or name,
         "file": _text(_dict(raw.get("behaviorHints")).get("filename"), 300) or combined,
+        # So kennzeichnen Addons dieselbe Fassung über mehrere Folgen.
+        "group": _text(_dict(raw.get("behaviorHints")).get("bingeGroup"), 300),
         "resolution": resolution,
         "hdr": hdr,
         "size": size,
@@ -318,6 +321,7 @@ def _new_item(meta: dict, now: str, temp: bool) -> dict:
 class Stremio:
     def __init__(self, home: str, runtime: str, settings: str):
         self.home_dir = home
+        self.dirs = [home, runtime, settings]
         self.config = os.path.join(settings, "stremio.json")
         self.cache = os.path.join(runtime, "stremio.json")
         self.lists = os.path.join(runtime, "stremio-entdecken.json")
@@ -754,11 +758,8 @@ class Stremio:
 
     # ---- Seite eines Titels ----
 
-    def details(self, kind: str, item_id: str) -> dict:
-        if kind not in KINDS:
-            raise Fehler("Unbekannter Typ.")
+    def _find_meta(self, kind: str, item_id: str) -> dict:
         candidates = [a["url"] for a in self._addons() if _supports(_dict(a.get("manifest")), "meta", kind, item_id)]
-        meta = {}
         for base in dict.fromkeys([*candidates, CINEMETA]):
             try:
                 meta = _dict(_http_json(f"{base}/meta/{kind}/{urllib.parse.quote(item_id, safe='')}.json", timeout=12).get("meta"))
@@ -766,7 +767,13 @@ class Stremio:
                 _log("Einzelheiten", kind, e)
                 continue
             if meta:
-                break
+                return meta
+        return {}
+
+    def details(self, kind: str, item_id: str) -> dict:
+        if kind not in KINDS:
+            raise Fehler("Unbekannter Typ.")
+        meta = self._find_meta(kind, item_id)
         norm = _normalize_meta({**meta, "id": item_id}, kind) if meta else None
         if not norm:
             raise Fehler("Einzelheiten konnten nicht geladen werden.")
@@ -808,7 +815,7 @@ class Stremio:
 
     def streams(self, kind: str, video_id: str) -> list[dict]:
         """Wie `_streams`, aber ohne Adressen und Kopfzeilen: Die verlassen diesen Prozess nicht."""
-        return [{k: v for k, v in s.items() if k not in ("url", "headers", "score", "file")} for s in self._streams(kind, video_id)]
+        return [{k: v for k, v in s.items() if k not in ("url", "headers", "score", "file", "group")} for s in self._streams(kind, video_id)]
 
     def _subtitles(self, kind: str, video_id: str, file: str) -> list[dict]:
         """`file`: Dateiname der Quelle. Untertitel zur selben Fassung kommen zuerst: Nur bei ihnen stimmen die Zeiten sicher."""
@@ -869,16 +876,12 @@ class Stremio:
             "art": {"cover": poster, "hero": backdrop or poster},
         }
 
-    def launch(self, kind: str, item_id: str, video_id: str, stream: str | None, name: str, again: bool = False) -> dict:
-        """`stream`: Kennung der gewählten Quelle, ohne Angabe die beste."""
-        found = self._streams(kind, video_id)
-        chosen = next((s for s in found if stream in (None, s["id"])), None)
-        if not chosen:
-            raise Fehler("Diese Quelle gibt es nicht mehr." if found else "Keine direkte Real-Debrid-/HTTP-Quelle gefunden.")
+    def job_for(self, kind: str, item_id: str, video_id: str, chosen: dict, name: str, again: bool = False) -> dict:
+        """Auftrag für film.py mit dieser Quelle."""
         result = self._result_path(video_id)
-        old = _read(result, {})
         resume = next((s for s in self.stands() if s["videoId"] == video_id and not s["seen"]), None)
-        job = {
+        os.makedirs(self.results, exist_ok=True)
+        return {
             "url": chosen["url"],
             "headers": chosen["headers"],
             "private": True,
@@ -886,11 +889,41 @@ class Stremio:
             "result": result,
             "meta": self._meta(kind, item_id, video_id),
             "start": 0 if again or not resume else max(0, resume["position"] - 3),
-            "subtitle": old.get("subtitle"),
+            "subtitle": _read(result, {}).get("subtitle"),
             "subtitles": self._subtitles(kind, video_id, chosen["file"]),
+            **({"series": {"source": "stremio", "dirs": self.dirs, "args": [item_id, video_id],
+                           "like": {k: chosen[k] for k in ("group", "addon", "resolution")}}} if kind == "series" else {}),
         }
-        os.makedirs(self.results, exist_ok=True)
-        _write(self.job, job)
+
+    def around(self, item_id: str, video_id: str) -> dict | None:
+        """Welche Folge das ist und welche danach kommt."""
+        meta = self._find_meta("series", item_id)
+        episodes = [e for s in _seasons(meta) for e in s["episodes"]]
+        at = next((i for i, e in enumerate(episodes) if e["videoId"] == video_id), -1)
+        if at < 0:
+            return None
+        after = following(episodes, at, datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+        title = _text(meta.get("name"), 300) or ""
+        return {
+            "imdb": item_id, "season": episodes[at]["season"], "episode": episodes[at]["episode"],
+            "next": {"name": play_name(title, after["season"], after["episode"], after["title"]), "args": [item_id, after["videoId"]]} if after else None,
+        }
+
+    def next_job(self, item_id: str, video_id: str, name: str, like: dict) -> dict:
+        """Dieselbe Fassung wie eben, sonst dasselbe Addon in derselben Schärfe, sonst die beste."""
+        found = self._streams("series", video_id)
+        if not found:
+            raise Fehler("Keine direkte Real-Debrid-/HTTP-Quelle gefunden.")
+        chosen = min(found, key=lambda s: (not like["group"] or s["group"] != like["group"], (s["addon"], s["resolution"]) != (like["addon"], like["resolution"])))
+        return self.job_for("series", item_id, video_id, chosen, name)
+
+    def launch(self, kind: str, item_id: str, video_id: str, stream: str | None, name: str, again: bool = False) -> dict:
+        """`stream`: Kennung der gewählten Quelle, ohne Angabe die beste."""
+        found = self._streams(kind, video_id)
+        chosen = next((s for s in found if stream in (None, s["id"])), None)
+        if not chosen:
+            raise Fehler("Diese Quelle gibt es nicht mehr." if found else "Keine direkte Real-Debrid-/HTTP-Quelle gefunden.")
+        _write(self.job, self.job_for(kind, item_id, video_id, chosen, name, again))
         return self._start(item_id, self.job)
 
     def trailer(self, item_id: str, name: str, url: str) -> dict:
