@@ -9,7 +9,7 @@ import type { Item, Page } from "./types";
 const WIDE_OPEN = Math.PI - 0.2;
 
 type Pair = [HTMLImageElement, HTMLImageElement];
-export interface Inside { tray: Pair; lid: Pair; clip: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
+export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
 export interface Kit {
   plane: T.PlaneGeometry;
   context: (w: number, h: number) => Ctx;
@@ -37,6 +37,8 @@ export interface Unfolded {
 export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, body: T.Material, picture: () => HTMLImageElement | undefined, mural: () => HTMLImageElement | undefined): Unfolded {
   const { width: w, depth: d, band, foot } = item.case;
   let gone = false;
+  let last: Page | undefined;
+  let relief: Pair | undefined;
   const group = new T.Group();
   const lid = new T.Group();
   lid.position.x = -d / 2;
@@ -76,7 +78,7 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   const textures = [bed, top, clip, round, shine, sheet].map(kit.colored);
   textures.forEach((t) => (t.anisotropy = 16));
   const basic = (map: T.Texture, transparent = false) => new T.MeshBasicMaterial({ map, transparent, depthWrite: !transparent, toneMapped: false });
-  const [trayed, lidded, clipped, printed, glared, paper] = textures.map((t, i) => basic(t, i === 2 || i === 4));
+  const [trayed, lidded, clipped, printed, glared, paper] = textures.map((t, i) => basic(t, i === 2 || i >= 4));
   const materials = [trayed, lidded, clipped, printed, glared, paper];
   void kit.inside(insideOf(item.case)).then((p) => {
     if (gone) return;
@@ -85,6 +87,8 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
     molded(clip, item.case.plastic, p.clip[0], p.clip[1]);
     shine.drawImage(p.glare, 0, 0);
     textures.slice(0, 5).forEach((t) => (t.needsUpdate = true));
+    relief = p.paper;
+    if (last) write(last);
     kit.wake();
   }, () => undefined);
 
@@ -109,10 +113,9 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   });
   let turned = 0;
 
-  let last: Page | undefined;
   const write = (page: Page) => {
     last = page;
-    booklet(sheet, page, kit.fibers, clips.map((y) => (0.5 - y / long) * sheet.canvas.height), mural());
+    booklet(sheet, page, kit.fibers, relief, mural());
     textures[5].needsUpdate = true;
   };
 

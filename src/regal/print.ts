@@ -412,10 +412,10 @@ export function grain(g: Ctx) {
 /** So viele Folgen passen lesbar auf eine Seite. */
 const LINES = 10;
 /** Das Heft mit den Folgen; die gewählte ist mit Textmarker angestrichen. */
-export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLCanvasElement, clips: number[], picture?: HTMLImageElement) {
+export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLCanvasElement, relief?: [HTMLImageElement, HTMLImageElement], picture?: HTMLImageElement) {
   const { width: w, height: h } = g.canvas;
-  const sheen = g.createLinearGradient(0, 0, w, 0);
-  for (const [k, color] of [[0, "#dfd9cd"], [0.06, "#f1ece2"], [0.8, "#f4efe6"], [1, "#bdb6a8"]] as const) sheen.addColorStop(k, color);
+  const sheen = "#f3eee4";
+  g.globalCompositeOperation = "source-over";
   g.fillStyle = sheen;
   g.fillRect(0, 0, w, h);
   const [left, right] = [w * 0.125, w * 0.94];
@@ -463,15 +463,6 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
   lines.slice(from, from + LINES).forEach((line, k) => {
     const y = top + row * (k + 0.5);
     const on = from + k === at;
-    if (on) {
-      g.fillStyle = "#ff9b3d";
-      g.beginPath();
-      g.moveTo(left - 26, y - row * 0.4);
-      g.lineTo(right + 14, y - row * 0.44);
-      g.lineTo(right + 24, y + row * 0.38);
-      g.lineTo(left - 18, y + row * 0.43);
-      g.fill();
-    }
     g.font = `${on ? 700 : 600} ${type}px ${face("Barlow")}, 'Noto Sans'`;
     const base = y + type * 0.34;
     g.fillStyle = on ? "#1d1a18" : "#8d8377";
@@ -498,6 +489,7 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
       g.stroke();
     }
   });
+  if (lines[at]) marker(g, left - 20, right + 18, top + row * (at - from + 0.5), row * 0.8, at);
   g.fillStyle = "#8d8377";
   const arrow = (y: number, dir: number) => {
     g.beginPath();
@@ -510,18 +502,56 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
   if (from + LINES < lines.length) arrow(h - 44, 1);
   g.fillStyle = g.createPattern(fibers, "repeat")!;
   g.fillRect(0, 0, w, h);
-  // Zum Knick hin biegt sich das Blatt weg, unter den Klammern liegt es im Schatten.
-  const bend = g.createLinearGradient(w * 0.86, 0, w, 0);
-  bend.addColorStop(0, "#0000");
-  bend.addColorStop(1, "#0004");
-  g.fillStyle = bend;
-  g.fillRect(w * 0.86, 0, w * 0.14, h);
-  for (const y of clips) {
-    const f = g.createRadialGradient(0, y + 12, 30, 0, y + 12, 160);
-    f.addColorStop(0, "#000c");
-    f.addColorStop(0.6, "#0006");
-    f.addColorStop(1, "#0000");
-    g.fillStyle = f;
-    g.fillRect(0, y - 170, 170, 360);
+  // Wölbung, Kanten und Schatten der Klammern sind gerechnet; sie liegen über allem, was gedruckt ist.
+  if (!relief) return;
+  g.globalCompositeOperation = "multiply";
+  g.drawImage(relief[0], 0, 0, w, h);
+  g.globalCompositeOperation = "lighter";
+  // Ganz aufgetragen würde der Glanz die Schrift grau machen.
+  g.globalAlpha = 0.55;
+  g.drawImage(relief[1], 0, 0, w, h);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "destination-in";
+  g.drawImage(relief[0], 0, 0, w, h);
+  g.globalCompositeOperation = "source-over";
+}
+
+/** Ein Strich mit dem Textmarker: ein paar Bahnen, die nicht ganz gleich lang und nicht ganz gleich satt sind. */
+function marker(g: Ctx, from: number, to: number, y: number, height: number, n: number) {
+  const some = (k: number) => {
+    const v = Math.sin((n + 1) * 91.7 + k * 47.3) * 9301;
+    return v - Math.floor(v);
+  };
+  g.save();
+  g.globalCompositeOperation = "multiply";
+  g.lineCap = "butt";
+  const lanes = 9;
+  const tilt = (some(1) - 0.5) * 7;
+  g.fillStyle = "#ffb45c";
+  g.beginPath();
+  g.moveTo(from + some(2) * 10, y - height / 2 - tilt);
+  g.lineTo(to - some(3) * 16, y - height / 2 + tilt);
+  g.quadraticCurveTo(to + 8, y, to - some(4) * 16, y + height / 2 + tilt);
+  g.lineTo(from + some(5) * 10, y + height / 2 - tilt);
+  g.quadraticCurveTo(from - 7, y, from + some(2) * 10, y - height / 2 - tilt);
+  g.fill();
+  for (let k = 0; k < lanes; k++) {
+    const at = y - height / 2 + (height * (k + 0.5)) / lanes;
+    g.strokeStyle = `rgba(255, 150, 50, ${0.1 + some(10 + k) * 0.22})`;
+    g.lineWidth = (height / lanes) * (0.6 + some(30 + k) * 0.5);
+    g.beginPath();
+    g.moveTo(from + some(50 + k) * 14, at - tilt);
+    g.lineTo(to - some(70 + k) * 22, at + tilt);
+    g.stroke();
   }
+  // Wo der Stift ansetzt und absetzt, läuft mehr Farbe aus.
+  for (const x of [from + 9, to - 17]) {
+    const f = g.createLinearGradient(x - 12, 0, x + 12, 0);
+    f.addColorStop(0, "#ff963200");
+    f.addColorStop(0.5, "#ff963255");
+    f.addColorStop(1, "#ff963200");
+    g.fillStyle = f;
+    g.fillRect(x - 12, y - height * 0.46, 24, height * 0.92);
+  }
+  g.restore();
 }

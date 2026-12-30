@@ -221,12 +221,13 @@ export function fileFacts(f: File): [string, string][] {
   ] as [string, string][]).filter(([, v]) => v);
 }
 
-export interface Rating { source: string; color: string; value: string; of: string; by: string }
+/** `percent` macht die Skalen vergleichbar. */
+export interface Rating { source: string; color: string; value: string; of: string; by: string; percent: number }
 /** Was Zuschauer und Kritiker sagen; Quellen ohne Wert fehlen. */
 export function ratingsOf(r?: Ratings): Rating[] {
   const one = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const crowd = (source: string, color: string, v?: Voted | null) => (v ? [{ source, color, value: one(v.value), of: "/ 10", by: `Zuschauer${v.votes ? ` (${v.votes.toLocaleString("de-DE")})` : ""}` }] : []);
-  const critics = (source: string, color: string, of: string, n?: number | null) => (n == null ? [] : [{ source, color, value: String(n), of, by: "Kritiker" }]);
+  const crowd = (source: string, color: string, v?: Voted | null) => (v ? [{ source, color, value: one(v.value), percent: v.value * 10, of: "/ 10", by: `Zuschauer${v.votes ? ` (${v.votes.toLocaleString("de-DE")})` : ""}` }] : []);
+  const critics = (source: string, color: string, of: string, n?: number | null) => (n == null ? [] : [{ source, color, value: String(n), percent: n, of, by: "Kritiker" }]);
   return [
     ...crowd("IMDb", "#f5c518", r?.imdb),
     ...critics("Rotten Tomatoes", "#fa320a", "%", r?.rottenTomatoes),
@@ -407,7 +408,10 @@ function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {
     direct: true,
     progress: !series && stand?.position != null && stand.duration ? stand.position / stand.duration : undefined,
     seen: !series && stand?.watched,
-    info: async () => ({ ...EMPTY, text: (await filmDetails(t.id)).overview ?? "", tags: t.genres }),
+    info: async () => {
+      const d = await filmDetails(t.id);
+      return { ...EMPTY, text: d.overview ?? "", tags: t.genres, critics: ratingsOf(d.ratings) };
+    },
     shelf: () => filmShelf(t),
     inside: series ? async () => seasonsInside(t, await filmDetails(t.id), show) : undefined,
     open: () => show(),

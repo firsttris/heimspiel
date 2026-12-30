@@ -25,6 +25,8 @@ export interface Info {
   proton?: string;
   /** Bewertung aus einer anderen Quelle. */
   score?: { value: string; label: string; percent: number };
+  /** Was Zuschauer und Kritiker zu einem Film oder einer Serie sagen. */
+  critics?: { source: string; value: string; of: string; percent: number }[];
   emulator?: string;
   features: string[];
   notes: string[];
