@@ -31,6 +31,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn, dahinter das Szenenbild. Aufgeklappt
   liegt rechts die Scheibe, links steckt das Heft mit den Folgen, daneben stehen Beschreibung, Kritiken und Trailer
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
+- **Zuletzt** und **Weiterschauen** auch als **Brett**: die Cover stehen nach vorn, dahinter hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
 - YouTube öffnet das dritte Symbol, sobald [VacuumTube](https://flathub.org/apps/rocks.shy.VacuumTube) da ist
   (`flatpak install --user flathub rocks.shy.VacuumTube`)

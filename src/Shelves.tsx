@@ -26,6 +26,8 @@ interface Props {
   onKinds?: () => void;
   /** Öffnet eine Reihe mit allen Titeln. */
   onOpen: (row: string) => void;
+  onLayout?: () => void;
+  layoutLabel?: string;
   onButtonDown: (e: GamepadEvent) => void;
   hints?: Record<number, string>;
   tabs: ReactNode;
@@ -36,7 +38,7 @@ interface Props {
 const clamp = (n: number, max: number) => Math.max(0, Math.min(max, n));
 
 /** Reihen untereinander, die Titel nach rechts. Wie im Programm ein einziger Fokus, das Steuerkreuz bewegt die Auswahl darin. */
-export function Shelves({ area, rows, kinds, onKinds, onOpen, onButtonDown, hints, tabs, loading, empty }: Props) {
+export function Shelves({ area, rows, kinds, onKinds, onOpen, onLayout, layoutLabel, onButtonDown, hints, tabs, loading, empty }: Props) {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const nav = useRef<any>(null);
   const place = (places[area] ??= { cols: {} });
@@ -149,6 +151,8 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onButtonDown, hint
           onSecondaryActionDescription={row?.total ? "Ganze Reihe" : undefined}
           onOptionsButton={onKinds}
           onOptionsActionDescription={onKinds && "Filme oder Serien"}
+          onMenuButton={onLayout}
+          onMenuActionDescription={layoutLabel}
           onGamepadDirection={onDirection}
           onGamepadFocus={() => void (bar.held = false)}
           {...upward}

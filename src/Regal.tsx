@@ -11,7 +11,7 @@ import { mediaBase } from "./konsolen";
 import { useMusic } from "./musik";
 import type { Held, Item, Line, Regal as Engine, Setup } from "./regal/types";
 import { infoFor } from "./Side";
-import { App, coverUrls, isPlayable, openDetails, play, shelfOf, statusText } from "./steam";
+import { App, coverUrls, heroUrls, isPlayable, openDetails, play, shelfOf, statusText } from "./steam";
 
 /** So lange bleibt das Regal nach dem Verlassen geladen; danach gehört der Speicher der Grafikkarte wieder dem Spiel. */
 const KEEP_MS = 20_000;
@@ -20,7 +20,7 @@ const FADE_MS = 180;
 const SPIN_MS = 800;
 
 /** Was in einer Hülle steckt, mit einem Bild für die Rückwand. */
-export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[] }
+export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[]; /** Womit es anfängt, etwa die Staffel, in der man steckt. */ at?: number }
 /** `starts`: Danach läuft eine Folge, die Scheibe dreht sich schon einmal. */
 export interface Knopf { label: string; starts?: boolean; run: () => Promise<unknown> | void }
 /** Was neben der aufgeklappten Hülle über eine Folge steht. */
@@ -69,12 +69,16 @@ interface Props {
   onFail: () => void;
   passive?: boolean;
   home?: boolean;
+  /** Ein einzelnes Brett, die Cover nach vorn. */
+  board?: boolean;
+  /** Hoch und runter, wenn es dort im Regal nicht weitergeht; `true`, wenn es ein Brett weiter ging. */
+  onBoard?: (dir: number) => boolean;
 }
 
-interface Card { title: string; status: string; text?: string; info?: Info }
+interface Card { title: string; status: string; progress?: number; text?: string; info?: Info }
 
 /** Ein Schrank voller Hüllen. Er hat als Ganzes den Fokus; welche Hülle gewählt ist, weiß nur er. */
-export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, onLayout, layoutLabel, onFail, passive, home }: Props) {
+export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, onLayout, layoutLabel, onFail, passive, home, board, onBoard }: Props) {
   const nav = useRef<any>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [regal, setRegal] = useState<Engine>();
@@ -138,8 +142,8 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     const first = !shownFor.current;
     shownFor.current = key;
     const show = () => {
-      if (inner) regal.show(inner.list.map((x, id) => ({ ...x.item, id, group: "" })), place.at, { stage: { backdrop: inner.backdrop } });
-      else regal.show(apps.map(itemOf), at.current);
+      if (inner) regal.show(inner.list.map((x, id) => ({ ...x.item, id, group: "" })), place.at, { stage: { backdrop: () => inner.backdrop } });
+      else regal.show(apps.map(itemOf), at.current, board ? { stage: { backdrop: (i) => (apps[i] ? heroUrls(apps[i]) : []), board } } : undefined);
       setHidden(false);
     };
     setHidden(true);
@@ -201,14 +205,14 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   }, []);
   useContent(() => nav.current?.TakeFocus?.());
 
-  const look = async (app: App, from = 0, page?: number) => {
+  const look = async (app: App, from?: number, page?: number) => {
     const inside = await app.own?.inside?.().catch(() => undefined);
     if (!inside?.list.length) {
       place.appid = undefined;
       return openDetails(app);
     }
     place.appid = app.appid;
-    place.at = Math.min(from, inside.list.length - 1);
+    place.at = Math.min(from ?? inside.at ?? 0, inside.list.length - 1);
     // Bei nur einer Staffel gibt es nichts auszusuchen.
     turnTo(page ?? (inside.list.length === 1 ? inside.list[0].first() : undefined));
     setInner({ appid: app.appid, ...inside });
@@ -260,6 +264,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     else if (button === GamepadButton.DIR_UP || button === GamepadButton.DIR_DOWN) {
       const next = inner ? undefined : regal?.beside(at.current, button === GamepadButton.DIR_UP ? -1 : 1);
       if (next !== undefined) go(next, true);
+      else if (!inner && onBoard?.(button === GamepadButton.DIR_UP ? -1 : 1)) void 0;
       else if (button === GamepadButton.DIR_UP && !inner && home) return onUp(e);
     } else return;
     e.preventDefault();
@@ -275,7 +280,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     return () => void (alive = false);
   }, [app?.appid]);
   const open = inner && episode !== undefined;
-  const card: Card | undefined = app && { title: app.display_name, status: statusText(app), text: app.own?.text ?? (text?.appid === app.appid ? text.info.text : undefined), info: text?.appid === app.appid ? text.info : undefined };
+  const card: Card | undefined = app && { title: app.display_name, status: statusText(app), progress: app.own?.progress, text: app.own?.text ?? (text?.appid === app.appid ? text.info.text : undefined), info: text?.appid === app.appid ? text.info : undefined };
   const width = stage.current?.clientWidth ?? 0;
   useMusic(open ? inner.music : undefined, playing);
   const about = open ? inner.list[place.at].about(episode) : undefined;
@@ -328,6 +333,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
         <div className="hs-rcard" key={held.id} style={right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }}>
           <div className="hs-title">{card.title}</div>
           <div className="hs-meta">{card.status}</div>
+          {card.progress !== undefined && <div className="hs-bar"><i style={{ width: `${100 * card.progress}%` }} /></div>}
           {card.info && <Ratings info={card.info} />}
           {card.text && <div className="hs-text">{card.text}</div>}
         </div>

@@ -339,11 +339,14 @@ function filmShelf(t: Title) {
   };
 }
 export const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
+/** Extras stehen hinten. */
+const inOrder = (d: Details) => [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity));
 const seasonsInside = (t: Title, d: Details, open: (season: number) => void): Inside => ({
   backdrop: sized(t.backdrop, "w1280"),
   music: d.theme ? () => themeOf(t.id) : undefined,
-  // Extras stehen hinten.
-  list: [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity)).map(({ season, episodes, poster }) => ({
+  // Dort, wo man zuletzt war.
+  at: Math.max(0, inOrder(d).findIndex((s) => s.season === standsOf(t.id)[0]?.season)),
+  list: inOrder(d).map(({ season, episodes, poster }) => ({
     item: { ...boxCovers({ poster: poster ?? t.poster }), name: t.title, label: seasonName(season), genre: t.genres[0], case: seasonCase(t.title, t.year) },
     title: t.title,
     label: seasonName(season),

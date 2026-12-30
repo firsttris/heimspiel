@@ -58,10 +58,13 @@ interface Props {
   typing?: boolean;
   /** Mit Leiste darüber: B und Hoch führen hinauf. */
   home?: boolean;
+  /** Das Regal ist ein einzelnes Brett, die Cover nach vorn. */
+  board?: boolean;
+  onBoard?: (dir: number) => boolean;
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout: wanted = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout: wanted = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home, board, onBoard }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
   /** Ohne 3D-Grafik bleibt es beim Raster. */
@@ -149,7 +152,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
           </div>
         )}
         {shelved ? (
-          <Regal key={gridKey} {...{ apps, jump, groupOf, onSort, sortLabel, onLayout, layoutLabel, home }} passive={typing} start={app?.appid ?? start} onPick={pick} onFail={() => setFlat(true)} />
+          <Regal key={gridKey} {...{ apps, jump, groupOf, onSort, sortLabel, onLayout, layoutLabel, home, board, onBoard }} passive={typing} start={app?.appid ?? start} onPick={pick} onFail={() => setFlat(true)} />
         ) : apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
