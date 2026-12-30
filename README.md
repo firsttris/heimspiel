@@ -20,7 +20,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   Dieselbe Seite wie bei Namarr, dazu „Quellen“ (die beste ist vorgewählt, je Folge mit Y) und „Bibliothek“. Gespielt werden
   nur direkte HTTP-Quellen der Addons, etwa über Real-Debrid. Der Schaustand geht auch an Stremio zurück. Trailer, Beschreibung,
   Bewertungen und Titelmusik kommen von Namarr, falls eingerichtet, sonst von Stremio
-- Im Film: A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
+- Im Film (Steuerkreuz oder linker Stick): A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
 - Solange etwas läuft, bleiben Bildschirmschoner und Ruhezustand aus; bei Pause gelten sie wieder
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern

@@ -140,8 +140,32 @@ export function launchers(): { app: App; kind: Launcher }[] {
   return LAUNCHERS.flatMap(([kind, name]) => apps.filter((a) => name.test(a.display_name)).map((app) => ({ app, kind })));
 }
 
+const historyOf = () => (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.m_history;
+/** So lange nach dem Start könnte Steam die Seite des Eintrags noch öffnen. */
+const OPENS_MS = 5000;
+
 /**
- * Steam legt beim Start die Seite des Eintrags obenauf. Danach soll man dort stehen, wo man gestartet hat:
+ * Steam öffnet beim Start erst die Seite des Eintrags, dann das Programm. Bei unseren stünde dort noch einmal dieselbe
+ * Seite: Beim Starten und Beenden blendete sie doppelt ein. Darum fällt dieser eine Schritt weg.
+ */
+function stayHere(appid: number) {
+  const history = historyOf();
+  if (!history) return;
+  const push = history.push;
+  const restore = () => {
+    window.clearTimeout(timer);
+    if (history.push === once) history.push = push;
+  };
+  const once = (to: any, ...rest: unknown[]) => {
+    if ((to?.pathname ?? to) !== `/library/app/${appid}`) return push.call(history, to, ...rest);
+    restore();
+  };
+  const timer = window.setTimeout(restore, OPENS_MS);
+  history.push = once;
+}
+
+/**
+ * Falls Steam doch einmal die Seite des Eintrags obenauf legt: Danach soll man dort stehen, wo man gestartet hat:
  * nach Laufzeit, ES-DE oder YouTube auf der Startseite, nach Filmen, Sendern und Konsolenspielen auf deren Seite.
  */
 export function watchLaunchers(): () => void {
@@ -149,7 +173,7 @@ export function watchLaunchers(): () => void {
     const own = getApp(n.unAppID)?.display_name === ROM_LAUNCHER;
     if (n.bRunning || !(own || launchers().some((l) => l.app.appid === n.unAppID))) return;
     window.setTimeout(() => {
-      const path = (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.m_history?.location?.pathname;
+      const path = historyOf()?.location?.pathname;
       if (path !== `/library/app/${n.unAppID}`) return;
       if (own) Navigation.NavigateBack();
       else Navigation.Navigate("/library/home");
@@ -217,7 +241,10 @@ export function play(a: App) {
   if (a.store) return openStoreGame(a.store);
   try {
     if (!isPlayable(a)) SteamClient.Installs.OpenInstallWizard([a.appid]);
-    else SteamClient.Apps.RunGame(a.gameid ?? String(a.appid), "", -1, LAUNCH_FROM_LIBRARY);
+    else {
+      if (a.display_name === ROM_LAUNCHER || isLauncher(a)) stayHere(a.appid);
+      SteamClient.Apps.RunGame(a.gameid ?? String(a.appid), "", -1, LAUNCH_FROM_LIBRARY);
+    }
   } catch (e) {
     console.error("[heimspiel] Start fehlgeschlagen", e);
   }

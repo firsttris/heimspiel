@@ -31,6 +31,9 @@ KEY, ABS = 1, 3
 SOUTH, EAST, NORTH, WEST, L1, R1, SELECT, START = 0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13A, 0x13B
 BUTTONS = {SOUTH: "pause", EAST: "ende", NORTH: "ton", WEST: "text", L1: "kapitel-", R1: "kapitel+", START: "zeigen", SELECT: "zeigen"}
 HAT_X, HAT_Y, ABS_Z, ABS_RZ = 0x10, 0x11, 2, 5
+ABS_X, ABS_Y = 0, 1
+# Ab hier zählt der linke Stick als gedrückt, darunter wieder als losgelassen.
+STICK_ON, STICK_OFF = 0.6, 0.4
 TRIGGER_ON = 0.5
 REPEAT_FIRST_S, REPEAT_S = 0.45, 0.18
 SHIFT = {"zurück": -0.1, "vor": 0.1}
@@ -75,6 +78,8 @@ class Pads:
     def __init__(self):
         self.open: dict[str, int] = {}
         self.triggers: dict = {}
+        self.sticks: dict = {}
+        self.tilted: dict[int, str | None] = {}
         self.held: str | None = None
         self.next = self.scanned = 0.0
 
@@ -123,6 +128,26 @@ class Pads:
         state[1] = on
         return on
 
+    def _stick(self, fd: int, code: int, value: int) -> str | None | bool:
+        """Der linke Stick als Steuerkreuz: neue Richtung, None beim Loslassen, False ohne Änderung."""
+        if (fd, code) not in self.sticks:
+            _, low, high, *_ = struct.unpack("6i", self._ioctl(fd, 0x40 + code, 24))
+            self.sticks[fd, code] = [(low + high) / 2, (high - low) / 2 or 1, 0.0]
+        middle, reach, _ = axis = self.sticks[fd, code]
+        axis[2] = (value - middle) / reach
+        x, y = (self.sticks.get((fd, c), (0, 1, 0.0))[2] for c in (ABS_X, ABS_Y))
+        before = self.tilted.get(fd)
+        # Wer schon in eine Richtung drückt, bleibt dabei, auch wenn der Stick etwas schräg steht.
+        if before and abs(x if before in ("vor", "zurück") else y) > STICK_OFF:
+            return False
+        now = None
+        if max(abs(x), abs(y)) > STICK_ON:
+            now = ("vor" if x > 0 else "zurück") if abs(x) > abs(y) else ("hoch" if y < 0 else "runter")
+        if now == before:
+            return False
+        self.tilted[fd] = now
+        return now
+
     def actions(self, fd: int) -> list[str]:
         out = []
         try:
@@ -133,6 +158,8 @@ class Pads:
             # Controller aus oder Akku leer
             self.open = {p: f for p, f in self.open.items() if f != fd}
             self.triggers = {k: v for k, v in self.triggers.items() if k[0] != fd}
+            self.sticks = {k: v for k, v in self.sticks.items() if k[0] != fd}
+            self.tilted.pop(fd, None)
             os.close(fd)
             self.hold(None)
             return out
@@ -144,6 +171,11 @@ class Pads:
                 action, down = "vor" if value > 0 else "zurück", value != 0
             elif kind == ABS and code == HAT_Y:
                 action, down = "hoch" if value < 0 else "runter", value != 0
+            elif kind == ABS and code in (ABS_X, ABS_Y):
+                tilt = self._stick(fd, code, value)
+                if tilt is False:
+                    continue
+                action, down = tilt, bool(tilt)
             elif kind == ABS and code in (ABS_Z, ABS_RZ):
                 on = self._trigger(fd, code, value)
                 if on is None:
@@ -152,7 +184,7 @@ class Pads:
             if down:
                 out.append(action)
                 self.hold(action)
-            elif action or (kind == ABS and code in (HAT_X, HAT_Y)):
+            elif action or (kind == ABS and code in (HAT_X, HAT_Y, ABS_X, ABS_Y)):
                 self.hold(None)
         return out
 
