@@ -44,12 +44,25 @@ export interface Options {
   /** Staffeln einer Serie: ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild. */
   stage?: { backdrop: string[] };
 }
+/** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
+export interface Line { n: string; text: string; seen?: boolean; part?: number }
+/** Was im Heft einer aufgeklappten Staffel steht. */
+export interface Page {
+  title: string;
+  label: string;
+  lines: Line[];
+  at: number;
+  /** Die Folge startet gerade, die Scheibe dreht sich. */
+  playing?: boolean;
+}
 export interface Regal {
   readonly canvas: HTMLCanvasElement;
   show(items: Item[], at: number, options?: Options): void;
   /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */
   choose(index: number, down?: boolean): void;
   release(): void;
+  /** Klappt die gewählte Staffel auf, schreibt ihr Heft neu oder klappt sie ohne Angabe zu. */
+  unfold(page?: Page): void;
   /** Nachbar im Brett darüber oder darunter; am Rand nichts. */
   beside(index: number, dir: number): number | undefined;
   /** Welche Hülle an dieser Stelle des Bildes steht. */

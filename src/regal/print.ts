@@ -1,5 +1,5 @@
 // Was auf den Hüllen gedruckt ist: Rücken, Cover und die Farben dazu.
-import type { Case, Item } from "./types";
+import type { Case, Item, Page } from "./types";
 
 export type Ctx = CanvasRenderingContext2D;
 export interface Colors { main: string; accent: string }
@@ -315,4 +315,213 @@ export function plate(g: Ctx, text: string) {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(text, 48, 26, 80);
+}
+
+/** Gerechnetes Licht und Glanz auf einem Kunststoff beliebiger Farbe, siehe tools/regal/schale.py. */
+export function molded(g: Ctx, color: string, lit: HTMLImageElement, gloss: HTMLImageElement) {
+  const { width: w, height: h } = g.canvas;
+  g.clearRect(0, 0, w, h);
+  g.drawImage(lit, 0, 0, w, h);
+  g.globalCompositeOperation = "multiply";
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = "lighter";
+  g.drawImage(gloss, 0, 0, w, h);
+  // Multiplizieren füllt auch, was leer war.
+  g.globalCompositeOperation = "destination-in";
+  g.drawImage(lit, 0, 0, w, h);
+  g.globalCompositeOperation = "source-over";
+}
+
+/** Halbmesser auf der Scheibe, vom ganzen: Loch, Beginn des Spiegelrings und des Drucks. */
+export const HOLE = 0.128;
+const MIRROR = 0.298;
+export const PRINT = 0.386;
+/** Der Glanz der Scheibe bleibt stehen, wenn sie sich dreht; außer dem Spiegelring lässt er durchsehen. */
+export function glare(g: Ctx, picture: HTMLImageElement) {
+  const { width: w } = g.canvas;
+  g.drawImage(picture, 0, 0, w, w);
+  const image = g.getImageData(0, 0, w, w);
+  const d = image.data;
+  for (let y = 0; y < w; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const r = Math.hypot(x + 0.5 - w / 2, y + 0.5 - w / 2) / (w / 2);
+      const v = d[i] / 255;
+      if (r < HOLE || !d[i + 3]) d[i + 3] = 0;
+      else if (r < MIRROR) d[i + 3] = 255 * Math.min(1, 0.42 + Math.max(0, v - 0.24) * 1.6);
+      else if (r < PRINT) {
+        // Ein Hauch Regenbogen, wie ihn jede Scheibe zeigt.
+        const a = Math.atan2(y - w / 2, x - w / 2) * 3;
+        for (let k = 0; k < 3; k++) d[i + k] *= 0.88 + 0.1 * Math.cos(a + (k * Math.PI * 2) / 3);
+        d[i + 3] = 255;
+      } else if (r < 0.978) {
+        d[i + 3] = 255 * Math.max(0, Math.min(0.75, (v - 0.17) * 0.95));
+        d[i] = d[i + 1] = d[i + 2] = 255;
+      } else d[i + 3] *= 0.8;
+    }
+  }
+  g.putImageData(image, 0, 0);
+}
+
+/** Die bedruckte Seite der Scheibe. */
+export function disc(g: Ctx, item: Item, picture?: HTMLImageElement) {
+  const { width: w } = g.canvas;
+  const m = w / 2;
+  g.fillStyle = "#24242a";
+  g.fillRect(0, 0, w, w);
+  if (picture) {
+    const s = Math.max(w / picture.width, w / picture.height);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(picture, (w - picture.width * s) / 2, (w - picture.height * s) * 0.25, picture.width * s, picture.height * s);
+  }
+  const f = g.createLinearGradient(0, w * 0.6, 0, w);
+  f.addColorStop(0, "#0000");
+  f.addColorStop(0.5, "#000c");
+  g.fillStyle = f;
+  g.fillRect(0, w * 0.6, w, w * 0.4);
+  g.fillStyle = "#fff";
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.font = `${w * 0.085}px ${face("Bebas")}`;
+  g.fillText((item.label ?? item.name).toUpperCase(), m, w * 0.85, w * 0.5);
+  if (item.case.mark) mark(g, item.case.mark, m - w * 0.05, w * 0.875, w * 0.1, "#fff");
+}
+
+/** Fasern und Körnung, damit das Papier nicht wie ein Bildschirm aussieht. */
+export function grain(g: Ctx) {
+  const { width: w, height: h } = g.canvas;
+  const image = g.createImageData(w, h);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const v = Math.random();
+    image.data[i] = image.data[i + 1] = image.data[i + 2] = v > 0.5 ? 255 : 60;
+    image.data[i + 3] = Math.abs(v - 0.5) * 26;
+  }
+  g.putImageData(image, 0, 0);
+  g.lineWidth = 0.8;
+  for (let k = 0; k < 90; k++) {
+    const [x, y, a] = [Math.random() * w, Math.random() * h, Math.random() * 7];
+    g.strokeStyle = k % 2 ? "#6b523014" : "#ffffff24";
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9, x + Math.cos(a + 0.6) * 20, y + Math.sin(a + 0.6) * 20);
+    g.stroke();
+  }
+}
+
+/** So viele Folgen passen lesbar auf eine Seite. */
+const LINES = 10;
+/** Das Heft mit den Folgen; die gewählte ist mit Textmarker angestrichen. */
+export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLCanvasElement, clips: number[], picture?: HTMLImageElement) {
+  const { width: w, height: h } = g.canvas;
+  const sheen = g.createLinearGradient(0, 0, w, 0);
+  for (const [k, color] of [[0, "#dfd9cd"], [0.06, "#f1ece2"], [0.8, "#f4efe6"], [1, "#bdb6a8"]] as const) sheen.addColorStop(k, color);
+  g.fillStyle = sheen;
+  g.fillRect(0, 0, w, h);
+  const [left, right] = [w * 0.125, w * 0.94];
+  // Oben ein Streifen aus dem Szenenbild, darauf der Titel
+  const strip = 330;
+  g.fillStyle = "#23211f";
+  g.fillRect(0, 0, w, strip);
+  if (picture) {
+    const k = Math.max(w / picture.width, strip / picture.height);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(picture, 0, (strip - picture.height * k) * 0.22, picture.width * k, picture.height * k);
+    g.save();
+    // Das Bild ist höher als der Streifen, den Rest deckt wieder Papier.
+    g.fillStyle = sheen;
+    g.fillRect(0, strip, w, h - strip);
+    g.restore();
+  }
+  const dark = g.createLinearGradient(0, 0, 0, strip);
+  dark.addColorStop(0, "#0000");
+  dark.addColorStop(0.35, "#0002");
+  dark.addColorStop(1, "#000d");
+  g.fillStyle = dark;
+  g.fillRect(0, 0, w, strip);
+  g.textBaseline = "alphabetic";
+  g.textAlign = "left";
+  g.fillStyle = "#fff";
+  let size = 116;
+  do g.font = `${(size -= 4)}px ${face("Bebas")}, 'Noto Sans'`;
+  while (size > 60 && g.measureText(title.toUpperCase()).width > right - left);
+  g.fillText(title.toUpperCase(), left, strip - 88, right - left);
+  g.fillStyle = "#ffb27a";
+  g.font = `600 54px ${face("Barlow")}`;
+  g.fillText(`${label}  ·  ${lines.length} ${lines.length === 1 ? "Folge" : "Folgen"}`, left, strip - 28);
+
+  const top = strip + 26;
+  const row = (h - top - 60) / LINES;
+  const from = Math.max(0, Math.min(lines.length - LINES, at - Math.floor(LINES / 2)));
+  const type = Math.min(66, row * 0.62);
+  const cut = (text: string, room: number) => {
+    if (g.measureText(text).width <= room) return text;
+    let end = text.length;
+    while (end > 1 && g.measureText(`${text.slice(0, end)} …`).width > room) end--;
+    return `${text.slice(0, end).trimEnd()} …`;
+  };
+  lines.slice(from, from + LINES).forEach((line, k) => {
+    const y = top + row * (k + 0.5);
+    const on = from + k === at;
+    if (on) {
+      g.fillStyle = "#ff9b3d";
+      g.beginPath();
+      g.moveTo(left - 26, y - row * 0.4);
+      g.lineTo(right + 14, y - row * 0.44);
+      g.lineTo(right + 24, y + row * 0.38);
+      g.lineTo(left - 18, y + row * 0.43);
+      g.fill();
+    }
+    g.font = `${on ? 700 : 600} ${type}px ${face("Barlow")}, 'Noto Sans'`;
+    const base = y + type * 0.34;
+    g.fillStyle = on ? "#1d1a18" : "#8d8377";
+    g.textAlign = "right";
+    g.fillText(line.n, left + 62, base);
+    g.textAlign = "left";
+    g.fillStyle = on ? "#120f0d" : line.seen ? "#8d8377" : "#2a2623";
+    g.fillText(cut(line.text, right - left - 92 - 80), left + 92, base);
+    if (line.seen || line.part) {
+      g.strokeStyle = on ? "#120f0d" : "#8d8377";
+      g.lineWidth = 8;
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      g.beginPath();
+      const x = right - 52;
+      if (line.seen) {
+        g.moveTo(x, y);
+        g.lineTo(x + 16, y + 17);
+        g.lineTo(x + 46, y - 20);
+      } else {
+        // Angefangen: ein Kreis, so weit gezogen, wie geschaut ist.
+        g.arc(x + 24, y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.06, line.part!));
+      }
+      g.stroke();
+    }
+  });
+  g.fillStyle = "#8d8377";
+  const arrow = (y: number, dir: number) => {
+    g.beginPath();
+    g.moveTo(w / 2 - 20, y);
+    g.lineTo(w / 2 + 20, y);
+    g.lineTo(w / 2, y + 18 * dir);
+    g.fill();
+  };
+  if (from > 0) arrow(strip + 24, -1);
+  if (from + LINES < lines.length) arrow(h - 44, 1);
+  g.fillStyle = g.createPattern(fibers, "repeat")!;
+  g.fillRect(0, 0, w, h);
+  // Zum Knick hin biegt sich das Blatt weg, unter den Klammern liegt es im Schatten.
+  const bend = g.createLinearGradient(w * 0.86, 0, w, 0);
+  bend.addColorStop(0, "#0000");
+  bend.addColorStop(1, "#0004");
+  g.fillStyle = bend;
+  g.fillRect(w * 0.86, 0, w * 0.14, h);
+  for (const y of clips) {
+    const f = g.createRadialGradient(0, y + 12, 30, 0, y + 12, 160);
+    f.addColorStop(0, "#000c");
+    f.addColorStop(0.6, "#0006");
+    f.addColorStop(1, "#0000");
+    g.fillStyle = f;
+    g.fillRect(0, y - 170, 170, 360);
+  }
 }

@@ -267,12 +267,24 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rcard { position: absolute; top: 50%; width: 62vh; max-width: 46vw; padding: 3vh 3.2vh; border-radius: 1.6vh; z-index: 3; transform: translateY(-50%);
   background: linear-gradient(135deg, #0b0b0ff2, #0b0b0fd0); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rcard 420ms cubic-bezier(0.16, 0.84, 0.3, 1); }
 @keyframes hs-rcard { from { opacity: 0; transform: translateY(-46%); } }
-.hs-rcard.hs-fixed { right: 7vh; width: 58vh; animation-delay: 160ms; animation-fill-mode: backwards; }
+.hs-rside { position: absolute; top: 52.5%; max-height: 74vh; padding: 2.8vh 3vh; border-radius: 1.6vh; z-index: 3; display: flex; flex-direction: column; transform: translateY(-50%);
+  background: linear-gradient(135deg, #0b0b0fe8, #0b0b0fc4); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rside 380ms 220ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards; }
+@keyframes hs-rside { from { opacity: 0; transform: translate(-3vh, -50%); } }
+.hs-rpic { width: 100%; flex: 0 1 auto; min-height: 0; aspect-ratio: 16 / 9; max-height: 30vh; border-radius: 1.2vh; overflow: hidden; box-shadow: 0 1.5vh 5vh #000c, inset 0 0 0 0.12vh #fff2; }
+.hs-rpic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.hs-rside .hs-title { margin-top: 2.2vh; font-size: 4.2vh; text-wrap: balance; }
+.hs-rside .hs-episode { margin: 1vh 0 0; }
+.hs-rside .hs-meta { margin: 0.9vh 0 0; white-space: pre-wrap; }
+.hs-rside .hs-text { margin-top: 1.8vh; font-size: 2vh; -webkit-line-clamp: 5; max-width: none; flex: none; }
+.hs-rside .hs-critics { margin-top: 1.8vh; } .hs-rside .hs-critics div { padding: 0 2vh; } .hs-rside .hs-critics div:first-child { padding-left: 0; }
+.hs-rside .hs-critics b { font-size: 2.9vh; } .hs-rside .hs-critics span, .hs-rside .hs-critics em { font-size: 1.55vh; white-space: nowrap; }
+.hs-rbuttons { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 2.4vh; text-shadow: none; }
+.hs-rbuttons .hs-btn { white-space: pre; padding: 1.1vh 2.4vh; font-size: 2vh; }
+/* Hinter diesen Knöpfen steht das Regal, darum sind sie deckend. */
+.hs-rbuttons .hs-btn:not(.hs-main) { background: #3a3a42; }
 .hs-rcard .hs-title { font-size: 3.6vh; line-height: 1.18; text-wrap: balance; }
 .hs-rcard .hs-meta { margin: 1vh 0 0; }
 .hs-rcard .hs-text { margin-top: 1.4vh; font-size: 1.85vh; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; max-width: none; }
-.hs-rlines { margin-top: 1.4vh; font-size: 1.8vh; line-height: 1.75; color: #e2dbd5; }
-.hs-rlines div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Laufzeit und ES-DE öffnen ---------- */
 .hs-app { display: flex; align-items: center; gap: 1vh; margin-left: 0.4vh; padding: 0.4vh; border-radius: 1.2vh; font-size: 1.8vh; font-weight: 600; white-space: nowrap; }
