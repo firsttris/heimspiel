@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
 import { type Job, isJobRunning, startJob, started } from "./start";
-import type { App, Sort } from "./steam";
+import { type App, FRONT, type Sort, letterOf } from "./steam";
 
 declare const SteamClient: any;
 
@@ -247,7 +247,9 @@ function channelApp(ch: Channel, front: boolean, queue: string[], mixed = false)
 const byName = (a: Channel, b: Channel) => a.name.localeCompare(b.name, "de", { sensitivity: "base", numeric: true });
 const byFavOrder = (a: Channel, b: Channel) => (a.favOrder ?? 9999) - (b.favOrder ?? 9999) || byName(a, b);
 
-/** Favoriten in ihrer Reihenfolge, zuletzt Geschautes, dann der Rest; ohne Programm steht ein Sender hinten. */
+/** Das normale Fernsehen; die Reihenfolge dieser Sender kennt man, die übrigen Pakete stehen von A bis Z. */
+const FREE_TV = "dach";
+/** Favoriten in ihrer Reihenfolge, zuletzt Geschautes, das normale Fernsehen (ohne Programm weiter hinten), dann alle übrigen. */
 function arrange(sub: TvSub, sort: Sort): { ordered: Channel[]; front: Set<string> } {
   const filtered = channels.filter((c) => (sub === "all" ? true : sub === "favorites" ? c.favorite : c.pack === sub));
   let ordered: Channel[];
@@ -257,11 +259,25 @@ function arrange(sub: TvSub, sort: Sort): { ordered: Channel[]; front: Set<strin
   } else {
     const favs = filtered.filter((c) => c.favorite).sort(byFavOrder);
     const recent = filtered.filter((c) => !c.favorite && c.last > 0).sort((a, b) => b.last - a.last);
-    const rest = filtered.filter((c) => !c.favorite && !c.last).sort((a, b) => Number(!a.now) - Number(!b.now));
+    const rest = filtered.filter((c) => !c.favorite && !c.last).sort((a, b) => Number(a.pack !== FREE_TV) - Number(b.pack !== FREE_TV) || (a.pack === FREE_TV ? Number(!a.now) - Number(!b.now) : byName(a, b)));
     frontSet = new Set([...favs, ...recent].map((c) => c.id));
     ordered = [...favs, ...recent, ...rest];
   }
+  // Pluto und Samsung haben viele Sender beide.
+  const seen = new Set<string>();
+  if (sub === "all") ordered = ordered.filter((c) => !seen.has(c.name.toLowerCase()) && seen.add(c.name.toLowerCase()));
   return { ordered, front: frontSet };
+}
+/** Wohin L2 und R2 springen: je Gruppe die Zeile, in der sie beginnt. Eine einzige Gruppe ist keine. */
+export function tvGroups(sub: TvSub, sort: Sort): { id: string; row: number }[] {
+  const { ordered, front } = arrange(sub, sort);
+  const found = new Map<string, number>();
+  ordered.forEach((c, row) => {
+    const id = front.has(c.id) ? FRONT : sort === "recent" && c.pack === FREE_TV ? "TV" : letterOf(c.name);
+    if (!found.has(id)) found.set(id, row);
+  });
+  const groups = [...found].map(([id, row]) => ({ id, row }));
+  return groups.some((g) => g.id !== FRONT && g.id !== "TV") ? groups : [];
 }
 export const tvChannels = (sub: TvSub, sort: Sort) => arrange(sub, sort).ordered;
 export function tvApps(sub: TvSub, sort: Sort): App[] {

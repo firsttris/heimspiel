@@ -1,10 +1,11 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { onUp, upward } from "./Bar";
 import { Art, Btn } from "./common";
 import { Ghosts, Items, Jump, Layout, frame } from "./Items";
 import { Side } from "./Side";
-import { App, actionLabel, coverUrls, heroUrls, logoUrls, openDetails, play, statusText } from "./steam";
+import { App, FRONT, actionLabel, coverUrls, heroUrls, letterOf, logoUrls, openDetails, play, statusText } from "./steam";
 import { CSS } from "./styles";
 
 /** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
@@ -26,12 +27,6 @@ export function useLayout<T extends string = Layout>(area: string, pair: readonl
   return [layout, toggle];
 }
 
-const FRONT = "★";
-const letterOf = (name: string) => {
-  const c = name.trim().normalize("NFD")[0]?.toUpperCase() ?? "#";
-  return /[A-Z]/.test(c) ? c : "#";
-};
-
 interface Props {
   apps: App[];
   /** Ändert sich, wenn die Auswahl neu beginnt; der Fokus springt dann auf `start`. */
@@ -47,6 +42,8 @@ interface Props {
   layoutLabel?: string;
   onPick: (appid: number) => void;
   onSort?: () => void;
+  /** Was Y tut, wenn nicht sortieren. */
+  sortLabel?: string;
   onButtonDown: (e: GamepadEvent) => void;
   /** Weitere Tasten für Steams Leiste unten. */
   hints?: Record<number, string>;
@@ -59,10 +56,12 @@ interface Props {
   stars?: boolean;
   /** Es wird gerade getippt: kein großes Bild, die Treffer stehen über der Bildschirmtastatur. */
   typing?: boolean;
+  /** Mit Leiste darüber: B und Hoch führen hinauf. */
+  home?: boolean;
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
 
@@ -139,7 +138,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
             <Art className="hs-logo" key={app.appid} urls={logoUrls(app)} fallback={<div className="hs-title">{app.display_name}</div>} />
             <div className="hs-meta">{statusText(app)}</div>
             {text && <div className="hs-text">{text}</div>}
-            <Focusable className="hs-buttons" flow-children="row">
+            <Focusable className="hs-buttons" flow-children="row" {...(home ? { ...upward, onGamepadDirection: onUp } : {})}>
               <Btn main onActivate={() => play(app)}>{actionLabel(app)}</Btn>
               {!app.own?.direct && <Btn onActivate={() => openDetails(app)}>Details</Btn>}
             </Focusable>
@@ -148,7 +147,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
         {apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
-          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout, layoutLabel, stars }} passive={typing} start={app?.appid ?? start} onPick={pick} />
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars, home }} passive={typing} start={app?.appid ?? start} onPick={pick} />
         )}
       </Focusable>
     </div>

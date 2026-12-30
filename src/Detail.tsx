@@ -7,6 +7,7 @@ import { RomPage } from "./ConsolePage";
 import { FilmPage } from "./FilmPage";
 import { GamePage, useInfo } from "./GamePage";
 import { Home } from "./Home";
+import { MediathekPage } from "./MediathekPage";
 import { TvPage } from "./TvPage";
 import { place } from "./konsolen";
 import { entryOf } from "./laufzeit";
@@ -98,6 +99,7 @@ export function DetailPage({ original }: { original: ReactNode }) {
   // Steam springt beim Start auf den Sammeleintrag; gemeint ist, was darin läuft.
   if (app?.display_name === ROM_LAUNCHER && started.page === "film") return <FilmPage />;
   if (app?.display_name === ROM_LAUNCHER && started.page === "tv") return tvPlace.guide ? <Home /> : <TvPage />;
+  if (app?.display_name === ROM_LAUNCHER && started.page === "mediathek") return <MediathekPage />;
   if (app?.display_name === ROM_LAUNCHER && place.rom) return <RomPage />;
   if (!app || steamFor === appid) return <>{original}</>;
   return <Detail key={appid} app={app} onSteamPage={() => setSteamFor(appid)} />;

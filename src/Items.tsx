@@ -1,6 +1,7 @@
 import { Focusable } from "@decky/ui";
 import { CSSProperties, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
 import { App, badge, coverUrls, isFavorite, isLauncher, isPlayable, openDetails, play } from "./steam";
 
@@ -21,6 +22,7 @@ const RETRY_MS = [40, 160];
 
 interface Actions {
   onSort?: () => void;
+  sortLabel?: string;
   onLayout?: () => void;
   layoutLabel?: string;
   /** Favoriten mit Stern markieren. */
@@ -33,7 +35,7 @@ interface ItemProps extends Actions {
   navs: Map<number, any>;
 }
 
-const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, layoutLabel, stars }: ItemProps) {
+const Item = memo(function Item({ app, layout, first, navs, onSort, sortLabel, onLayout, layoutLabel, stars }: ItemProps) {
   const nav = useRef<any>(null);
   useLayoutEffect(() => {
     navs.set(app.appid, nav);
@@ -46,7 +48,7 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
   const tile = list ? undefined : app.own?.tile;
   return (
     <Focusable
-      className={`${list ? "hs-row" : "hs-card"} ${isPlayable(app) ? "" : "hs-off"} ${color && !list ? "hs-console" : ""} ${tile ? "hs-tiled" : ""}`}
+      className={`${list ? "hs-row" : "hs-card"} ${isPlayable(app) ? "" : "hs-off"} ${color && !list ? "hs-console" : ""} ${tile ? "hs-tiled" : ""} ${app.own?.caption && !list ? "hs-capped" : ""}`}
       style={color || tile ? ({ "--hs-tile": color ?? tile } as CSSProperties) : undefined}
       focusClassName={FOCUSED}
       noFocusRing
@@ -56,12 +58,13 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
       onSecondaryButton={direct || !isPlayable(app) ? undefined : () => play(app)}
       onSecondaryActionDescription={direct || !isPlayable(app) ? undefined : "Direkt starten"}
       onOptionsButton={onSort}
-      onOptionsActionDescription={onSort && "Sortieren"}
+      onOptionsActionDescription={onSort && (sortLabel ?? "Sortieren")}
       onMenuButton={onLayout}
       onMenuActionDescription={onLayout && (layoutLabel ?? (list ? "Als Raster" : "Als Liste"))}
       {...({ "data-appid": app.appid, navRef: nav } as any)}
     >
       {list ? <span className="hs-name">{app.display_name}{app.own?.note && <small>{app.own.note}</small>}</span> : <Art urls={coverUrls(app)} wait={<div className="hs-noart hs-wait">{app.display_name}</div>} fallback={<div className="hs-noart">{app.display_name}</div>} />}
+      {!list && app.own?.caption && <div className="hs-cap"><b>{app.own.caption}</b></div>}
       {tag && <div className="hs-badge">{tag}</div>}
       {app.own?.progress !== undefined && <div className="hs-bar hs-stand"><i style={{ width: `${100 * app.own.progress}%` }} /></div>}
     </Focusable>
@@ -99,11 +102,13 @@ interface Props extends Actions {
   loading?: boolean;
   /** Den Fokus nicht holen, weil gerade getippt wird. */
   passive?: boolean;
+  /** Mit Leiste darüber: B und Hoch führen hinauf. */
+  home?: boolean;
   onPick: (appid: number) => void;
 }
 
 /** Raster oder Liste. Gezeichnet werden nur die Reihen um das gewählte Spiel, auch bei Tausenden bleibt es flott. */
-export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, onLayout, layoutLabel, stars, passive }: Props) {
+export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, sortLabel, onLayout, layoutLabel, stars, passive, home }: Props) {
   const indexOf = (appid?: number) => Math.max(0, apps.findIndex((a) => a.appid === appid));
   const [picked, setPicked] = useState(() => apps[indexOf(start)].appid);
   const [size, setSize] = useState<{ cols: number; row: number }>();
@@ -111,9 +116,14 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
   const root = useRef<HTMLDivElement>(null);
   const navs = useRef(new Map<number, any>()).current;
   /** Das Spiel, das den Fokus bekommen soll; bis dahin zählen andere Fokuswechsel nicht. */
-  const want = useRef<number | undefined>(passive ? undefined : picked);
+  const want = useRef<number | undefined>(passive || (home && bar.held) ? undefined : picked);
   const report = useRef(onPick);
   report.current = onPick;
+
+  useContent(() => {
+    const el = root.current?.querySelector<HTMLElement>(`[data-appid="${picked}"]`);
+    if (el) navs.get(picked)?.current?.TakeFocus?.();
+  });
 
   const lastJump = useRef(jump?.n);
   if (jump && jump.n !== lastJump.current) {
@@ -151,6 +161,7 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
         if (!appid || !item.classList.contains(FOCUSED)) continue;
         if (want.current !== undefined && want.current !== appid) continue;
         want.current = undefined;
+        bar.held = false;
         setPicked(appid);
         report.current(appid);
         scrollTo(el, item);
@@ -188,11 +199,12 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
     <Focusable
       {...frame(layout, ratio, apps.length <= FEW && !loading)}
       flow-children={layout === "list" ? "column" : "grid"}
+      {...(home ? { ...upward, onGamepadDirection: layout === "list" && indexOf(picked) === 0 ? onUp : undefined } : {})}
       ref={root}
     >
       {from > 0 && size && <div style={{ gridColumn: "1 / -1", height: `calc(${from * size.row}px - var(--hs-gap))` }} />}
       {(size ? shown : apps.slice(0, 1)).map((a) => (
-        <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} onLayout={onLayout} layoutLabel={layoutLabel} stars={stars} />
+        <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} sortLabel={sortLabel} onLayout={onLayout} layoutLabel={layoutLabel} stars={stars} />
       ))}
       {loading && <Ghosts layout={layout} />}
     </Focusable>

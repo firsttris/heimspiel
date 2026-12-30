@@ -53,6 +53,8 @@ export interface Own {
   color?: string;
   /** Hintergrund für ein Cover, das nicht ins hochkante Format passt; es wird dann ganz gezeigt. */
   tile?: string;
+  /** Steht auf der Kachel, wenn das Bild den Titel nicht zeigt. */
+  caption?: string;
   direct: boolean;
   favorite?: boolean;
   /** Steht vor dem Alphabet: zuletzt gespielt oder Favorit. */
