@@ -18,6 +18,7 @@ import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsole
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { MEDIATHEK_ROUTE, startMediathek, stopMediathek } from "./mediathek";
 import { watchLaunchers } from "./steam";
+import { StreamingConfig, setupStreaming } from "./streaming";
 import { TV_GUIDE_ROUTE, TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 
 const KEY = "heimspiel-aus";
@@ -101,6 +102,28 @@ function LiveTv() {
   );
 }
 
+/** Aktivierte Streaming-Kacheln (YouTube/VacuumTube und Kiosk-Browser). */
+function Streaming() {
+  const [cfg, setCfg] = useState<StreamingConfig>();
+  useEffect(() => {
+    setupStreaming(null).then(setCfg, (e) => console.error("[heimspiel]", e));
+  }, []);
+  const toggle = (id: string, on: boolean) => {
+    if (!cfg) return;
+    const next = on ? [...new Set([...cfg.services, id])] : cfg.services.filter((s) => s !== id);
+    setupStreaming(next).then(setCfg, (e) => console.error("[heimspiel]", e));
+  };
+  return (
+    <PanelSection title="Streaming">
+      {cfg?.available.map((s) => (
+        <PanelSectionRow key={s.id}>
+          <ToggleField label={s.name} description={s.note} checked={cfg.services.includes(s.id)} onChange={(v) => toggle(s.id, v)} />
+        </PanelSectionRow>
+      ))}
+    </PanelSection>
+  );
+}
+
 function Panel() {
   const [on, setOn] = useState(!localStorage.getItem(KEY));
   return (
@@ -133,7 +156,7 @@ export default definePlugin(() => {
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
-    content: <><Panel /><Namarr /><LiveTv /></>,
+    content: <><Panel /><Namarr /><LiveTv /><Streaming /></>,
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();

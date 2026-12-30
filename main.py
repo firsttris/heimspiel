@@ -455,6 +455,15 @@ class Plugin:
     async def mediathek_launch(self, item_id: str, again: bool = False) -> dict:
         return await self._console(launch, self.service, "mediathek_launch", item_id, again)
 
+    async def streaming_list(self) -> dict:
+        return await self._console(self.service.call, "streaming_list")
+
+    async def streaming_launch(self, service_id: str) -> dict:
+        return await self._console(launch, self.service, "streaming_launch", service_id)
+
+    async def streaming_setup(self, services: list | None) -> dict:
+        return await self._console(self.service.call, "streaming_setup", services)
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 

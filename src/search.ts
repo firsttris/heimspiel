@@ -5,6 +5,7 @@ import { searchableFilms } from "./filme";
 import { pseudo, searchRoms } from "./konsolen";
 import { searchMediathek } from "./mediathek";
 import { App, appsFor, isPlayable } from "./steam";
+import { searchableStreaming } from "./streaming";
 import { searchableChannels } from "./tv";
 
 declare const searchstore: any;
@@ -36,7 +37,7 @@ export async function search(text: string): Promise<Hits> {
   const wanted = words(text);
   if (!wanted) return { text, apps: [], count: 0 };
   const own = new Map<number, App>();
-  for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name"), ...searchableFilms(), ...searchableChannels()]) own.set(a.appid, a);
+  for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name"), ...searchableFilms(), ...searchableChannels(), ...searchableStreaming()]) own.set(a.appid, a);
   const found = [...own.values()].filter((a) => rank(words(a.display_name), wanted) !== undefined);
   const [roms, mediathek] = await Promise.all([
     searchRoms(text).catch((e) => ({ apps: [] as App[], count: 0, error: e instanceof Error ? e.message : String(e) })),

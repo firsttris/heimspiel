@@ -11,6 +11,7 @@ import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, selectMediathekChanne
 import { field } from "./search";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
+import { loadStreaming, streamingApps, useStreaming } from "./streaming";
 import { TV_GUIDE_ROUTE, TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
@@ -29,7 +30,7 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
   if (view === "films") return filmApps(sub as FilmSub, sort);
-  if (view === "tv") return sub === "mediathek" ? mediathekApps(sort) : tvApps(sub as TvSub, sort);
+  if (view === "tv") return sub === "mediathek" ? mediathekApps(sort) : sub === "streaming" ? streamingApps(sort) : tvApps(sub as TvSub, sort);
   if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
   return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
 }
@@ -48,6 +49,7 @@ export function Home() {
   const films = useFilme();
   const tv = useTv();
   const mediathek = useMediathek();
+  const streaming = useStreaming();
   const views = VIEWS.filter((v) => (v.id !== "films" || films.set) && (v.id !== "tv" || tv.set));
   memory.view = view;
   memory.sort = sort;
@@ -58,6 +60,7 @@ export function Home() {
     if (!ready || isMixed(memory.view)) void loadConsoles(ready);
     void loadFilms(memory.view === "films");
     void loadTv(memory.view === "tv");
+    void loadStreaming();
     if (memory.view === "tv" && subOf("tv") === "mediathek") void loadMediathek(true);
     // Die nächste Suche fängt leer an.
     field.set("");
@@ -70,7 +73,7 @@ export function Home() {
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, version, films.version, tv.version, mediathek.version, apps.length === 0]);
+  }, [view, sort, sub, entries, version, films.version, tv.version, mediathek.version, streaming.version, apps.length === 0]);
 
   const show = useCallback((v: ViewId, next: Sub = subOf(v)) => {
     memory.appid = undefined;
@@ -82,6 +85,7 @@ export function Home() {
     if (v === "tv") {
       void loadTv();
       if (next === "mediathek") void loadMediathek();
+      if (next === "streaming") void loadStreaming();
     }
     if (v === "consoles" || isMixed(v)) void loadConsoles();
   }, []);
@@ -147,12 +151,14 @@ export function Home() {
       )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && films.error && <div className="hs-warn hs-under">{films.error}</div>}
-      {view === "tv" && sub !== "mediathek" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
+      {view === "tv" && sub !== "mediathek" && sub !== "streaming" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
       {view === "tv" && sub === "mediathek" && mediathek.error && <div className="hs-warn hs-under">{mediathek.error}</div>}
+      {view === "tv" && sub === "streaming" && streaming.error && <div className="hs-warn hs-under">{streaming.error}</div>}
     </>
   );
   const consoles = view === "consoles";
   const recent = view === "recent";
+  const tvWaiting = sub === "mediathek" ? mediathek.waiting : sub === "streaming" ? streaming.waiting : tv.waiting;
   // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
   const early = isMixed(view) && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
@@ -160,7 +166,7 @@ export function Home() {
     <Browse
       apps={early ? [] : apps}
       gridKey={`${view}-${sort}-${sub}-${sub === "mediathek" ? mediathek.channel : ""}`}
-      letters={!consoles && !recent}
+      letters={!consoles && !recent && !(view === "tv" && sub === "streaming")}
       front={frontFor(view, sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : view === "tv" ? tvLayout : layout}
       onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : view === "tv" ? toggleTvLayout : toggleLayout}
@@ -171,7 +177,7 @@ export function Home() {
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : view === "tv" ? "Bereich wechseln" : "Store wechseln" } : undefined}
       stars={view !== "favorites"}
-      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && (sub === "mediathek" ? mediathek.waiting : tv.waiting))}
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && tvWaiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : view === "tv" ? 1.35 : undefined}
       tabs={tabs}
