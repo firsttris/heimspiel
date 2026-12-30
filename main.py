@@ -422,6 +422,21 @@ class Plugin:
     async def film_setup(self, url: str | None, token: str | None) -> dict:
         return await self._console(self.service.call, "film_setup", url, token)
 
+    async def tv_channels(self, cached: bool, force: bool = False) -> dict:
+        return await self._console(self.service.call, "tv_channels", cached, force)
+
+    async def tv_channel(self, channel_id: str) -> dict:
+        return await self._console(self.service.call, "tv_channel", channel_id)
+
+    async def tv_favorite(self, channel_id: str, on: bool) -> dict:
+        return await self._console(self.service.call, "tv_favorite", channel_id, on)
+
+    async def tv_launch(self, channel_id: str, queue_ids: list | None = None) -> dict:
+        return await self._console(launch, self.service, "tv_launch", channel_id, queue_ids)
+
+    async def tv_setup(self, packs: list | None, custom_url: str | None, custom_epg: str | None) -> dict:
+        return await self._console(self.service.call, "tv_setup", packs, custom_url, custom_epg)
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 

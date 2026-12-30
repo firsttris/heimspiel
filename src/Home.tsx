@@ -10,6 +10,7 @@ import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { field } from "./search";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
+import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
 const RECENT_MAX = 30;
@@ -27,6 +28,7 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
   if (view === "films") return filmApps(sub as FilmSub, sort);
+  if (view === "tv") return tvApps(sub as TvSub, sort);
   if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
   return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
 }
@@ -38,11 +40,13 @@ export function Home() {
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
   const [layout, toggleLayout] = useLayout("start");
   const [filmLayout, toggleFilmLayout] = useLayout("filme");
+  const [tvLayout, toggleTvLayout] = useLayout("tv");
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
   const { version, error, ready, waiting: readingConsoles } = useKonsolen();
   const films = useFilme();
-  const views = films.set ? VIEWS : VIEWS.filter((v) => v.id !== "films");
+  const tv = useTv();
+  const views = VIEWS.filter((v) => (v.id !== "films" || films.set) && (v.id !== "tv" || tv.set));
   memory.view = view;
   memory.sort = sort;
   memory.subs[view] = sub;
@@ -51,18 +55,19 @@ export function Home() {
   useEffect(() => {
     if (!ready || isMixed(memory.view)) void loadConsoles(ready);
     void loadFilms(memory.view === "films");
+    void loadTv(memory.view === "tv");
     // Die nächste Suche fängt leer an.
     field.set("");
   }, []);
 
   // Liste aktuell halten; nur neu zeichnen, wenn sich wirklich etwas geändert hat.
   useEffect(() => {
-    const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}:${a.own?.status}:${a.own?.progress}:${a.own?.seen}`).join();
+    const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}:${a.own?.status}:${a.own?.progress}:${a.own?.seen}:${a.own?.favorite}`).join();
     const refresh = () => setApps((old) => ((next) => (key(next) === key(old) ? old : next))(listFor(view, sort, sub)));
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, version, films.version, apps.length === 0]);
+  }, [view, sort, sub, entries, version, films.version, tv.version, apps.length === 0]);
 
   const show = useCallback((v: ViewId, next: Sub = subOf(v)) => {
     memory.appid = undefined;
@@ -71,6 +76,7 @@ export function Home() {
     setSub(next);
     if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
     if (v === "films") void loadFilms();
+    if (v === "tv") void loadTv();
     if (v === "consoles" || isMixed(v)) void loadConsoles();
   }, []);
   const toggleSort = useCallback(() => {
@@ -78,7 +84,7 @@ export function Home() {
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "stores" ? subsFor() : view === "films" ? FILM_SUBS : [];
+  const subs = view === "stores" ? subsFor() : view === "films" ? FILM_SUBS : view === "tv" ? tvSubs() : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
@@ -115,6 +121,7 @@ export function Home() {
       )}
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && films.error && <div className="hs-warn hs-under">{films.error}</div>}
+      {view === "tv" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
     </>
   );
   const consoles = view === "consoles";
@@ -128,18 +135,18 @@ export function Home() {
       gridKey={`${view}-${sort}-${sub}`}
       letters={!consoles && !recent}
       front={frontFor(view, sort, sub)}
-      layout={consoles ? "grid" : view === "films" ? filmLayout : layout}
-      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : toggleLayout}
+      layout={consoles ? "grid" : view === "films" ? filmLayout : view === "tv" ? tvLayout : layout}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : view === "tv" ? toggleTvLayout : toggleLayout}
       layoutLabel={consoles ? "Als Karussell" : undefined}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : toggleSort}
       onButtonDown={onButtonDown}
-      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : "Store wechseln" } : undefined}
+      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? "Filme oder Serien" : view === "tv" ? "Paket wechseln" : "Store wechseln" } : undefined}
       stars={view !== "favorites"}
-      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting)}
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && tv.waiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
-      ratio={consoles ? 1 : undefined}
+      ratio={consoles ? 1 : view === "tv" ? 1.35 : undefined}
       tabs={tabs}
     />
   );

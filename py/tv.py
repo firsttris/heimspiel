@@ -1,0 +1,574 @@
+"""Live-TV aus öffentlichen M3U-Listen und XMLTV-EPG: Senderliste, Programm und Startbefehl für sender.py."""
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import ssl
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from konsolen import Fehler
+
+TIMEOUT_S = 20
+LIST_MAX_AGE_S = 6 * 3600
+EPG_MAX_AGE_S = 3 * 3600
+EPG_PAST_S = 3600
+EPG_FUTURE_S = 18 * 3600
+
+# Vorkonfigurierte, kostenlose und freie IPTV-Pakete.
+PACKS = [
+    {
+        "id": "dach",
+        "label": "DACH Free-TV",
+        "badge": "Free-TV",
+        "color": "#2b5c8f",
+        "default": True,
+        "sources": [
+            {"url": "https://raw.githubusercontent.com/jnk22/kodinerds-iptv/master/iptv/kodi/kodi_tv_main.m3u"},
+            {"url": "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_germany.m3u8", "group": "Deutschland"},
+            {"url": "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_austria.m3u8", "group": "Österreich"},
+            {"url": "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_switzerland.m3u8", "group": "Schweiz"},
+        ],
+        "epg": "https://iptv-epg.org/files/epg-de.xml.gz",
+    },
+    {
+        "id": "pluto",
+        "label": "Pluto TV (DE)",
+        "badge": "Pluto",
+        "color": "#7c3aed",
+        "default": True,
+        "sources": [
+            {"url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_all.m3u", "filter_group": "Germany", "group": "Pluto TV"},
+        ],
+        "epg": "https://github.com/matthuisman/i.mjh.nz/raw/master/PlutoTV/de.xml.gz",
+    },
+    {
+        "id": "samsung",
+        "label": "Samsung TV Plus (DE)",
+        "badge": "Samsung",
+        "color": "#1d4ed8",
+        "default": True,
+        "sources": [
+            {"url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_all.m3u", "filter_group": "Germany", "group": "Samsung TV Plus"},
+        ],
+        "epg": "https://github.com/matthuisman/i.mjh.nz/raw/master/SamsungTVPlus/de.xml.gz",
+    },
+    {
+        "id": "plex",
+        "label": "Plex Live TV (EN)",
+        "badge": "Plex",
+        "color": "#ca8a04",
+        "default": False,
+        "sources": [
+            {"url": "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plex_all.m3u", "filter_group": "United Kingdom", "group": "Plex Live"},
+        ],
+        "epg": "https://github.com/matthuisman/i.mjh.nz/raw/master/Plex/gb.xml.gz",
+    },
+    {
+        "id": "music",
+        "label": "Musik-TV",
+        "badge": "Musik",
+        "color": "#db2777",
+        "default": False,
+        "sources": [
+            {"url": "https://iptv-org.github.io/iptv/categories/music.m3u", "group": "Musik-TV"},
+        ],
+    },
+    {
+        "id": "news",
+        "label": "Welt-News",
+        "badge": "News",
+        "color": "#dc2626",
+        "default": False,
+        "sources": [
+            {"url": "https://iptv-org.github.io/iptv/categories/news.m3u", "group": "Welt-News"},
+        ],
+    },
+    {
+        "id": "radio",
+        "label": "Radio (DE)",
+        "badge": "Radio",
+        "color": "#0d9488",
+        "default": False,
+        "sources": [
+            {"url": "https://raw.githubusercontent.com/jnk22/kodinerds-iptv/master/iptv/kodi/kodi_radio.m3u", "group": "Radio"},
+        ],
+    },
+]
+
+ATTR = re.compile(r'([\w-]+)="([^"]*)"')
+NORM = re.compile(r"\b(hd|sd|uhd|fhd|4k|de|at|ch)\b|[^a-z0-9]+")
+XMLTV_TIME = re.compile(r"^(\d{14})(?:\s*([+-]\d{4}))?")
+SSL_BUNDLES = ("/etc/ssl/cert.pem", "/etc/pki/tls/cert.pem", "/etc/ssl/certs/ca-certificates.crt")
+
+
+def _ssl_context():
+    cafile = next((b for b in SSL_BUNDLES if os.path.exists(b)), None)
+    return ssl.create_default_context(cafile=cafile)
+
+
+def _download(url: str, limit: int = 40_000_000) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_ssl_context()) as r:
+        return r.read(limit)
+
+
+def _read(path: str, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write(path: str, value, mode: int = 0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(os.open(path + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False)
+    os.replace(path + ".neu", path)
+
+
+def _norm_name(name: str) -> str:
+    return NORM.sub("", name.lower())
+
+
+def _channel_id(pack: str, tvg_id: str, name: str, url: str) -> str:
+    key = f"{pack}:{tvg_id or _norm_name(name) or url}"
+    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+
+
+def parse_m3u(text: str, pack: str, badge: str, color: str, filter_group: str | None = None, default_group: str | None = None) -> tuple[list[dict], str | None]:
+    """Liest eine M3U/M3U8-Playlist; gibt (Senderliste, optionale EPG-URL aus dem Header) zurück."""
+    channels: list[dict] = []
+    epg_url: str | None = None
+    pending: dict | None = None
+    headers: dict[str, str] = {}
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#EXTM3U"):
+            attrs = dict(ATTR.findall(line))
+            found = attrs.get("url-tvg") or attrs.get("x-tvg-url") or ""
+            # Manche Header nennen mehrere URLs mit Komma; die erste reicht als Rückfall.
+            first = found.split(",")[0].strip()
+            if first.startswith("http"):
+                epg_url = first
+            continue
+        if line.startswith("#EXTINF"):
+            attrs = dict(ATTR.findall(line))
+            _, _, title = line.partition(",")
+            name = (title.strip() or attrs.get("tvg-name", "").strip())
+            # Marker aus Free-TV (Ⓖ, Ⓢ, Ⓨ) aus dem Anzeigenamen entfernen, falls vorhanden.
+            name = re.sub(r"\s*[ⒼⓈⓎ]+\s*$", "", name).strip()
+            group = attrs.get("group-title", "").strip()
+            if filter_group and group.lower() != filter_group.lower():
+                pending = None
+                headers = {}
+                continue
+            pending = {
+                "name": name,
+                "tvgId": attrs.get("tvg-id", "").strip(),
+                "logo": attrs.get("tvg-logo", "").strip() or None,
+                "group": default_group or (group.split(";")[0].strip() if group else badge),
+                "pack": pack,
+                "badge": badge,
+                "color": color,
+                "radio": attrs.get("radio", "").lower() == "true" or pack == "radio",
+            }
+            headers = {}
+            continue
+        if line.startswith("#EXTVLCOPT:"):
+            opt = line[len("#EXTVLCOPT:"):]
+            if opt.startswith("http-user-agent="):
+                headers["user-agent"] = opt.split("=", 1)[1]
+            elif opt.startswith("http-referrer="):
+                headers["referrer"] = opt.split("=", 1)[1]
+            continue
+        if line.startswith("#"):
+            continue
+        if pending and pending["name"] and line.startswith(("http://", "https://")):
+            url = line
+            ch = {
+                **pending,
+                "id": _channel_id(pack, pending["tvgId"], pending["name"], url),
+                "url": url,
+            }
+            if headers:
+                ch["headers"] = headers
+            channels.append(ch)
+        pending = None
+        headers = {}
+
+    return channels, epg_url
+
+
+def _xmltv_ts(raw: str) -> int | None:
+    m = XMLTV_TIME.match(raw.strip())
+    if not m:
+        return None
+    dt = datetime.strptime(m.group(1), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    tz = m.group(2)
+    if tz:
+        sign = 1 if tz[0] == "+" else -1
+        offset = sign * (int(tz[1:3]) * 3600 + int(tz[3:5]) * 60)
+        return int(dt.timestamp()) - offset
+    return int(dt.timestamp())
+
+
+def parse_xmltv(data: bytes, wanted_ids: set[str], now: float | None = None) -> dict[str, list[dict]]:
+    """Liest XMLTV (auch gzip-komprimiert) im Stream und behält nur Sendungen der aktiven Sender im Zeitfenster."""
+    if not wanted_ids:
+        return {}
+    if data[:2] == b"\x1f\x8b":
+        stream = gzip.GzipFile(fileobj=io.BytesIO(data))
+    else:
+        stream = io.BytesIO(data)
+
+    now = now or time.time()
+    lo, hi = int(now - EPG_PAST_S), int(now + EPG_FUTURE_S)
+    out: dict[str, list[dict]] = {}
+    wanted_lower = {i.lower(): i for i in wanted_ids}
+
+    with stream:
+        for _, elem in ET.iterparse(stream, events=("end",)):
+            if elem.tag != "programme":
+                if elem.tag in ("channel", "tv"):
+                    elem.clear()
+                continue
+            ch_raw = elem.attrib.get("channel", "")
+            ch_key = wanted_lower.get(ch_raw.lower())
+            if ch_key:
+                start = _xmltv_ts(elem.attrib.get("start", ""))
+                stop = _xmltv_ts(elem.attrib.get("stop", ""))
+                if start and stop and stop > lo and start < hi:
+                    title = (elem.findtext("title") or "").strip()
+                    if title:
+                        desc = (elem.findtext("desc") or "").strip()
+                        entry = {"start": start, "stop": stop, "title": title}
+                        if desc:
+                            entry["desc"] = desc[:320]
+                        out.setdefault(ch_key, []).append(entry)
+            elem.clear()
+
+    for items in out.values():
+        items.sort(key=lambda p: p["start"])
+    return out
+
+
+class Tv:
+    def __init__(self, home: str, runtime: str, settings: str):
+        self.home = home
+        self.config_path = os.path.join(settings, "tv.json")
+        self.favorites_path = os.path.join(settings, "tv-favoriten.json")
+        self.cache_path = os.path.join(runtime, "tv.json")
+        self.epg_path = os.path.join(runtime, "tv-epg.json")
+        self.played_path = os.path.join(runtime, "tv-gesehen.json")
+        self.last_path = os.path.join(runtime, "tv-zuletzt.json")
+        self._lock = threading.Lock()
+        self._epg_loading = False
+
+    def _config(self) -> dict:
+        saved = _read(self.config_path, {})
+        defaults = [p["id"] for p in PACKS if p["default"]]
+        packs = saved.get("packs") if isinstance(saved.get("packs"), list) else defaults
+        return {
+            "packs": [p for p in packs if any(x["id"] == p for x in PACKS)],
+            "customUrl": (saved.get("customUrl") or "").strip(),
+            "customEpg": (saved.get("customEpg") or "").strip(),
+        }
+
+    def setup(self, packs: list[str] | None = None, custom_url: str | None = None, custom_epg: str | None = None) -> dict:
+        """Liest oder speichert aktivierte Pakete und eigene M3U-/EPG-Adressen."""
+        cfg = self._config()
+        changed = False
+        if packs is not None:
+            cfg["packs"] = [p for p in packs if any(x["id"] == p for x in PACKS)]
+            changed = True
+        if custom_url is not None:
+            cfg["customUrl"] = custom_url.strip()
+            changed = True
+        if custom_epg is not None:
+            cfg["customEpg"] = custom_epg.strip()
+            changed = True
+        if changed:
+            _write(self.config_path, cfg)
+            # Cache ungültig machen, damit der nächste Abruf sofort die neue Auswahl lädt.
+            for p in (self.cache_path, self.epg_path):
+                if os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+        return {
+            **cfg,
+            "available": [{"id": p["id"], "label": p["label"], "badge": p["badge"]} for p in PACKS],
+        }
+
+    def _favorites(self) -> set[str]:
+        return set(_read(self.favorites_path, []))
+
+    def set_favorite(self, channel_id: str, on: bool) -> list[str]:
+        favs = self._favorites()
+        if on:
+            favs.add(channel_id)
+        else:
+            favs.discard(channel_id)
+        ordered = sorted(favs)
+        _write(self.favorites_path, ordered)
+        return ordered
+
+    def _absorb_last(self):
+        """Übernimmt den Sender, auf den der Nutzer beim Zappen in sender.py zuletzt gewechselt hat."""
+        info = _read(self.last_path, None)
+        if not info or not info.get("channel"):
+            return
+        played = _read(self.played_path, {})
+        ch_id = info["channel"]
+        at = int(info.get("at") or time.time())
+        if at > played.get(ch_id, 0):
+            played[ch_id] = at
+            _write(self.played_path, played)
+        try:
+            os.remove(self.last_path)
+        except OSError:
+            pass
+
+    def _fetch_all_lists(self, cfg: dict) -> tuple[list[dict], list[str], list[str]]:
+        jobs: list[tuple[dict, dict]] = []
+        epg_urls: list[str] = []
+        for pack in PACKS:
+            if pack["id"] not in cfg["packs"]:
+                continue
+            for src in pack["sources"]:
+                jobs.append((pack, src))
+            if pack.get("epg"):
+                epg_urls.append(pack["epg"])
+        if cfg["customUrl"]:
+            custom_pack = {"id": "custom", "label": "Eigene Liste", "badge": "Eigene", "color": "#475569"}
+            jobs.append((custom_pack, {"url": cfg["customUrl"], "group": "Eigene Liste"}))
+            if cfg["customEpg"]:
+                epg_urls.append(cfg["customEpg"])
+
+        def load_one(item):
+            pack, src = item
+            try:
+                text = _download(src["url"]).decode("utf-8", "replace")
+                return pack, parse_m3u(text, pack["id"], pack["badge"], pack["color"], src.get("filter_group"), src.get("group")), None
+            except (OSError, urllib.error.URLError, ValueError) as e:
+                print(f"tv list {src['url']}: {e}", file=sys.stderr, flush=True)
+                return pack, ([], None), pack["label"]
+
+        all_channels: list[dict] = []
+        failed: list[str] = []
+        seen_by_pack: dict[str, set[str]] = {}
+
+        with ThreadPoolExecutor(max_workers=min(6, max(1, len(jobs)))) as pool:
+            for pack, (found, header_epg), err in pool.map(load_one, jobs):
+                if err:
+                    failed.append(err)
+                    continue
+                if header_epg and pack["id"] == "custom" and not cfg["customEpg"]:
+                    epg_urls.append(header_epg)
+                seen = seen_by_pack.setdefault(pack["id"], set())
+                for ch in found:
+                    # Innerhalb desselben Pakets doppelte Sender (z. B. Kodinerds + Free-TV) weglassen.
+                    dedup_key = (ch["tvgId"].lower() if ch["tvgId"] else "") or _norm_name(ch["name"])
+                    if dedup_key and dedup_key in seen:
+                        continue
+                    if dedup_key:
+                        seen.add(dedup_key)
+                    all_channels.append(ch)
+
+        return all_channels, list(dict.fromkeys(epg_urls)), list(dict.fromkeys(failed))
+
+    def _refresh_epg_async(self, epg_urls: list[str], channels: list[dict]):
+        if self._epg_loading or not epg_urls:
+            return
+        wanted = {ch["tvgId"] for ch in channels if ch.get("tvgId")}
+        if not wanted:
+            return
+        self._epg_loading = True
+
+        def worker():
+            try:
+                merged: dict[str, list[dict]] = {}
+                for url in epg_urls:
+                    try:
+                        raw = _download(url)
+                        parsed = parse_xmltv(raw, wanted)
+                        for k, progs in parsed.items():
+                            if k not in merged or len(progs) > len(merged[k]):
+                                merged[k] = progs
+                    except Exception as e:
+                        print(f"tv epg {url}: {e}", file=sys.stderr, flush=True)
+                if merged:
+                    _write(self.epg_path, {"at": int(time.time()), "programmes": merged})
+            finally:
+                self._epg_loading = False
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _epg_map(self) -> dict[str, list[dict]]:
+        return _read(self.epg_path, {}).get("programmes", {})
+
+    def _now_next(self, tvg_id: str, epg: dict[str, list[dict]], now: int) -> tuple[dict | None, dict | None]:
+        if not tvg_id or tvg_id not in epg:
+            return None, None
+        progs = epg[tvg_id]
+        current = next((p for p in progs if p["start"] <= now < p["stop"]), None)
+        nxt = next((p for p in progs if p["start"] >= (current["stop"] if current else now)), None)
+        return current, nxt
+
+    def _attach_state(self, channels: list[dict]) -> list[dict]:
+        self._absorb_last()
+        favs = self._favorites()
+        played = _read(self.played_path, {})
+        epg = self._epg_map()
+        now = int(time.time())
+        out = []
+        for ch in channels:
+            current, nxt = self._now_next(ch.get("tvgId", ""), epg, now)
+            item = {
+                "id": ch["id"],
+                "name": ch["name"],
+                "logo": ch.get("logo"),
+                "group": ch["group"],
+                "pack": ch["pack"],
+                "badge": ch["badge"],
+                "color": ch["color"],
+                "radio": bool(ch.get("radio")),
+                "favorite": ch["id"] in favs,
+                "last": played.get(ch["id"], 0),
+            }
+            if current:
+                item["now"] = current
+            if nxt:
+                item["next"] = nxt
+            out.append(item)
+        return out
+
+    def channels(self, cached: bool, force: bool = False) -> dict:
+        cfg = self._config()
+        enabled = bool(cfg["packs"] or cfg["customUrl"])
+        known = _read(self.cache_path, {})
+        now = time.time()
+        fresh_list = known.get("channels", [])
+        stale = force or not fresh_list or (now - known.get("at", 0) > LIST_MAX_AGE_S)
+        error: str | None = None
+
+        if not enabled:
+            return {"set": False, "channels": [], "packs": []}
+
+        if not cached and stale:
+            with self._lock:
+                found, epg_urls, failed = self._fetch_all_lists(cfg)
+                if found:
+                    fresh_list = found
+                    known = {"at": int(now), "channels": found, "epgUrls": epg_urls}
+                    _write(self.cache_path, known)
+                if failed and not found:
+                    error = "Die IPTV-Listen konnten nicht geladen werden."
+                elif failed:
+                    error = f"Teilweise nicht erreichbar: {', '.join(failed)}"
+
+        epg_age = now - _read(self.epg_path, {}).get("at", 0)
+        if not cached and fresh_list and (force or epg_age > EPG_MAX_AGE_S):
+            self._refresh_epg_async(known.get("epgUrls", []), fresh_list)
+
+        packs_present = []
+        seen_packs = {c["pack"] for c in fresh_list}
+        for p in PACKS:
+            if p["id"] in seen_packs:
+                packs_present.append({"id": p["id"], "label": p["label"]})
+        if "custom" in seen_packs:
+            packs_present.append({"id": "custom", "label": "Eigene Liste"})
+
+        answer = {"set": True, "channels": self._attach_state(fresh_list), "packs": packs_present}
+        if error:
+            answer["error"] = error
+        return answer
+
+    def channel_details(self, channel_id: str) -> dict:
+        known = _read(self.cache_path, {}).get("channels", [])
+        ch = next((c for c in known if c["id"] == channel_id), None)
+        if not ch:
+            raise Fehler("Diesen Sender gibt es nicht mehr.")
+        self._absorb_last()
+        epg = self._epg_map().get(ch.get("tvgId", ""), [])
+        now = int(time.time())
+        upcoming = [p for p in epg if p["stop"] > now][:12]
+        current = upcoming[0] if upcoming and upcoming[0]["start"] <= now else None
+        later = upcoming[1:] if current else upcoming
+        return {
+            "id": ch["id"],
+            "name": ch["name"],
+            "logo": ch.get("logo"),
+            "group": ch["group"],
+            "pack": ch["pack"],
+            "badge": ch["badge"],
+            "color": ch["color"],
+            "radio": bool(ch.get("radio")),
+            "favorite": ch["id"] in self._favorites(),
+            "now": current,
+            "schedule": later,
+        }
+
+    def launch(self, channel_id: str, queue_ids: list[str] | None = None) -> dict:
+        """Startbefehl für sender.py samt Senderliste zum direkten Umschalten im Player."""
+        known = _read(self.cache_path, {}).get("channels", [])
+        by_id = {c["id"]: c for c in known}
+        ch = by_id.get(channel_id)
+        if not ch:
+            raise Fehler("Diesen Sender gibt es nicht mehr.")
+
+        # Reihenfolge zum Zappen: die gerade angezeigte Auswahl, sonst alle geladenen Sender.
+        ordered = [by_id[i] for i in (queue_ids or []) if i in by_id]
+        if not ordered or ch["id"] not in {c["id"] for c in ordered}:
+            ordered = known
+        index = next((i for i, c in enumerate(ordered) if c["id"] == ch["id"]), 0)
+
+        epg = self._epg_map()
+        now = int(time.time())
+        compact = []
+        for c in ordered:
+            cur, nxt = self._now_next(c.get("tvgId", ""), epg, now)
+            entry = {
+                "id": c["id"],
+                "name": c["name"],
+                "url": c["url"],
+                "group": c["group"],
+                "badge": c["badge"],
+            }
+            if c.get("headers"):
+                entry["headers"] = c["headers"]
+            if cur:
+                entry["now"] = {"title": cur["title"], "start": cur["start"], "stop": cur["stop"]}
+            if nxt:
+                entry["next"] = {"title": nxt["title"], "start": nxt["start"]}
+            compact.append(entry)
+
+        # Zuletzt geschaut sofort merken.
+        played = _read(self.played_path, {})
+        played[ch["id"]] = now
+        _write(self.played_path, played)
+
+        # Senderliste über eine Datei übergeben, damit die Kommandozeile kurz bleibt.
+        playlist_file = os.path.join(os.path.dirname(self.cache_path), "tv-start.json")
+        _write(playlist_file, {"index": index, "channels": compact, "result": self.last_path})
+
+        logo = ch.get("logo") if (ch.get("logo") or "").startswith("https://") else None
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sender.py")
+        return {
+            "job": {"argv": ["/usr/bin/python3", script, playlist_file], "env": {}, "cwd": self.home, "key": f"tv:{ch['id']}", "played": self.played_path},
+            "art": {"cover": logo, "hero": logo},
+        }

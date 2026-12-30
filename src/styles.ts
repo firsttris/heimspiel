@@ -251,4 +251,21 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-app.hs-focused span { display: inline; padding-right: 1vh; }
 .hs-app.hs-focused.hs-laufzeit i { background: var(--hs-acc); color: #140800; }
 .hs-app.hs-focused.hs-esde i { background: #b0122b; color: #fff; }
+
+/* ---------- Live-TV ---------- */
+.hs-tvbg { background: radial-gradient(ellipse at 25% 20%, color-mix(in srgb, var(--hs-tile, #2b5c8f) 42%, #111014), #0b0b0d 72%); }
+.hs-tvhead { display: flex; align-items: center; gap: 2.6vh; }
+.hs-tvlogo { width: 14vh; height: 10vh; flex: 0 0 auto; border-radius: 1.4vh; padding: 1.2vh; box-sizing: border-box;
+  background: linear-gradient(color-mix(in srgb, var(--hs-tile, #2b5c8f) 45%, #17161a), #17161a); box-shadow: 0 0.8vh 2.2vh #0009; }
+.hs-tvlogo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.hs-tvnow { display: flex; flex-direction: column; gap: 1.2vh; max-width: 96vh; margin-top: 1.2vh; }
+.hs-tvnowhead { display: flex; align-items: baseline; gap: 1.4vh; flex-wrap: wrap; font-size: 2.2vh; }
+.hs-tvnowhead b { flex: 1; min-width: 0; }
+.hs-tvnowhead span:last-child { color: #b5afa8; font-size: 1.9vh; white-space: nowrap; }
+.hs-live { color: var(--hs-acc); font-weight: 800; font-size: 1.7vh; letter-spacing: 0.06em; }
+.hs-tvlist { display: flex; flex-direction: column; gap: 1.2vh; max-width: 96vh; }
+.hs-tvrow { display: grid; grid-template-columns: 16vh 1fr; gap: 2vh; align-items: start; }
+.hs-tvtime { color: #b5afa8; font-size: 1.9vh; font-variant-numeric: tabular-nums; padding-top: 0.2vh; }
+.hs-tvrow b { font-size: 2.1vh; display: block; }
+.hs-tvrow p { margin: 0.5vh 0 0; color: #b5afa8; font-size: 1.8vh; line-height: 1.45; }
 `;
