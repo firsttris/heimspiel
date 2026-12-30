@@ -416,11 +416,41 @@ class Plugin:
     async def film(self, title: int) -> dict:
         return await self._console(self.service.call, "film", title)
 
-    async def film_launch(self, title: int, file: int, name: str, again: bool) -> dict:
-        return await self._console(launch, self.service, "film_launch", title, file, name, again)
+    async def film_launch(self, title: int, file: int, name: str, start: float) -> dict:
+        return await self._console(launch, self.service, "film_launch", title, file, name, start)
+
+    async def film_trailer(self, title: int, name: str, url: str) -> dict:
+        return await self._console(launch, self.service, "film_trailer", title, name, url)
+
+    async def film_stands(self) -> dict:
+        return await self._console(self.service.call, "film_stands")
+
+    async def film_mark(self, file: int, watched: bool) -> dict:
+        return await self._console(self.service.call, "film_mark", file, watched)
 
     async def film_setup(self, url: str | None, token: str | None) -> dict:
         return await self._console(self.service.call, "film_setup", url, token)
+
+    async def tv_channels(self, cached: bool, force: bool = False) -> dict:
+        return await self._console(self.service.call, "tv_channels", cached, force)
+
+    async def tv_channel(self, channel_id: str) -> dict:
+        return await self._console(self.service.call, "tv_channel", channel_id)
+
+    async def tv_favorite(self, channel_id: str, on: bool) -> dict:
+        return await self._console(self.service.call, "tv_favorite", channel_id, on)
+
+    async def tv_move_favorite(self, channel_id: str, delta: int) -> dict:
+        return await self._console(self.service.call, "tv_move_favorite", channel_id, delta)
+
+    async def tv_guide(self, ids: list) -> dict:
+        return await self._console(self.service.call, "tv_guide", ids)
+
+    async def tv_launch(self, channel_id: str, queue_ids: list | None = None) -> dict:
+        return await self._console(launch, self.service, "tv_launch", channel_id, queue_ids)
+
+    async def tv_setup(self, packs: list | None, custom_url: str | None, custom_epg: str | None) -> dict:
+        return await self._console(self.service.call, "tv_setup", packs, custom_url, custom_epg)
 
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
