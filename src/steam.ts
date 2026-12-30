@@ -136,13 +136,19 @@ export function launchers(): { app: App; kind: "laufzeit" | "esde" }[] {
     .sort((a, b) => b.kind.localeCompare(a.kind));
 }
 
-/** Wer Laufzeit oder ES-DE beendet, soll wieder auf der Startseite stehen; Steam zeigt sonst deren Spieleseite. */
+/**
+ * Steam legt beim Start die Seite des Eintrags obenauf. Danach soll man dort stehen, wo man gestartet hat:
+ * nach Laufzeit oder ES-DE auf der Startseite, nach Filmen, Sendern und Konsolenspielen auf deren Seite.
+ */
 export function watchLaunchers(): () => void {
   const sub = SteamClient.GameSessions.RegisterForAppLifetimeNotifications((n: { unAppID: number; bRunning: boolean }) => {
-    if (n.bRunning || !launchers().some((l) => l.app.appid === n.unAppID)) return;
+    const own = getApp(n.unAppID)?.display_name === ROM_LAUNCHER;
+    if (n.bRunning || !(own || launchers().some((l) => l.app.appid === n.unAppID))) return;
     window.setTimeout(() => {
       const path = (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.m_history?.location?.pathname;
-      if (path === `/library/app/${n.unAppID}`) Navigation.Navigate("/library/home");
+      if (path !== `/library/app/${n.unAppID}`) return;
+      if (own) Navigation.NavigateBack();
+      else Navigation.Navigate("/library/home");
     }, 500);
   });
   return () => sub?.unregister?.();
