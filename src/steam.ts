@@ -1,6 +1,8 @@
 // Zugriff auf Steams interne Objekte. Vorgehen angelehnt an decky-ps5-dashboard (MIT, kromossomo).
 import { Navigation, Router } from "@decky/ui";
 
+import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, openStoreGame } from "./laufzeit";
+
 export interface App {
   appid: number;
   display_name: string;
@@ -12,6 +14,8 @@ export interface App {
   per_client_data?: { clientid: string; installed?: boolean; status_percentage?: number }[];
   review_percentage_with_bombs?: number;
   metacritic_score?: number;
+  /** Gesetzt bei Store-Spielen aus Laufzeit, die noch nicht installiert sind; Steam kennt sie nicht. */
+  store?: Entry;
 }
 
 declare const collectionStore: any;
@@ -27,6 +31,8 @@ const LAUFZEIT = /^laufzeit$/i;
 const ESDE = /^(es-de|emulationstation)/i;
 
 export type ViewId = "all" | "installed" | "laufzeit" | "consoles" | "favorites";
+/** Auswahl im Reiter Laufzeit. */
+export type Sub = "all" | "installed" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
 export const VIEWS: { id: ViewId; label: string }[] = [
@@ -55,32 +61,59 @@ function collection(id: string): App[] {
   }
 }
 
-export function appsFor(view: ViewId, sort: Sort): App[] {
-  let list = collection(view === "favorites" ? "favorite" : "type-games");
-  if (view === "installed") list = list.filter(isPlayable);
-  if (view === "laufzeit") list = list.filter((a) => isShortcut(a) && LAUFZEIT.test(a.display_name));
-  if (view === "consoles") list = list.filter((a) => isShortcut(a) && ESDE.test(a.display_name));
-  const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base" });
-  return list.sort((a, b) =>
-    sort === "name" ? byName(a, b) : (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b),
-  );
+const storeApps = new Map<string, App>();
+/** Ein Store-Spiel in der Form, die das Raster kennt. Negative Nummern vergibt Steam nie. */
+function storeApp(e: Entry): App {
+  let app = storeApps.get(e.key);
+  if (!app || app.store !== e) {
+    app = { appid: app?.appid ?? -1 - storeApps.size, display_name: e.name, app_type: 0, installed: false, store: e };
+    storeApps.set(e.key, app);
+  }
+  return app;
 }
 
+/** Welche Auswahl der Reiter Laufzeit gerade bietet. */
+export function subsFor(): { id: Sub; label: string }[] {
+  const stores = (["epic", "gog", "amazon"] as const).filter((s) => allEntries().some((e) => e.source === s));
+  return [{ id: "all", label: "Alles" }, { id: "installed", label: "Installiert" }, ...stores.map((id) => ({ id, label: SOURCE_NAMES[id] }))];
+}
+
+const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base" });
+const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b);
+
+export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
+  const order = sort === "name" ? byName : byRecent;
+  const list = collection(view === "favorites" ? "favorite" : "type-games").sort(order);
+  if (view === "installed") return list.filter(isPlayable);
+  if (view === "consoles") return list.filter((a) => isShortcut(a) && ESDE.test(a.display_name));
+  if (view !== "laufzeit") return list;
+
+  const entries = allEntries().filter((e) => sub === "all" || sub === "installed" || e.source === sub);
+  const ids = new Set(entries.map(appidOf));
+  const launcher = sub === "all" ? list.filter((a) => isShortcut(a) && LAUFZEIT.test(a.display_name)) : [];
+  const ready = list.filter((a) => ids.has(a.appid));
+  const store = sub === "installed" ? [] : entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
+  return [...launcher, ...ready, ...store];
+}
+
+/** Programme statt Spiele: A öffnet sie sofort. */
+export const isLauncher = (a: App) => isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
+
 export function badge(a: App): string | undefined {
-  if (!isShortcut(a)) return undefined;
-  if (LAUFZEIT.test(a.display_name)) return "Laufzeit";
-  if (ESDE.test(a.display_name)) return "Konsolen";
-  return undefined;
+  if (a.store) return SOURCE_NAMES[a.store.source];
+  if (!isLauncher(a)) return undefined;
+  return LAUFZEIT.test(a.display_name) ? "Laufzeit" : "Konsolen";
 }
 
 /** Beschriftung für A und den großen Knopf. */
 export function actionLabel(a: App): string {
   if (isRunning(a)) return "Fortsetzen";
-  if (badge(a)) return "Öffnen";
+  if (isLauncher(a)) return "Öffnen";
   return isPlayable(a) ? "Spielen" : "Installieren";
 }
 
 function custom(fn: string, a: App): string[] {
+  if (a.store) return [];
   try {
     const urls = appStore[fn]?.(a);
     return Array.isArray(urls) ? urls : typeof urls === "string" && urls ? [urls] : [];
@@ -89,9 +122,10 @@ function custom(fn: string, a: App): string[] {
   }
 }
 const asset = (a: App, file: string) =>
-  isShortcut(a) ? [] : [`/assets/${a.appid}/${file}`, `${CDN}/${a.appid}/${file}`];
+  isShortcut(a) || a.store ? [] : [`/assets/${a.appid}/${file}`, `${CDN}/${a.appid}/${file}`];
 
 export const coverUrls = (a: App) => [
+  ...(a.store?.cover ? [a.store.cover] : []),
   ...custom("GetCustomVerticalCapsuleURLs", a),
   ...custom("GetCachedVerticalCapsuleURL", a),
   ...asset(a, "library_600x900.jpg"),
@@ -107,7 +141,7 @@ export function isRunning(a: App): boolean {
   }
 }
 
-export const openDetails = (a: App) => Navigation.Navigate(`/library/app/${a.appid}`);
+export const openDetails = (a: App) => (a.store ? openStoreGame(a.store) : Navigation.Navigate(`/library/app/${a.appid}`));
 
 export const getApp = (appid: number): App | undefined => {
   try {
@@ -119,6 +153,7 @@ export const getApp = (appid: number): App | undefined => {
 
 /** Startet, setzt fort oder installiert, je nachdem was gerade geht. */
 export function play(a: App) {
+  if (a.store) return openStoreGame(a.store);
   try {
     if (!isPlayable(a)) SteamClient.Installs.OpenInstallWizard([a.appid]);
     else SteamClient.Apps.RunGame(a.gameid ?? String(a.appid), "", -1, LAUNCH_FROM_LIBRARY);
@@ -186,6 +221,7 @@ export function onLaunch(a: App, on: { start: () => void; end: () => void; ask: 
 export const playtime = (min: number) => (min >= 60 ? `${Math.round(min / 60)} Std.` : `${min} Min.`);
 
 export function statusText(a: App): string {
+  if (a.store) return `${SOURCE_NAMES[a.store.source]}  ·  Nicht installiert`;
   const parts: string[] = [];
   const last = a.rt_last_time_played ?? 0;
   if (last) {

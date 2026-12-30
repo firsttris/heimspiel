@@ -83,4 +83,15 @@ export const CSS = `
 .hs-shot img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
 .hs-ach.hs-focused, .hs-shot.hs-focused { box-shadow: 0 0 0 0.45vh var(--hs-acc), 0 0 3vh #ff6a1f88; }
 .hs-note { font-size: 1.9vh; color: #b9b2ac; display: grid; place-items: center; }
+
+/* ---------- Laufzeit: Auswahl und Store-Spiele ---------- */
+.hs-subs { position: absolute; top: 7.4vh; left: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 0.6vh; }
+.hs-sub { padding: 0.5vh 1.7vh; border-radius: 99px; font-size: 1.75vh; font-weight: 600; color: #b9b2ac; white-space: nowrap; }
+.hs-sub.hs-on { background: #ffffff26; color: #fff; }
+.hs-sub.hs-focused { box-shadow: 0 0 0 0.3vh #fff; }
+.hs-subs ~ .hs-info { top: 12vh; height: 29vh; }
+.hs-subs ~ .hs-info .hs-logo { max-height: 13vh; }
+.hs-wide { width: 62vh; margin-top: 0.6vh; }
+.hs-wide i { transition: width 400ms ease; }
+.hs-error { font-size: 1.9vh; color: #ff9a80; max-width: 80vh; }
 `;

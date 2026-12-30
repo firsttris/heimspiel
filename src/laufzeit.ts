@@ -1,0 +1,231 @@
+// Verbindung zu Laufzeit: Spiele lesen, eingerichtete in Steam eintragen, Store-Spiele installieren.
+import { callable, toaster } from "@decky/api";
+import { Navigation, Router } from "@decky/ui";
+import { useEffect, useState } from "react";
+
+declare const SteamClient: any;
+declare const appStore: any;
+
+export type Source = "local" | "epic" | "gog" | "amazon";
+export interface Entry {
+  key: string;
+  name: string;
+  source: Source;
+  /** Nur bei eingerichteten Spielen. */
+  gameId: string | null;
+  cover: string | null;
+  wide: string | null;
+}
+export interface Install {
+  key: string;
+  name: string;
+  state: "running" | "done" | "failed" | "cancelled";
+  percent: number;
+  error: string | null;
+}
+export interface StoreInfo {
+  text: string;
+  tags: string[];
+  hero: string | null;
+  shots: { small: string; full: string }[];
+  free: number;
+}
+type Picture = { data: string; type: string };
+
+const api = {
+  available: callable<[], boolean>("available"),
+  library: callable<[], Entry[]>("library"),
+  artwork: callable<[gameId: string, cover: string | null, wide: string | null], Record<string, Picture>>("artwork"),
+  startInstall: callable<[key: string, name: string], Install>("start_install"),
+  installStatus: callable<[], Install | null>("install_status"),
+  clearInstall: callable<[], void>("clear_install"),
+  cancelInstall: callable<[], void>("cancel_install"),
+  getCreated: callable<[], string[]>("get_created"),
+  setCreated: callable<[ids: string[]], void>("set_created"),
+};
+export const storeInfo = callable<[key: string], StoreInfo>("store_info");
+
+export const SOURCE_NAMES: Record<Source, string> = { local: "Laufzeit", epic: "Epic", gog: "GOG", amazon: "Amazon" };
+
+/** Steams Nummern für die Bildarten eines Eintrags. */
+const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2, wide: 3 };
+const SHORTCUT = 1073741824;
+const START_DELAY_MS = 6000;
+const REFRESH_MS = 60000;
+const POLL_MS = 1500;
+
+let entries: Entry[] = [];
+let install: Install | null = null;
+/** Steam-Eintrag zu jeder Laufzeit-Spiel-ID. */
+const appids = new Map<string, number>();
+const known = new Set<number>();
+const listeners = new Set<() => void>();
+let timers: number[] = [];
+let stopped = true;
+let syncing = false;
+
+const changed = () => listeners.forEach((l) => l());
+const fail = (what: string) => (e: unknown) => console.error(`[heimspiel] ${what}`, e);
+
+/** Zeichnet neu, sobald sich an Laufzeits Spielen oder einer Installation etwas ändert. */
+export function useLaufzeit() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const l = () => tick((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+  return { entries, install };
+}
+export const allEntries = () => entries;
+export const appidOf = (e: Entry) => (e.gameId ? appids.get(e.gameId) : undefined);
+
+function details(appid: number): Promise<any> {
+  return new Promise((resolve) => {
+    let sub: any;
+    const done = (d: any) => {
+      window.clearTimeout(timer);
+      window.setTimeout(() => sub?.unregister?.(), 0);
+      resolve(d);
+    };
+    const timer = window.setTimeout(() => done(null), 3000);
+    sub = SteamClient.Apps.RegisterForAppDetails(appid, done);
+  });
+}
+
+/** Findet vorhandene Einträge an ihrem Startbefehl wieder, auch solche, die Laufzeit selbst angelegt hat. */
+async function scanShortcuts() {
+  const all = [...appStore.allApps].filter((a: any) => a.app_type === SHORTCUT).map((a: any) => a.appid as number);
+  for (const [id, appid] of appids) if (!all.includes(appid)) appids.delete(id);
+  for (const appid of all) {
+    if (known.has(appid)) continue;
+    const d = await details(appid);
+    if (!d) continue;
+    known.add(appid);
+    const id = /--run\s+([0-9a-f-]{36})/.exec(d.strShortcutLaunchOptions ?? "")?.[1];
+    if (id) appids.set(id, appid);
+  }
+}
+
+async function addShortcut(e: Entry, exe: string, dir: string) {
+  const id = e.gameId!;
+  const options = `--run ${id}`;
+  const appid: number = await SteamClient.Apps.AddShortcut(e.name, exe, dir, options);
+  if (!appid) throw new Error(`Steam hat keinen Eintrag für ${e.name} angelegt`);
+  SteamClient.Apps.SetShortcutName(appid, e.name);
+  SteamClient.Apps.SetShortcutLaunchOptions(appid, options);
+  appids.set(id, appid);
+  known.add(appid);
+  const art = await api.artwork(id, e.cover, e.wide);
+  for (const [kind, pic] of Object.entries(art)) await SteamClient.Apps.SetCustomArtworkForApp(appid, pic.data, pic.type, ART_TYPES[kind]);
+}
+
+/** Gleicht Steams Einträge mit den eingerichteten Spielen ab. Entfernt nur, was Heimspiel selbst angelegt hat. */
+async function syncShortcuts() {
+  await scanShortcuts();
+  const ready = entries.filter((e) => e.gameId);
+  const created = new Set(await api.getCreated());
+  const laufzeit = [...appStore.allApps].find((a: any) => a.app_type === SHORTCUT && /^laufzeit$/i.test(a.display_name));
+  const own = laufzeit && (await details(laufzeit.appid));
+  const exe: string | undefined = own?.strShortcutExe;
+  if (exe) {
+    for (const e of ready) {
+      if (stopped || appids.has(e.gameId!)) continue;
+      await addShortcut(e, exe, own.strShortcutStartDir ?? "");
+      created.add(e.gameId!);
+      await api.setCreated([...created]);
+      changed();
+    }
+  }
+  const wanted = new Set(ready.map((e) => e.gameId!));
+  for (const id of [...created]) {
+    if (wanted.has(id)) continue;
+    const appid = appids.get(id);
+    if (appid) SteamClient.Apps.RemoveShortcut(appid);
+    appids.delete(id);
+    created.delete(id);
+    await api.setCreated([...created]);
+  }
+}
+
+export async function refresh() {
+  // Während eines Spiels bleibt die Maschine in Ruhe.
+  if (syncing || stopped || Router.MainRunningApp) return;
+  syncing = true;
+  try {
+    // Eine leere Antwort gilt nicht als "alles gelöscht".
+    const next = await api.library();
+    if (next.length) {
+      if (JSON.stringify(next) !== JSON.stringify(entries)) {
+        entries = next;
+        changed();
+      }
+      await syncShortcuts();
+      changed();
+    }
+  } finally {
+    syncing = false;
+  }
+}
+
+function setInstall(next: Install | null) {
+  if (JSON.stringify(next) === JSON.stringify(install)) return;
+  install = next;
+  changed();
+}
+
+async function poll() {
+  const next = await api.installStatus();
+  setInstall(next);
+  if (stopped || !next) return;
+  if (next.state === "running") {
+    timers.push(window.setTimeout(() => poll().catch(fail("Installation")), POLL_MS));
+    return;
+  }
+  await api.clearInstall();
+  if (next.state === "done") {
+    while (syncing) await new Promise((r) => setTimeout(r, 300));
+    await refresh();
+    setInstall(null);
+    toaster.toast({ title: next.name, body: "Ist installiert" });
+  } else if (next.state === "failed") {
+    toaster.toast({ title: `${next.name} wurde nicht installiert`, body: next.error ?? "" });
+  } else setInstall(null);
+}
+
+export async function installGame(e: Entry) {
+  if (install?.state === "running") {
+    if (install.key !== e.key) toaster.toast({ title: "Bitte kurz warten", body: `${install.name} wird gerade installiert` });
+    return;
+  }
+  try {
+    setInstall(await api.startInstall(e.key, e.name));
+    await poll();
+  } catch (err) {
+    fail("Installation")(err);
+    toaster.toast({ title: `${e.name} wurde nicht installiert`, body: String(err) });
+  }
+}
+export const openStoreGame = (e: Entry) => Navigation.Navigate(`/heimspiel/store/${encodeURIComponent(e.key)}`);
+export const cancelInstall = () => api.cancelInstall();
+
+export function startLaufzeit() {
+  stopped = false;
+  timers.push(
+    window.setTimeout(() => {
+      const run = () => refresh().catch(fail("Abgleich mit Laufzeit"));
+      const begin = async () => {
+        if (!(await api.available()) || stopped) return;
+        timers.push(window.setInterval(run, REFRESH_MS));
+        await run();
+        await poll();
+      };
+      begin().catch(fail("Laufzeit"));
+    }, START_DELAY_MS),
+  );
+}
+export function stopLaufzeit() {
+  stopped = true;
+  timers.forEach((t) => (window.clearTimeout(t), window.clearInterval(t)));
+  timers = [];
+}

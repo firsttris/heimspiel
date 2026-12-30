@@ -1,0 +1,260 @@
+"""Verbindet Heimspiel mit Laufzeit: Spieleliste, Bilder, Store-Angaben und Installieren."""
+import asyncio
+import base64
+import glob
+import html
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import ssl
+import subprocess
+import urllib.request
+
+import decky
+
+HOME = decky.DECKY_USER_HOME
+LAUFZEIT = os.path.join(HOME, ".local/bin/laufzeit")
+DATA = os.path.join(HOME, ".local/share/com.tristan.laufzeit")
+STORES = os.path.join(DATA, "stores")
+RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
+INSTALL = os.path.join(RUNTIME, "install.json")
+LOG = os.path.join(RUNTIME, "install.log")
+CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def env() -> dict:
+    # Eigene Umgebung: die von Decky zeigt auf mitgelieferte Bibliotheken, mit denen Laufzeit nicht startet.
+    uid = os.getuid()
+    return {
+        "HOME": HOME,
+        "USER": decky.DECKY_USER,
+        "PATH": f"{HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin",
+        "LANG": "de_DE.UTF-8",
+        "DISPLAY": os.environ.get("DISPLAY", ":0"),
+        "XDG_RUNTIME_DIR": f"/run/user/{uid}",
+        "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus",
+    }
+
+
+def cli(*args: str):
+    run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), capture_output=True, text=True, timeout=30)
+    if run.returncode != 0:
+        raise RuntimeError(run.stderr.strip()[-300:] or f"Laufzeit endete mit {run.returncode}")
+    return json.loads(run.stdout)
+
+
+def read_json(path: str, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path: str, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(value, f)
+    os.replace(path + ".tmp", path)
+
+
+def download(url: str) -> bytes:
+    # Deckys Python findet die Zertifikate des Systems nicht von selbst.
+    bundles = ("/etc/ssl/cert.pem", "/etc/pki/tls/cert.pem", "/etc/ssl/certs/ca-certificates.crt")
+    ctx = ssl.create_default_context(cafile=next((b for b in bundles if os.path.exists(b)), None))
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=20, context=ctx) as r:
+        return r.read(20_000_000)
+
+
+def library() -> list:
+    covers = {}
+    for store in ("epic", "gog", "amazon"):
+        for g in read_json(f"{STORES}/{store}/library.json", []):
+            covers[f"{store}:{g['app_name']}"] = g.get("cover_url")
+    wides = {g["id"]: (g.get("artwork") or {}).get("wide") for g in cli("game", "list")}
+    out = []
+    for g in cli("library", "list"):
+        if g.get("hidden"):
+            continue
+        out.append({
+            "key": g["key"],
+            "name": g["name"],
+            "source": g["source"],
+            "gameId": g.get("game_id") if g["installed"] else None,
+            "cover": covers.get(g["key"]),
+            "wide": wides.get(g.get("game_id")),
+        })
+    return out
+
+
+def image(source: str) -> dict | None:
+    """Ein Bild als Base64, wie Steam es für eigene Cover haben will."""
+    if source.startswith("https://"):
+        data = download(source)
+    else:
+        with open(source, "rb") as f:
+            data = f.read()
+    kind = "png" if data[:4] == b"\x89PNG" else "jpg" if data[:2] == b"\xff\xd8" else None
+    return {"data": base64.b64encode(data).decode(), "type": kind} if kind else None
+
+
+def artwork(game_id: str, cover: str | None, wide: str | None) -> dict:
+    """Bilder, die Laufzeit zum Spiel gespeichert hat; Breitbild und notfalls Cover aus dem Netz."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", game_id):
+        return {}
+    out = {}
+    for name, suffix, url in (("cover", "", cover), ("hero", "_hero", None), ("logo", "_logo", None), ("wide", "_wide", wide)):
+        files = glob.glob(f"{DATA}/artwork/{game_id}{suffix}.*")
+        source = files[0] if files else url
+        try:
+            found = image(source) if source else None
+        except OSError as e:
+            decky.logger.warning(f"Bild {name} für {game_id}: {e}")
+            found = None
+        if found:
+            out[name] = found
+    return out
+
+
+def plain(text: str | None) -> str:
+    text = re.sub(r"<!--.*?-->|<[^>]+>", " ", text or "", flags=re.S)
+    return re.sub(r"[\s\\]+", " ", html.unescape(text)).strip()
+
+
+def store_info(key: str) -> dict:
+    """Beschreibung und Bilder eines Store-Spiels."""
+    store, _, app = key.partition(":")
+    info = {"text": "", "tags": [], "hero": None, "shots": []}
+    if store == "epic" and re.fullmatch(r"[\w.-]+", app):
+        m = read_json(f"{STORES}/epic/legendary/metadata/{app}.json", {}).get("metadata", {})
+        images = {i.get("type"): i.get("url") for i in m.get("keyImages", [])}
+        info["text"] = plain(m.get("description"))
+        info["tags"] = [m.get("developer")]
+        info["hero"] = images.get("DieselGameBox") or images.get("DieselGameBoxTall")
+    elif store == "gog" and app.isdigit():
+        url = f"https://api.gog.com/products/{app}?expand=description,screenshots&locale=de-DE"
+        d = json.loads(download(url))
+        info["text"] = plain((d.get("description") or {}).get("full") or (d.get("description") or {}).get("lead"))
+        info["tags"] = [(d.get("release_date") or "")[:4]]
+        background = (d.get("images") or {}).get("background")
+        info["hero"] = "https:" + background if background else None
+        for s in (d.get("screenshots") or [])[:8]:
+            t = s["formatter_template_url"]
+            info["shots"].append({"small": t.replace("{formatter}", "ggvgm"), "full": t.replace("{formatter}", "ggvgl_2x")})
+    elif store == "amazon":
+        for e in read_json(f"{STORES}/amazon/nile-config/nile/library.json", []):
+            p = e.get("product", {})
+            if p.get("id") != app:
+                continue
+            d = p.get("productDetail", {}).get("details", {})
+            info["text"] = plain(p.get("description") or d.get("shortDescription"))
+            info["tags"] = [(d.get("releaseDate") or "")[:4], d.get("developer"), *(d.get("genres") or [])[:3]]
+            info["hero"] = d.get("backgroundUrl1") or d.get("backgroundUrl2")
+            info["shots"] = [{"small": s, "full": s} for s in (d.get("screenshots") or [])[:8]]
+            break
+    info["text"] = info["text"][:400]
+    info["tags"] = [t for t in info["tags"] if t]
+    info["free"] = shutil.disk_usage(HOME).free
+    return info
+
+
+def alive(pid: int) -> bool:
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return LOG.encode() in f.read()
+    except OSError:
+        return False
+
+
+def start_install(key: str, name: str) -> dict:
+    current = install_status()
+    if current and current["state"] == "running":
+        return current
+    if not re.fullmatch(r"(epic|gog|amazon):[\w.-]+", key):
+        raise ValueError(f"Kein Store-Spiel: {key}")
+    os.makedirs(RUNTIME, exist_ok=True)
+    # `script` stellt ein Terminal bereit; nur dort meldet Laufzeit jedes Prozent. Läuft weiter, auch wenn
+    # Decky neu startet.
+    command = f"exec {shlex.quote(LAUFZEIT)} store install {shlex.quote(key)}"
+    proc = subprocess.Popen(
+        ["script", "-qefc", command, LOG], env=env(), start_new_session=True,
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    write_json(INSTALL, {"key": key, "name": name, "pid": proc.pid})
+    asyncio.get_running_loop().run_in_executor(None, proc.wait)
+    return {"key": key, "name": name, "state": "running", "percent": 0, "error": None}
+
+
+def install_status() -> dict | None:
+    job = read_json(INSTALL, None)
+    if not job:
+        return None
+    try:
+        with open(LOG, "rb") as f:
+            f.seek(max(0, os.path.getsize(LOG) - 6000))
+            text = ANSI.sub("", f.read().decode(errors="replace"))
+    except OSError:
+        text = ""
+    percents = re.findall(r": (\d{1,3}) %", text)
+    status = {"key": job["key"], "name": job["name"], "percent": int(percents[-1]) if percents else 0, "error": None}
+    if alive(job["pid"]):
+        return {**status, "state": "running"}
+    if job.get("cancelled"):
+        return {**status, "state": "cancelled"}
+    if re.search(r"^Installed .+ \([0-9a-f]{8}\)", text, re.M):
+        return {**status, "state": "done", "percent": 100}
+    errors = re.findall(r"^error: (.+)$", text, re.M | re.I)
+    return {**status, "state": "failed", "error": errors[-1].strip()[:300] if errors else "Unerwartet beendet"}
+
+
+def cancel_install():
+    job = read_json(INSTALL, None)
+    if not job or not alive(job["pid"]):
+        return
+    write_json(INSTALL, {**job, "cancelled": True})
+    children = subprocess.run(["pgrep", "-P", str(job["pid"])], capture_output=True, text=True).stdout.split()
+    for pid in children:
+        os.kill(int(pid), signal.SIGTERM)
+
+
+class Plugin:
+    async def _call(self, fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
+
+    async def available(self) -> bool:
+        return os.path.exists(LAUFZEIT)
+
+    async def library(self) -> list:
+        return await self._call(library)
+
+    async def artwork(self, game_id: str, cover: str | None, wide: str | None) -> dict:
+        return await self._call(artwork, game_id, cover, wide)
+
+    async def store_info(self, key: str) -> dict:
+        return await self._call(store_info, key)
+
+    async def start_install(self, key: str, name: str) -> dict:
+        return start_install(key, name)
+
+    async def install_status(self) -> dict | None:
+        return install_status()
+
+    async def clear_install(self):
+        job = read_json(INSTALL, None)
+        if job and not alive(job["pid"]):
+            os.remove(INSTALL)
+
+    async def cancel_install(self):
+        cancel_install()
+
+    async def get_created(self) -> list:
+        """Spiele, deren Steam-Eintrag Heimspiel angelegt hat. Nur diese darf es wieder entfernen."""
+        return read_json(CREATED, [])
+
+    async def set_created(self, ids: list):
+        write_json(CREATED, ids)

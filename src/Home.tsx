@@ -2,9 +2,10 @@ import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  App, Sort, VIEWS, ViewId, actionLabel, appsFor, badge, coverUrls, heroUrls, isPlayable, logoUrls, openDetails, play, statusText,
+  App, Sort, Sub, VIEWS, ViewId, actionLabel, appsFor, badge, coverUrls, heroUrls, isLauncher, isPlayable, logoUrls, openDetails, play, statusText, subsFor,
 } from "./steam";
 import { Art, Btn, FOCUSED } from "./common";
+import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { CSS } from "./styles";
 
 /** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
@@ -12,22 +13,25 @@ const HERO_DELAY_MS = 120;
 const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 const FEW = 4;
+/** So viele Karten über die gewählte hinaus werden gezeichnet; mehrere Hundert auf einmal wären träge. */
+const AHEAD = 60;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; appid?: number } = { view: "all", sort: "recent" };
+const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "all", sort: "recent", sub: "all" };
 
 const Card = memo(function Card({ app, first, onSort }: { app: App; first: boolean; onSort: () => void }) {
   const tag = badge(app);
+  const launcher = isLauncher(app);
   return (
     <Focusable
       className={`hs-card ${isPlayable(app) ? "" : "hs-off"}`}
       focusClassName={FOCUSED}
       noFocusRing
       preferredFocus={first}
-      onActivate={() => (tag ? play(app) : openDetails(app))}
-      onOKActionDescription={tag ? "Öffnen" : "Ansehen"}
-      onSecondaryButton={tag || !isPlayable(app) ? undefined : () => play(app)}
-      onSecondaryActionDescription={tag || !isPlayable(app) ? undefined : "Direkt starten"}
+      onActivate={() => (launcher ? play(app) : openDetails(app))}
+      onOKActionDescription={launcher ? "Öffnen" : "Ansehen"}
+      onSecondaryButton={launcher || !isPlayable(app) ? undefined : () => play(app)}
+      onSecondaryActionDescription={launcher || !isPlayable(app) ? undefined : "Direkt starten"}
       onOptionsButton={onSort}
       onOptionsActionDescription="Sortieren"
       {...({ "data-appid": app.appid } as any)}
@@ -50,24 +54,27 @@ function scrollTo(grid: HTMLElement, el: HTMLElement) {
 export function Home() {
   const [view, setView] = useState<ViewId>(memory.view);
   const [sort, setSort] = useState<Sort>(memory.sort);
-  const [apps, setApps] = useState<App[]>(() => appsFor(memory.view, memory.sort));
+  const [sub, setSub] = useState<Sub>(memory.sub);
+  const [apps, setApps] = useState<App[]>(() => appsFor(memory.view, memory.sort, memory.sub));
+  const { entries } = useLaufzeit();
   const [picked, setPicked] = useState<number | undefined>(memory.appid);
   const [hero, setHero] = useState<App | undefined>();
   const root = useRef<HTMLDivElement>(null);
   const gridNav = useRef<any>(null);
   memory.view = view;
   memory.sort = sort;
+  memory.sub = sub;
   memory.appid = picked;
   const first = useRef(memory.appid);
 
   // Liste aktuell halten; nur neu zeichnen, wenn sich wirklich etwas geändert hat.
   useEffect(() => {
     const key = (l: App[]) => l.map((a) => `${a.appid}:${a.installed}`).join();
-    const refresh = () => setApps((old) => ((next) => (key(next) === key(old) ? old : next))(appsFor(view, sort)));
+    const refresh = () => setApps((old) => ((next) => (key(next) === key(old) ? old : next))(appsFor(view, sort, sub)));
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, apps.length === 0]);
+  }, [view, sort, sub, entries, apps.length === 0]);
 
   const app = apps.find((a) => a.appid === picked) ?? apps[0];
   useEffect(() => {
@@ -97,29 +104,37 @@ export function Home() {
     if (empty) return;
     const timer = window.setTimeout(() => gridNav.current?.TakeFocus?.(), 40);
     return () => window.clearTimeout(timer);
-  }, [view, sort, empty]);
+  }, [view, sort, sub, empty]);
 
-  const show = useCallback((v: ViewId) => {
+  const show = useCallback((v: ViewId, next: Sub = memory.sub) => {
     setPicked(undefined);
     first.current = undefined;
-    setApps(appsFor(v, memory.sort));
+    setApps(appsFor(v, memory.sort, next));
     setView(v);
+    setSub(next);
+    if (v === "laufzeit") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
   }, []);
+  const subs = view === "laufzeit" ? subsFor() : [];
   const toggleSort = useCallback(() => {
     setPicked(undefined);
     first.current = undefined;
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
   const onButtonDown = (e: GamepadEvent) => {
-    const dir = e.detail?.button === GamepadButton.BUMPER_LEFT ? -1 : e.detail?.button === GamepadButton.BUMPER_RIGHT ? 1 : 0;
-    if (!dir) return;
-    const i = VIEWS.findIndex((v) => v.id === view);
-    show(VIEWS[(i + dir + VIEWS.length) % VIEWS.length].id);
+    const step = <T,>(list: { id: T }[], now: T, dir: number) => list[(Math.max(0, list.findIndex((x) => x.id === now)) + dir + list.length) % list.length].id;
+    const button = e.detail?.button;
+    if (button === GamepadButton.BUMPER_LEFT) show(step(VIEWS, view, -1));
+    else if (button === GamepadButton.BUMPER_RIGHT) show(step(VIEWS, view, 1));
+    else if (subs.length && button === GamepadButton.TRIGGER_LEFT) show(view, step(subs, sub, -1));
+    else if (subs.length && button === GamepadButton.TRIGGER_RIGHT) show(view, step(subs, sub, 1));
   };
 
+  const pickedIndex = Math.max(0, apps.findIndex((a) => a.appid === picked));
+  // In Schritten, damit nicht jede Bewegung alles neu zeichnet.
+  const limit = Math.ceil((pickedIndex + AHEAD) / AHEAD) * AHEAD;
   const cards = useMemo(
-    () => apps.map((a, i) => <Card key={a.appid} app={a} first={apps.some((x) => x.appid === first.current) ? a.appid === first.current : i === 0} onSort={toggleSort} />),
-    [apps, toggleSort],
+    () => apps.slice(0, limit).map((a, i) => <Card key={a.appid} app={a} first={apps.some((x) => x.appid === first.current) ? a.appid === first.current : i === 0} onSort={toggleSort} />),
+    [apps, limit, toggleSort],
   );
 
   return (
@@ -149,6 +164,23 @@ export function Home() {
           ))}
           <span className="hs-key">R1</span>
         </Focusable>
+        {subs.length > 0 && (
+          <Focusable className="hs-subs" flow-children="row">
+            <span className="hs-key">L2</span>
+            {subs.map((x) => (
+              <Focusable
+                key={x.id}
+                className={`hs-sub ${x.id === sub ? "hs-on" : ""}`}
+                focusClassName={FOCUSED}
+                noFocusRing
+                onActivate={() => show(view, x.id)}
+              >
+                {x.label}
+              </Focusable>
+            ))}
+            <span className="hs-key">R2</span>
+          </Focusable>
+        )}
         {app && (
           <div className="hs-info">
             <Art className="hs-logo" key={app.appid} urls={logoUrls(app)} fallback={<div className="hs-title">{app.display_name}</div>} />
@@ -163,7 +195,7 @@ export function Home() {
         )}
         {apps.length ? (
           <Focusable
-            key={`${view}-${sort}`}
+            key={`${view}-${sort}-${sub}`}
             className={`hs-grid ${apps.length <= FEW ? "hs-few" : ""}`}
             flow-children="grid"
             {...({ navRef: gridNav } as any)}

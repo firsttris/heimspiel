@@ -5,7 +5,9 @@ import { FaHome } from "react-icons/fa";
 
 import { DetailPage } from "./Detail";
 import { Home } from "./Home";
+import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { Fallback } from "./common";
+import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 
 const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
@@ -50,11 +52,17 @@ function Panel() {
 
 export default definePlugin(() => {
   setActive(!localStorage.getItem(KEY));
+  routerHook.addRoute(STORE_ROUTE, () => <StorePage />, { exact: true });
+  startLaufzeit();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
     content: <Panel />,
     icon: <FaHome />,
-    onDismount: () => setActive(false),
+    onDismount() {
+      stopLaufzeit();
+      routerHook.removeRoute(STORE_ROUTE);
+      setActive(false);
+    },
   };
 });
