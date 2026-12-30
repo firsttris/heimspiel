@@ -1,0 +1,7 @@
+{
+  "name": "Heimspiel",
+  "author": "Tristan",
+  "flags": [],
+  "api_version": 1,
+  "publish": { "tags": ["home", "library"], "description": "Die Bibliothek als Startseite, ohne News.", "image": "" }
+}
