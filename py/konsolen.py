@@ -2,6 +2,7 @@
 import glob
 import json
 import os
+import random
 import re
 import shlex
 import shutil
@@ -283,6 +284,20 @@ class Konsolen:
                     entry["last"] = last
                 out.append(entry)
             return out
+
+    def scenes(self, console: str, count: int = 6) -> list:
+        """Spiele, deren Bilder die Konsole im Hintergrund zeigen: zuletzt gespielte, Favoriten, dann querbeet."""
+        found = self.games(console)
+        liked = sorted((g for g in found if "last" in g or "favorite" in g), key=lambda g: -g.get("last", 0))
+        rest = [g for g in found if g not in liked] if len(liked) < count else []
+        random.shuffle(rest)
+        out = []
+        for g in (liked + rest)[:40]:
+            if self.media(g["system"], "fanart", os.path.splitext(g["path"])[0]):
+                out.append({"system": g["system"], "path": g["path"], "name": g["name"]})
+                if len(out) == count:
+                    break
+        return out
 
     def _game(self, system: str, path: str) -> tuple[dict, dict]:
         data = self._system_games(system)

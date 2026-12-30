@@ -17,6 +17,7 @@ from urllib.parse import unquote
 KINDS = {"covers", "marquees", "fanart", "screenshots", "titlescreens", "backcovers", "physicalmedia", "miximages"}
 MAX_VIDEOS = 150
 MINI_WIDTH = 480
+WIDE_WIDTH = 1920
 CHUNK = 256 * 1024
 
 
@@ -73,6 +74,9 @@ class Medien:
             source = self.konsolen.media(system, "covers", stem)
             self.asked = time.monotonic()
             return self.mini(source, client) if source else None
+        if kind == "wide":
+            source = self.konsolen.media(system, "fanart", stem)
+            return self.mini(source, client, WIDE_WIDTH) if source else None
         return self.konsolen.media(system, kind, stem) if kind in KINDS else None
 
     def prepare(self, system: str, stems: list[str]):
@@ -108,17 +112,17 @@ class Medien:
         except OSError:
             return True
 
-    def mini(self, source: str, client: socket.socket | None = None) -> str | None:
-        """Kleines Cover auf diesem Gerät; die Originale sind oft über 1 MB groß und liegen meist im Netzwerk."""
+    def mini(self, source: str, client: socket.socket | None = None, width: int = MINI_WIDTH) -> str | None:
+        """Verkleinertes Bild auf diesem Gerät; die Originale sind oft über 1 MB groß und liegen meist im Netzwerk."""
         info = os.stat(source)
-        name = hashlib.sha256(f"{source}|{info.st_size}|{int(info.st_mtime)}".encode()).hexdigest()[:24]
+        name = hashlib.sha256(f"{source}|{info.st_size}|{int(info.st_mtime)}{"" if width == MINI_WIDTH else width}".encode()).hexdigest()[:24]
         folder = os.path.join(os.path.dirname(self.cache), "cover", name[:2])
         target = os.path.join(folder, f"{name}.webp")
         if os.path.exists(target):
             return target
         os.makedirs(folder, exist_ok=True)
         work = f"{target}.{secrets.token_hex(4)}"
-        command = ["nice", "-n", "5", "ffmpeg", "-y", "-v", "error", "-threads", "1", "-i", source, "-vf", f"scale='min({MINI_WIDTH},iw)':-2:flags=area",
+        command = ["nice", "-n", "5", "ffmpeg", "-y", "-v", "error", "-threads", "1", "-i", source, "-vf", f"scale='min({width},iw)':-2:flags=area",
                    "-frames:v", "1", "-c:v", "libwebp", "-quality", "80", "-compression_level", "2", "-f", "webp", work]
         with self.shrink:
             if self.gone(client):

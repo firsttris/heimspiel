@@ -175,4 +175,35 @@ export const CSS = `
 .hs-lines { display: flex; flex-direction: column; gap: 1.4vh; width: 80vh; max-width: 100%; }
 .hs-lines i { display: block; height: 2vh; border-radius: 0.7vh; }
 .hs-row > .hs-load { display: block; height: 2vh; border-radius: 0.7vh; }
+
+/* ---------- Karussell der Konsolen ---------- */
+.hs-wheel { background: #0b0b0d; }
+.hs-wash { position: absolute; inset: 0; transition: background-color 500ms ease; background-color: color-mix(in srgb, color-mix(in srgb, var(--hs-tile) 62%, #0b0b0d) 62%, transparent);
+  -webkit-mask-image: linear-gradient(#000, #000 55%, #0009); }
+.hs-wheel .hs-back::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 36%, #ffffff26, transparent 42%), linear-gradient(#0b0b0db0, transparent 18%, transparent 45%, #0b0b0dd9 70%, #0b0b0d 100%); }
+.hs-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1400ms ease; }
+.hs-scene.hs-ready { opacity: 0.8; }
+.hs-stage { position: absolute; left: 0; right: 0; top: 10vh; height: 50vh; outline: none; }
+.hs-stop { position: absolute; left: 50%; top: 50%; width: 50vh; height: 50vh; margin: -25vh 0 0 -25vh; display: grid; place-items: center;
+  transform: translateX(calc(var(--hs-d) * 37vh + min(1, max(-1, var(--hs-d))) * 9vh)) scale(var(--hs-size));
+  transition: transform 320ms cubic-bezier(.2,.8,.25,1), opacity 320ms ease; }
+.hs-stop img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 1.4vh; filter: drop-shadow(0 1.4vh 2.4vh #0008); }
+.hs-caption { position: absolute; left: 50%; top: 62vh; width: 110vh; max-width: 88vw; margin-left: max(-55vh, -44vw); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1vh; animation: hs-in 300ms ease both; }
+.hs-caption .hs-title { font-size: 4vh; }
+.hs-caption .hs-text { font-size: 1.95vh; }
+.hs-dots { position: absolute; left: 0; right: 0; bottom: 8vh; display: flex; justify-content: center; align-items: center; gap: 0.9vh; }
+.hs-dots i { width: 0.8vh; height: 0.8vh; border-radius: 99px; background: #ffffff45; transition: width 200ms ease, background 200ms ease; }
+.hs-dots .hs-on { width: 2.4vh; background: #fff; }
+
+/* ---------- Laufzeit und ES-DE öffnen ---------- */
+.hs-app { display: flex; align-items: center; gap: 1vh; margin-left: 0.4vh; padding: 0.4vh; border-radius: 1.2vh; font-size: 1.8vh; font-weight: 600; white-space: nowrap; }
+.hs-key + .hs-app { margin-left: 2vh; }
+.hs-app i { width: 3.4vh; height: 3.4vh; display: grid; place-items: center; border-radius: 0.9vh; background: #ffffff1c; color: #cfc9c4; font-style: normal; font-weight: 800; font-size: 1.5vh; }
+.hs-app i svg { width: 2.2vh; height: 2.2vh; }
+.hs-app span { display: none; }
+.hs-app.hs-focused { background: #ffffff26; box-shadow: 0 0 0 0.3vh #fff; }
+.hs-app.hs-focused span { display: inline; padding-right: 1vh; }
+.hs-app.hs-focused.hs-laufzeit i { background: var(--hs-acc); color: #140800; }
+.hs-app.hs-focused.hs-esde i { background: #b0122b; color: #fff; }
 `;

@@ -374,6 +374,9 @@ class Plugin:
     async def console_games(self, console: str) -> dict:
         return await self._console(console_games, self.service, console)
 
+    async def console_scenes(self, console: str) -> list:
+        return (await self._console(self.service.call, "scenes", console)).get("result", [])
+
     async def console_details(self, system: str, path: str) -> dict:
         return await self._console(self.service.call, "details", system, path)
 

@@ -1,12 +1,15 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
+import { FaGamepad } from "react-icons/fa";
 
 import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
 import { consoleApps, loadConsoles, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
-import { App, Sort, Sub, VIEWS, ViewId, appsFor, frontFor, subsFor } from "./steam";
+import { Wheel } from "./Wheel";
+import { App, Sort, Sub, VIEWS, ViewId, appsFor, frontFor, launchers, play, subsFor } from "./steam";
 
+const SHAPES = ["wheel", "grid"] as const;
 const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 
@@ -21,6 +24,7 @@ export function Home() {
   const [sub, setSub] = useState<Sub>(memory.sub);
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, memory.sub));
   const [layout, toggleLayout] = useLayout("start");
+  const [shape, toggleShape] = useLayout("konsolen", SHAPES);
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
   const { version, error, waiting: readingConsoles } = useKonsolen();
   memory.view = view;
@@ -58,45 +62,55 @@ export function Home() {
     else if (subs.length && button === GamepadButton.SELECT) show(view, step(subs, sub, 1));
   };
 
+  const tabs = (
+    <>
+      <Focusable className="hs-tabs" flow-children="row">
+        <span className="hs-key">L1</span>
+        {VIEWS.map((v) => (
+          <Focusable key={v.id} className={`hs-tab ${v.id === view ? "hs-on" : ""}`} focusClassName={FOCUSED} noFocusRing onActivate={() => show(v.id)}>
+            {v.label}
+          </Focusable>
+        ))}
+        <span className="hs-key">R1</span>
+        {launchers().map(({ app, kind }) => (
+          <Focusable key={app.appid} className={`hs-app hs-${kind}`} focusClassName={FOCUSED} noFocusRing onActivate={() => play(app)} onOKActionDescription="Öffnen">
+            <i>{kind === "laufzeit" ? <FaGamepad /> : "ES"}</i>
+            <span>{app.display_name} öffnen</span>
+          </Focusable>
+        ))}
+      </Focusable>
+      {subs.length > 0 && (
+        <Focusable className="hs-subs" flow-children="row">
+          {subs.map((x) => (
+            <Focusable key={x.id} className={`hs-sub ${x.id === sub ? "hs-on" : ""}`} focusClassName={FOCUSED} noFocusRing onActivate={() => show(view, x.id)}>
+              {x.label}
+            </Focusable>
+          ))}
+        </Focusable>
+      )}
+      {view === "consoles" && error && <div className="hs-warn">{error}</div>}
+    </>
+  );
+  const consoles = view === "consoles";
+  if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
   return (
     <Browse
       apps={apps}
       gridKey={`${view}-${sort}-${sub}`}
-      letters={view !== "consoles"}
+      letters={!consoles}
       front={frontFor(view, sort, sub)}
-      layout={view === "consoles" ? "grid" : layout}
-      onLayout={view === "consoles" ? undefined : toggleLayout}
+      layout={consoles ? "grid" : layout}
+      onLayout={consoles ? toggleShape : toggleLayout}
+      layoutLabel={consoles ? "Als Karussell" : undefined}
       start={memory.appid}
       onPick={onPick}
-      onSort={view === "consoles" ? undefined : toggleSort}
+      onSort={consoles ? undefined : toggleSort}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
-      loading={(view === "laufzeit" && readingLaufzeit) || (view === "consoles" && readingConsoles)}
+      loading={(view === "laufzeit" && readingLaufzeit) || (consoles && readingConsoles)}
       empty="Hier ist noch nichts."
-      ratio={view === "consoles" ? 1 : undefined}
-      tabs={
-        <>
-          <Focusable className="hs-tabs" flow-children="row">
-            <span className="hs-key">L1</span>
-            {VIEWS.map((v) => (
-              <Focusable key={v.id} className={`hs-tab ${v.id === view ? "hs-on" : ""}`} focusClassName={FOCUSED} noFocusRing onActivate={() => show(v.id)}>
-                {v.label}
-              </Focusable>
-            ))}
-            <span className="hs-key">R1</span>
-          </Focusable>
-          {subs.length > 0 && (
-            <Focusable className="hs-subs" flow-children="row">
-              {subs.map((x) => (
-                <Focusable key={x.id} className={`hs-sub ${x.id === sub ? "hs-on" : ""}`} focusClassName={FOCUSED} noFocusRing onActivate={() => show(view, x.id)}>
-                  {x.label}
-                </Focusable>
-              ))}
-            </Focusable>
-          )}
-          {view === "consoles" && error && <div className="hs-warn">{error}</div>}
-        </>
-      }
+      ratio={consoles ? 1 : undefined}
+      tabs={tabs}
     />
   );
 }

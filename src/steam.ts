@@ -89,17 +89,16 @@ const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_t
 
 export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
   const order = sort === "name" ? byName : byRecent;
-  const list = collection(view === "favorites" ? "favorite" : "type-games").sort(order);
+  const list = collection(view === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
   if (view === "installed") return list.filter(isPlayable);
-  if (view === "consoles") return list.filter((a) => isShortcut(a) && ESDE.test(a.display_name));
+  if (view === "consoles") return [];
   if (view !== "laufzeit") return list;
 
   const entries = allEntries().filter((e) => sub === "all" || sub === "installed" || e.source === sub);
   const ids = new Set(entries.map(appidOf));
-  const launcher = sub === "all" ? list.filter((a) => isShortcut(a) && LAUFZEIT.test(a.display_name)) : [];
   const ready = list.filter((a) => ids.has(a.appid));
   const store = sub === "installed" ? [] : entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
-  return [...launcher, ...ready, ...store];
+  return [...ready, ...store];
 }
 
 const isPlayed = (a: App) => !!a.rt_last_time_played;
@@ -113,11 +112,18 @@ export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boole
 /** Programme statt Spiele: A öffnet sie sofort. */
 export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
 
+/** Laufzeit und ES-DE selbst: Programme, die nicht zwischen den Spielen stehen, sondern oben neben den Reitern. */
+export function launchers(): { app: App; kind: "laufzeit" | "esde" }[] {
+  return collection("type-games")
+    .filter(isLauncher)
+    .map((app) => ({ app, kind: LAUFZEIT.test(app.display_name) ? ("laufzeit" as const) : ("esde" as const) }))
+    .sort((a, b) => b.kind.localeCompare(a.kind));
+}
+
 export function badge(a: App): string | undefined {
   if (a.own) return a.own.badge;
   if (a.store) return SOURCE_NAMES[a.store.source];
-  if (!isLauncher(a)) return undefined;
-  return LAUFZEIT.test(a.display_name) ? "Laufzeit" : "Konsolen";
+  return undefined;
 }
 
 /** Beschriftung für A und den großen Knopf. */

@@ -22,6 +22,7 @@ const RETRY_MS = [40, 160];
 interface Actions {
   onSort?: () => void;
   onLayout?: () => void;
+  layoutLabel?: string;
 }
 interface ItemProps extends Actions {
   app: App;
@@ -30,7 +31,7 @@ interface ItemProps extends Actions {
   navs: Map<number, any>;
 }
 
-const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout }: ItemProps) {
+const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, layoutLabel }: ItemProps) {
   const nav = useRef<any>(null);
   useLayoutEffect(() => {
     navs.set(app.appid, nav);
@@ -54,7 +55,7 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout }: 
       onOptionsButton={onSort}
       onOptionsActionDescription={onSort && "Sortieren"}
       onMenuButton={onLayout}
-      onMenuActionDescription={onLayout && (list ? "Als Raster" : "Als Liste")}
+      onMenuActionDescription={onLayout && (layoutLabel ?? (list ? "Als Raster" : "Als Liste"))}
       {...({ "data-appid": app.appid, navRef: nav } as any)}
     >
       {list ? <span className="hs-name">{app.display_name}{app.own?.note && <small>{app.own.note}</small>}</span> : <Art urls={coverUrls(app)} wait={<div className="hs-noart hs-wait">{app.display_name}</div>} fallback={<div className="hs-noart">{app.display_name}</div>} />}
@@ -96,7 +97,7 @@ interface Props extends Actions {
 }
 
 /** Raster oder Liste. Gezeichnet werden nur die Reihen um das gewählte Spiel, auch bei Tausenden bleibt es flott. */
-export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, onLayout }: Props) {
+export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, onLayout, layoutLabel }: Props) {
   const indexOf = (appid?: number) => Math.max(0, apps.findIndex((a) => a.appid === appid));
   const [picked, setPicked] = useState(() => apps[indexOf(start)].appid);
   const [size, setSize] = useState<{ cols: number; row: number }>();
@@ -185,7 +186,7 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
     >
       {from > 0 && size && <div style={{ gridColumn: "1 / -1", height: `calc(${from * size.row}px - var(--hs-gap))` }} />}
       {(size ? shown : apps.slice(0, 1)).map((a) => (
-        <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} onLayout={onLayout} />
+        <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} onLayout={onLayout} layoutLabel={layoutLabel} />
       ))}
       {loading && <Ghosts layout={layout} />}
     </Focusable>

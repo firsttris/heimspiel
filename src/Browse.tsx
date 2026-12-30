@@ -10,14 +10,14 @@ import { CSS } from "./styles";
 /** Kurz warten, bevor das große Bild wechselt, sonst flackert es beim schnellen Durchblättern. */
 const HERO_DELAY_MS = 120;
 
-/** Raster oder Liste, je Bereich gemerkt, auch über einen Neustart. */
-export function useLayout(area: string): [Layout, () => void] {
+/** Welche von zwei Ansichten ein Bereich zeigt; gemerkt, auch über einen Neustart. Die erste gilt am Anfang. */
+export function useLayout<T extends string = Layout>(area: string, pair: readonly [T, T] = ["grid", "list"] as any): [T, () => void] {
   const key = `heimspiel-ansicht-${area}`;
-  const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem(key) === "list" ? "list" : "grid"));
+  const [layout, setLayout] = useState<T>(() => (localStorage.getItem(key) === pair[1] ? pair[1] : pair[0]));
   const toggle = useCallback(
     () =>
       setLayout((old) => {
-        const next = old === "list" ? "grid" : "list";
+        const next = old === pair[1] ? pair[0] : pair[1];
         localStorage.setItem(key, next);
         return next;
       }),
@@ -43,6 +43,8 @@ interface Props {
   front?: (a: App) => boolean;
   layout?: Layout;
   onLayout?: () => void;
+  /** Wohin die Menütaste umschaltet, etwa „Als Liste“. */
+  layoutLabel?: string;
   onPick: (appid: number) => void;
   onSort?: () => void;
   onButtonDown: (e: GamepadEvent) => void;
@@ -56,7 +58,7 @@ interface Props {
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3 }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3 }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
 
@@ -142,7 +144,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
         {apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
-          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout }} start={app?.appid ?? start} onPick={pick} />
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout, layoutLabel }} start={app?.appid ?? start} onPick={pick} />
         )}
       </Focusable>
     </div>

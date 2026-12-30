@@ -59,6 +59,8 @@ export interface Own {
   /** Unterscheidet gleichnamige Spiele, etwa „Europe“. */
   note?: string;
   info?: () => Promise<Info>;
+  /** Hintergrundbilder einer Konsole. */
+  scenes?: () => Promise<string[]>;
   open: () => void;
   play: () => void;
 }
@@ -67,6 +69,7 @@ const api = {
   base: callable<[], string>("media_url"),
   consoles: callable<[cached: boolean], { consoles: Console[]; error?: string }>("consoles"),
   games: callable<[id: string], { games: Rom[]; error?: string }>("console_games"),
+  scenes: callable<[id: string], Rom[]>("console_scenes"),
   details: callable<[system: string, path: string], { result?: RomDetails; error?: string }>("console_details"),
   favorite: callable<[system: string, path: string, on: boolean], void>("console_favorite"),
   launch: callable<[system: string, path: string], { error?: string; script?: string; art?: Record<string, { data: string; type: string }> }>("console_launch"),
@@ -161,6 +164,7 @@ export function consoleApps(): App[] {
       color: c.color ?? "#5a5560",
       badge: c.group ? c.label : undefined,
       direct: true,
+      scenes: async () => (await api.scenes(c.id)).map((r) => media("wide", r)),
       open: () => openConsole(c.id),
       play: () => openConsole(c.id),
     }),
