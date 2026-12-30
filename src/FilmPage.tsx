@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, isTrailerRunning, loadFilms, markSeen, minutes, playFilm, playTrailer, standsOf, stills, titleOf, useFilme } from "./filme";
+import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, isTrailerRunning, loadFilms, markSeen, minutes, playFilm, playTrailer, ratingsOf, standsOf, stills, titleOf, useFilme } from "./filme";
 import { CSS } from "./styles";
 
 const REFRESH_MS = 1500;
@@ -94,6 +94,7 @@ function FilmDetail({ id }: { id: number }) {
   const resume = resumeAt(file, stand);
   const which = next ? (next.season ? `S${next.season} F${next.episode}` : episodeName(next)) : "";
   const label = starting ? "Startet …" : file && isFilmRunning(file.id) ? "Fortsetzen" : [resume ? "Weiterschauen" : next ? "Abspielen" : "Film abspielen", which].filter(Boolean).join("  ");
+  const ratings = ratingsOf(details?.ratings);
   const about = episode ?? undefined;
   const text = about ? about.overview : details?.overview;
   const aboutStand = about && standOfEpisode(id, about);
@@ -128,6 +129,11 @@ function FilmDetail({ id }: { id: number }) {
             <div className="hs-title">{title.title}</div>
             {about && <div className="hs-episode">{episodeName(about)}</div>}
             <div className="hs-meta">{meta}</div>
+            {!about && ratings.length > 0 && (
+              <div className="hs-critics">
+                {ratings.map((r) => <div key={r.source}><b>{r.value} <small>{r.of}</small></b><span><i style={{ background: r.color }} />{r.source}</span><em>{r.by}</em></div>)}
+              </div>
+            )}
             {!details && !error && <Lines />}
             {error && <div className="hs-error">{error}</div>}
             {text && <div className="hs-text">{text}</div>}

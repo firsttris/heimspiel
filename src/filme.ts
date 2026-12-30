@@ -34,10 +34,13 @@ export interface File {
   subtitles: Track[];
 }
 export interface Episode { season: number; episode: number; title: string | null; airDate: string | null; runtime: number | null; overview: string | null; still: string | null; files: File[] }
+interface Voted { value: number; votes: number | null }
+export interface Ratings { imdb: Voted | null; rottenTomatoes: number | null; metacritic: number | null; tmdb: Voted | null }
 export interface Details extends Title {
   overview: string | null;
-  /** YouTube-Adresse; kennt Namarr erst ab 0.8. */
+  /** YouTube-Adresse; wie die Bewertungen kennt Namarr sie erst ab 0.8. */
   trailer?: string | null;
+  ratings?: Ratings;
   files?: File[];
   seasons?: { season: number; episodes: Episode[] }[];
 }
@@ -194,6 +197,20 @@ export function fileFacts(f: File): [string, string][] {
     ["Untertitel", list(f.subtitles)],
     ["Größe", `${(f.size / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`],
   ] as [string, string][]).filter(([, v]) => v);
+}
+
+export interface Rating { source: string; color: string; value: string; of: string; by: string }
+/** Was Zuschauer und Kritiker sagen; Quellen ohne Wert fehlen. */
+export function ratingsOf(r?: Ratings): Rating[] {
+  const one = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const crowd = (source: string, color: string, v?: Voted | null) => (v ? [{ source, color, value: one(v.value), of: "/ 10", by: `Zuschauer${v.votes ? ` (${v.votes.toLocaleString("de-DE")})` : ""}` }] : []);
+  const critics = (source: string, color: string, of: string, n?: number | null) => (n == null ? [] : [{ source, color, value: String(n), of, by: "Kritiker" }]);
+  return [
+    ...crowd("IMDb", "#f5c518", r?.imdb),
+    ...critics("Rotten Tomatoes", "#fa320a", "%", r?.rottenTomatoes),
+    ...critics("Metacritic", "#66cc33", "/ 100", r?.metacritic),
+    ...crowd("TMDB", "#01b4e4", r?.tmdb),
+  ];
 }
 
 const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };

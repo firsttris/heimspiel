@@ -68,6 +68,12 @@ export const CSS = `
 .hs-ratings { display: flex; gap: 1vh; font-size: 1.7vh; }
 .hs-ratings span { display: flex; gap: 0.9vh; align-items: baseline; padding: 0.6vh 1.5vh; border-radius: 1vh; background: #0b0b0db0; color: #cfc9c4; }
 .hs-ratings .hs-positive b { color: #7fdc8a; } .hs-ratings .hs-mixed b { color: #ffc861; } .hs-ratings .hs-negative b { color: #ff8a75; }
+.hs-critics { display: flex; text-shadow: 0 1px 6px #000; }
+.hs-critics div { display: flex; flex-direction: column; gap: 0.5vh; padding: 0 3vh; border-left: 1px solid #ffffff30; }
+.hs-critics div:first-child { padding-left: 0; border: 0; }
+.hs-critics b { font-size: 3.4vh; line-height: 1.1; } .hs-critics small { font-size: 1.8vh; font-weight: 400; color: #d8d2cc; }
+.hs-critics span { display: flex; align-items: center; gap: 0.8vh; font-size: 1.8vh; font-weight: 600; } .hs-critics i { width: 1.1vh; height: 1.1vh; border-radius: 0.3vh; }
+.hs-critics em { font-size: 1.6vh; font-style: normal; color: #d8d2cc; }
 .hs-play { position: absolute; inset: 0; margin: auto; width: 6vh; height: 6vh; border-radius: 50%; background: #0b0b0dc0; }
 .hs-play::after { content: ""; position: absolute; left: 2.35vh; top: 1.75vh; border-style: solid; border-width: 1.25vh 0 1.25vh 2vh; border-color: transparent transparent transparent #fff; }
 .hs-device { border-left: 0.6vh solid #6b6560; } .hs-device h3 { color: #a39c96; font-size: 1.8vh; margin: 0; }
