@@ -1,78 +1,60 @@
-import { Focusable, Navigation, useParams } from "@decky/ui";
-import { useEffect, useRef, useState } from "react";
+import { Navigation, useParams } from "@decky/ui";
+import { useEffect, useState } from "react";
 
-import { Art, Btn, FOCUSED } from "./common";
+import { Btn } from "./common";
 import { sizeText } from "./details";
-import { Entry, SOURCE_NAMES, StoreInfo, appidOf, cancelInstall, installGame, storeInfo, useLaufzeit } from "./laufzeit";
+import { GamePage, useInfo } from "./GamePage";
+import { Entry, SOURCE_NAMES, appidOf, cancelInstall, installGame, storeInfo, useLaufzeit } from "./laufzeit";
 import { CSS } from "./styles";
+
+const ASSETS = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
 
 /** Seite für ein Store-Spiel, das noch nicht installiert ist. */
 function StoreDetail({ entry }: { entry: Entry }) {
   const { install } = useLaufzeit();
-  const [info, setInfo] = useState<StoreInfo>();
-  const [shot, setShot] = useState<string>();
-  const root = useRef<HTMLDivElement>(null);
-  const buttons = useRef<any>(null);
+  const info = useInfo({ name: entry.name, entry });
+  const [free, setFree] = useState(0);
   const mine = install?.key === entry.key ? install : undefined;
   const running = mine?.state === "running";
+  // Fertig geladen, aber noch ohne Steam-Eintrag und Bilder.
+  const finishing = mine?.state === "done" || (running && mine.percent === 100);
 
   useEffect(() => {
     let alive = true;
-    storeInfo(entry.key).then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e));
-    const timer = window.setTimeout(() => buttons.current?.TakeFocus?.(), 40);
-    const observer = new MutationObserver(() => {
-      const f = root.current?.querySelector<HTMLElement>(`.hs-shot.${FOCUSED}`);
-      setShot(f?.dataset.full);
-      f?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-    });
-    if (root.current) observer.observe(root.current, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    storeInfo(entry.key).then((x) => alive && setFree(x.free), (e) => console.error("[heimspiel]", e));
     return () => {
       alive = false;
-      window.clearTimeout(timer);
-      observer.disconnect();
     };
   }, [entry.key]);
 
-  const text = info && info.text !== entry.name ? info.text : "";
+  let label = "Installieren";
+  if (finishing) label = "Wird eingerichtet …";
+  else if (running) label = mine.percent ? `Lädt ${mine.percent} %` : "Wird vorbereitet …";
+  else if (mine?.state === "failed") label = "Nochmal versuchen";
+
+  const steam = info?.steamId;
   return (
-    <div className={`hs-root hs-detail ${shot ? "hs-looking" : ""}`} ref={root}>
-      <style>{CSS}</style>
-      <div className="hs-back">
-        {info && <div className="hs-full"><Art urls={[info.hero, entry.cover].filter((u): u is string => !!u)} /></div>}
-        {shot && <div className="hs-full" key={shot}><Art urls={[shot]} /></div>}
-        <div className="hs-dshade" />
-      </div>
-      <Focusable className="hs-dcontent" flow-children="column">
-        <div className="hs-dhead">
-          <div className="hs-title">{entry.name}</div>
-          <div className="hs-meta">
-            {`${SOURCE_NAMES[entry.source]}  ·  Nicht installiert`}
-            {info ? `  ·  ${sizeText(info.free)} frei` : ""}
-          </div>
-          {text && <div className="hs-text">{text}</div>}
-          {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
-          {running && <div className="hs-bar hs-wide"><i style={{ width: `${mine.percent}%` }} /></div>}
+    <GamePage
+      name={entry.name}
+      heroes={steam ? [`${ASSETS}/${steam}/library_hero.jpg`] : []}
+      logos={steam ? [`${ASSETS}/${steam}/logo.png`] : []}
+      meta={`${SOURCE_NAMES[entry.source]}  ·  Nicht installiert${free ? `  ·  ${sizeText(free)} frei` : ""}`}
+      info={info}
+      status={
+        <>
+          {(running || finishing) && <div className="hs-bar hs-wide"><i style={{ width: `${mine!.percent}%` }} /></div>}
           {mine?.state === "failed" && <div className="hs-error">Installation fehlgeschlagen: {mine.error}</div>}
-        </div>
-        <Focusable className="hs-buttons" flow-children="row" {...({ navRef: buttons } as any)}>
-          <Btn main first onActivate={() => void installGame(entry)}>
-            <span className={running ? "hs-pulse" : ""}>{running ? `Lädt ${mine.percent} %` : mine?.state === "failed" ? "Nochmal versuchen" : "Installieren"}</span>
+        </>
+      }
+      buttons={
+        <>
+          <Btn main first onActivate={() => void (finishing || installGame(entry))}>
+            <span className={running || finishing ? "hs-pulse" : ""}>{label}</span>
           </Btn>
-          {running && <Btn onActivate={() => void cancelInstall()}>Abbrechen</Btn>}
-        </Focusable>
-        {!!info?.shots.length && (
-          <Focusable className="hs-lower" flow-children="row">
-            <Focusable className="hs-shots" flow-children="row">
-              {info.shots.map((s) => (
-                <Focusable key={s.full} className="hs-shot" focusClassName={FOCUSED} noFocusRing onActivate={() => {}} {...({ "data-full": s.full } as any)}>
-                  <img src={s.small} draggable={false} />
-                </Focusable>
-              ))}
-            </Focusable>
-          </Focusable>
-        )}
-      </Focusable>
-    </div>
+          {running && !finishing && <Btn onActivate={() => void cancelInstall()}>Abbrechen</Btn>}
+        </>
+      }
+    />
   );
 }
 

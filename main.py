@@ -18,6 +18,7 @@ import decky
 HOME = decky.DECKY_USER_HOME
 LAUFZEIT = os.path.join(HOME, ".local/bin/laufzeit")
 DATA = os.path.join(HOME, ".local/share/com.tristan.laufzeit")
+CONFIG = os.path.join(HOME, ".config/com.tristan.laufzeit/config.json")
 STORES = os.path.join(DATA, "stores")
 RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 INSTALL = os.path.join(RUNTIME, "install.json")
@@ -40,8 +41,8 @@ def env() -> dict:
     }
 
 
-def cli(*args: str):
-    run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), capture_output=True, text=True, timeout=30)
+def cli(*args: str, timeout: int = 30):
+    run = subprocess.run([LAUFZEIT, *args, "--json"], env=env(), capture_output=True, text=True, timeout=timeout)
     if run.returncode != 0:
         raise RuntimeError(run.stderr.strip()[-300:] or f"Laufzeit endete mit {run.returncode}")
     return json.loads(run.stdout)
@@ -76,19 +77,27 @@ def library() -> list:
     for store in ("epic", "gog", "amazon"):
         for g in read_json(f"{STORES}/{store}/library.json", []):
             covers[f"{store}:{g['app_name']}"] = g.get("cover_url")
-    wides = {g["id"]: (g.get("artwork") or {}).get("wide") for g in cli("game", "list")}
+    games = {g["id"]: g for g in cli("game", "list")}
+    chosen = (read_json(CONFIG, {}).get("library") or {}).get("steam_apps") or {}
     out = []
     for g in cli("library", "list"):
         if g.get("hidden"):
             continue
-        out.append({
+        game = games.get(g.get("game_id"), {})
+        entry = {
             "key": g["key"],
             "name": g["name"],
             "source": g["source"],
             "gameId": g.get("game_id") if g["installed"] else None,
             "cover": covers.get(g["key"]),
-            "wide": wides.get(g.get("game_id")),
-        })
+            "wide": (game.get("artwork") or {}).get("wide"),
+        }
+        umu = re.fullmatch(r"umu-(\d+)", game.get("umu_id") or "")
+        if g["key"] in chosen:
+            entry["steamId"] = chosen[g["key"]]
+        elif umu:
+            entry["steamId"] = int(umu[1])
+        out.append(entry)
     return out
 
 
@@ -103,14 +112,34 @@ def image(source: str) -> dict | None:
     return {"data": base64.b64encode(data).decode(), "type": kind} if kind else None
 
 
-def artwork(game_id: str, cover: str | None, wide: str | None) -> dict:
-    """Bilder, die Laufzeit zum Spiel gespeichert hat; Breitbild und notfalls Cover aus dem Netz."""
+def artwork(key: str, game_id: str, cover: str | None, wide: str | None) -> dict:
+    """Alle Bilder eines Spiels. Was Laufzeit noch nicht hat, holt es von SteamGridDB, sonst hilft der Store aus."""
     if not re.fullmatch(r"[0-9a-f-]{36}", game_id):
         return {}
+
+    def local(suffix: str) -> str | None:
+        return next(iter(glob.glob(f"{DATA}/artwork/{game_id}{suffix}.*")), None)
+
+    missing = [k for k in ("cover", "hero", "logo") if not local("" if k == "cover" else f"_{k}")]
+    if not wide and not local("_wide"):
+        missing.append("wide")
+    if missing:
+        try:
+            for picked in cli("game", "artwork", game_id, "--kinds", ",".join(missing), timeout=60):
+                if picked["kind"] == "wide":
+                    wide = picked["url"]
+        except (RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
+            decky.logger.warning(f"Bilder für {game_id}: {e}")
+    hero = None
+    if not local("_hero") and not key.startswith("local"):
+        try:
+            hero = store_info(key)["hero"]
+        except (OSError, ValueError) as e:
+            decky.logger.warning(f"Store-Bild für {key}: {e}")
+
     out = {}
-    for name, suffix, url in (("cover", "", cover), ("hero", "_hero", None), ("logo", "_logo", None), ("wide", "_wide", wide)):
-        files = glob.glob(f"{DATA}/artwork/{game_id}{suffix}.*")
-        source = files[0] if files else url
+    for name, suffix, url in (("cover", "", cover), ("hero", "_hero", hero), ("logo", "_logo", None), ("wide", "_wide", wide)):
+        source = local(suffix) or url
         try:
             found = image(source) if source else None
         except OSError as e:
@@ -178,6 +207,9 @@ def start_install(key: str, name: str) -> dict:
     if not re.fullmatch(r"(epic|gog|amazon):[\w.-]+", key):
         raise ValueError(f"Kein Store-Spiel: {key}")
     os.makedirs(RUNTIME, exist_ok=True)
+    # Sonst gälte kurz noch der Stand der vorigen Installation.
+    if os.path.exists(LOG):
+        os.remove(LOG)
     # `script` stellt ein Terminal bereit; nur dort meldet Laufzeit jedes Prozent. Läuft weiter, auch wenn
     # Decky neu startet.
     command = f"exec {shlex.quote(LAUFZEIT)} store install {shlex.quote(key)}"
@@ -232,8 +264,8 @@ class Plugin:
     async def library(self) -> list:
         return await self._call(library)
 
-    async def artwork(self, game_id: str, cover: str | None, wide: str | None) -> dict:
-        return await self._call(artwork, game_id, cover, wide)
+    async def artwork(self, key: str, game_id: str, cover: str | None, wide: str | None) -> dict:
+        return await self._call(artwork, key, game_id, cover, wide)
 
     async def store_info(self, key: str) -> dict:
         return await self._call(store_info, key)

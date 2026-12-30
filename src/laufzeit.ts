@@ -13,6 +13,8 @@ export interface Entry {
   source: Source;
   /** Nur bei eingerichteten Spielen. */
   gameId: string | null;
+  /** Steam-Nummer aus Laufzeit; null: gibt es bei Steam nicht. Fehlt, wenn Laufzeit nichts weiß. */
+  steamId?: number | null;
   cover: string | null;
   wide: string | null;
 }
@@ -35,7 +37,7 @@ type Picture = { data: string; type: string };
 const api = {
   available: callable<[], boolean>("available"),
   library: callable<[], Entry[]>("library"),
-  artwork: callable<[gameId: string, cover: string | null, wide: string | null], Record<string, Picture>>("artwork"),
+  artwork: callable<[key: string, gameId: string, cover: string | null, wide: string | null], Record<string, Picture>>("artwork"),
   startInstall: callable<[key: string, name: string], Install>("start_install"),
   installStatus: callable<[], Install | null>("install_status"),
   clearInstall: callable<[], void>("clear_install"),
@@ -80,6 +82,8 @@ export function useLaufzeit() {
 export const allEntries = () => entries;
 export const appidOf = (e: Entry) => (e.gameId ? appids.get(e.gameId) : undefined);
 
+export const entryOf = (appid: number) => entries.find((e) => appidOf(e) === appid);
+
 function details(appid: number): Promise<any> {
   return new Promise((resolve) => {
     let sub: any;
@@ -107,17 +111,23 @@ async function scanShortcuts() {
   }
 }
 
-async function addShortcut(e: Entry, exe: string, dir: string) {
+async function addShortcut(e: Entry, exe: string, dir: string, onCreated: () => Promise<void>) {
   const id = e.gameId!;
   const options = `--run ${id}`;
   const appid: number = await SteamClient.Apps.AddShortcut(e.name, exe, dir, options);
   if (!appid) throw new Error(`Steam hat keinen Eintrag für ${e.name} angelegt`);
   SteamClient.Apps.SetShortcutName(appid, e.name);
   SteamClient.Apps.SetShortcutLaunchOptions(appid, options);
-  appids.set(id, appid);
   known.add(appid);
-  const art = await api.artwork(id, e.cover, e.wide);
-  for (const [kind, pic] of Object.entries(art)) await SteamClient.Apps.SetCustomArtworkForApp(appid, pic.data, pic.type, ART_TYPES[kind]);
+  await onCreated();
+  try {
+    const art = await api.artwork(e.key, id, e.cover, e.wide);
+    for (const [kind, pic] of Object.entries(art)) await SteamClient.Apps.SetCustomArtworkForApp(appid, pic.data, pic.type, ART_TYPES[kind]);
+  } catch (err) {
+    fail(`Bilder für ${e.name}`)(err);
+  }
+  // Erst jetzt gilt das Spiel als fertig, damit seine Seite gleich mit Bildern aufgeht.
+  appids.set(id, appid);
 }
 
 /** Gleicht Steams Einträge mit den eingerichteten Spielen ab. Entfernt nur, was Heimspiel selbst angelegt hat. */
@@ -131,9 +141,10 @@ async function syncShortcuts() {
   if (exe) {
     for (const e of ready) {
       if (stopped || appids.has(e.gameId!)) continue;
-      await addShortcut(e, exe, own.strShortcutStartDir ?? "");
-      created.add(e.gameId!);
-      await api.setCreated([...created]);
+      await addShortcut(e, exe, own.strShortcutStartDir ?? "", async () => {
+        created.add(e.gameId!);
+        await api.setCreated([...created]);
+      });
       changed();
     }
   }
