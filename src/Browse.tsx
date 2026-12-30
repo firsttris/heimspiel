@@ -13,6 +13,8 @@ import { CSS } from "./styles";
 const HERO_DELAY_MS = 120;
 
 const PLAIN = ["grid", "list"] as const;
+/** Bereiche, in denen man auch vor dem Regal stehen kann. */
+export const SHELVED = ["grid", "list", "regal"] as const;
 /** Welche seiner Ansichten ein Bereich zeigt; gemerkt, auch über einen Neustart. Die erste gilt am Anfang. Dazu, wie es weitergeht und was dann kommt. */
 export function useLayout<T extends string = Layout>(area: string, all: readonly T[] = PLAIN as readonly any[]): [T, () => void, T] {
   const key = `heimspiel-ansicht-${area}`;

@@ -245,7 +245,7 @@ export function spine(g: Ctx, look: Look, x: number, unit: number) {
   const c = look.item.case;
   const [w, h] = [c.width * unit, c.height * unit];
   // Der Kunststoff steht ringsum etwas über das Papier.
-  const edge = Math.max(2, 0.013 * unit);
+  const edge = c.card ? 0 : Math.max(2, 0.013 * unit);
   g.fillStyle = c.plastic;
   g.fillRect(x, 0, w, h);
   paper(g, look, x + edge, c.band * unit, w - 2 * edge, h - (c.band + c.foot) * unit);
@@ -258,14 +258,23 @@ export function spine(g: Ctx, look: Look, x: number, unit: number) {
   g.fillRect(x, 0, w, h);
 }
 
+/** Um so viel darf das Seitenverhältnis eines Covers abweichen, bevor es nicht mehr beschnitten wird. */
+const MISFIT = 1.3;
 export function front(g: Ctx, { item, colors, picture }: Look) {
   const { width: w, height: h } = g.canvas;
   g.fillStyle = colors.main;
   g.fillRect(0, 0, w, h);
   if (picture) {
-    const s = Math.max(w / picture.width, h / picture.height);
+    const [wide, high] = [w / picture.width, h / picture.height];
+    const draw = (s: number) => g.drawImage(picture, (w - picture.width * s) / 2, (h - picture.height * s) / 2, picture.width * s, picture.height * s);
     g.imageSmoothingQuality = "high";
-    g.drawImage(picture, (w - picture.width * s) / 2, (h - picture.height * s) / 2, picture.width * s, picture.height * s);
+    draw(Math.max(wide, high));
+    if (Math.max(wide, high) > Math.min(wide, high) * MISFIT) {
+      // Passt das Bild gar nicht auf die Hülle, steht es ganz auf einem abgedunkelten Ausschnitt.
+      g.fillStyle = "#000b";
+      g.fillRect(0, 0, w, h);
+      draw(Math.min(wide, high));
+    }
   }
   if (item.label || !picture) {
     const f = g.createLinearGradient(0, h * 0.72, 0, h);

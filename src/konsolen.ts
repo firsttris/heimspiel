@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { Inside } from "./Regal";
 import type { Info } from "./info";
-import type { Shelved } from "./cases";
+import { type Shelved, consoleCase } from "./cases";
 import { type Job, isJobRunning, startJob } from "./start";
 import { type App, lastPlayed } from "./steam";
 
@@ -226,6 +226,10 @@ export function romApp(r: Rom, note?: string, mixed = false): App {
     front: !!r.last || r.favorite,
     note,
     info: async () => (await romInfo(r)).info,
+    shelf: () => {
+      const c = consoles.find((x) => x.id === r.system);
+      return { case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], facts: note ? [note] : [] };
+    },
     direct: false,
     open: () => {
       place.rom = r;

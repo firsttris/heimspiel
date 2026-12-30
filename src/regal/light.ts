@@ -28,7 +28,17 @@ float full(float y, float x) {
   vec4 e = texelFetch(ends, ivec2(int(r), 0), 0);
   return smoothstep(e.y + .30, e.y - .15, x);
 }
+/* So hoch stehen die Hüllen in diesem Fach. Gerechnet ist das Licht für hohe; bei niedrigen wird es passend gestaucht. */
+float high(float y) {
+  float r = -floor(y / P);
+  return r < 0. || r >= rowsN ? CH : texelFetch(ends, ivec2(int(r), 0), 0).x;
+}
+float lit(float h, float y) {
+  float t = high(y);
+  return clamp((h < t ? h * CH / t : CH + (h - t) * (H - CH) / (H - t)) / H, 0., 1.);
+}
 float lu() { return clamp((HW - abs(W.x)) / ${LIT_REACH.toFixed(1)}, .002, .998); }
+vec3 lh(sampler2D a, sampler2D b, float x, float h, float y, float m) { return mix(texture2D(a, vec2(x, clamp(h / H, 0., 1.))).rgb, texture2D(b, vec2(x, lit(h, y))).rgb, m) * WB; }
 vec3 lm(sampler2D a, sampler2D b, vec2 q, float m) { return mix(texture2D(a, q).rgb, texture2D(b, q).rgb, m) * WB; }
 /* Nussbaum aus dem Scan, dunkel geölt; seed: jedes Brett bekommt ein anderes Stück. */
 vec3 wood(vec2 p, float seed, out float ro, out vec2 nn) {
@@ -104,7 +114,7 @@ void main() {
   float h = mod(W.y, P), ro;
   vec2 nn;
   vec3 w = wood(W.xy, floor(W.y / P), ro, nn);
-  vec3 L = lm(leer_wall, voll_wall, vec2(lu(), clamp(h / H, 0., 1.)), full(W.y, W.x)) * (1. + nn.y * .55);
+  vec3 L = lh(leer_wall, voll_wall, lu(), h, W.y, full(W.y, W.x)) * (1. + nn.y * .55);
   show((w * L * EX + strip(normalize(vec3(nn, 1.)), ro, W.y - h) * smoothstep(.0, .6, L.g * 20.)) * eye());
 }`;
 
@@ -116,7 +126,7 @@ void main() {
   vec3 w = wood(vec2(W.y, W.z + W.x), floor(W.x) + 5., ro, nn);
   vec3 L = texture2D(leer_edge, vec2(.5)).rgb * WB;
   if (abs(N.z) < .5 && W.z < ZF) {
-    L = lm(leer_side, voll_side, vec2(clamp((ZF - W.z) / ZD, .003, .997), clamp(h / H, 0., 1.)), full(W.y, W.x * .98)) * (1. + nn.y * .5);
+    L = lh(leer_side, voll_side, clamp((ZF - W.z) / ZD, .003, .997), h, W.y, full(W.y, W.x * .98)) * (1. + nn.y * .5);
     if (h > H) L *= .3;
   }
   show(w * L * EX * eye());
@@ -176,7 +186,7 @@ void main() {
   /* Die Umrechnung steht hier statt in der Grafikkarte: So lässt sich ein neues Brett schneller hochladen. */
   vec3 t = pow(texture2D(map, V, mirror * 2.9 - .7).rgb, vec3(2.2));
   float h = clamp(mirror > .5 ? ground - W.y : W.y - ground, 0., CH);
-  vec3 L = texture2D(voll_spine, vec2(lu(), h / CH)).rgb * WB + .020;
+  vec3 L = texture2D(voll_spine, vec2(lu(), clamp(h / high(ground + .1), 0., 1.))).rgb * WB + .020;
   if (mirror > .5) {
     vec3 q = mix(cameraPosition, W, (ground - cameraPosition.y) / (W.y - cameraPosition.y));
     if (q.z > ZF) discard;

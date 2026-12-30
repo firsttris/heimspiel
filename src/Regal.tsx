@@ -238,10 +238,12 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   };
 
   const here = apps[at.current];
+  /** Spiele lassen sich gleich starten, Filme und Serien nicht. */
+  const startable = (a?: App) => !!a && !a.own?.direct && isPlayable(a);
   const second = () => {
     const app = apps[at.current];
     if (app?.own?.inside) openDetails(app);
-    else if (app && !app.own && isPlayable(app)) play(app);
+    else if (startable(app)) play(app);
   };
 
   const onDirection = (e: GamepadEvent) => {
@@ -287,7 +289,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       onActivate={activate}
       onOKActionDescription={open ? (about?.buttons[button ?? 0]?.label ?? "Abspielen") : inner ? "Aufklappen" : "Ansehen"}
       onSecondaryButton={about ? about.toggleSeen : inner ? () => inner.list[place.at].open() : second}
-      onSecondaryActionDescription={about ? (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Direkt zur Serie" : here && !here.own && isPlayable(here) ? "Direkt starten" : undefined}
+      onSecondaryActionDescription={about ? (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Direkt zur Serie" : startable(here) ? "Direkt starten" : undefined}
       onOptionsButton={inner ? undefined : onSort}
       onOptionsActionDescription={inner ? undefined : onSort && (sortLabel ?? "Sortieren")}
       onMenuButton={onLayout}

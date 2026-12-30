@@ -1,9 +1,10 @@
 import { GamepadButton, GamepadEvent, Navigation } from "@decky/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Browse, step, useLayout } from "./Browse";
+import { Browse, SHELVED, step, useLayout } from "./Browse";
 import { Btn } from "./common";
 import { GamePage } from "./GamePage";
+import { LAYOUT_LABELS } from "./Items";
 import type { Info } from "./info";
 import { Rom, RomSort, allConsoles, isRomRunning, launchRom, loadRoms, place, romApp, romApps, romInfo, setRomFavorite, useKonsolen } from "./konsolen";
 import { App, playtime } from "./steam";
@@ -18,7 +19,7 @@ const isFront = (a: App) => !!a.own?.front;
 export function ConsolePage() {
   const [id, setId] = useState(place.console ?? "");
   const [sort, setSort] = useState<RomSort>(remembered(id).sort);
-  const [layout, toggleLayout] = useLayout("konsolenspiele");
+  const [layout, toggleLayout, nextLayout] = useLayout("konsolenspiele", SHELVED);
   const { version, error } = useKonsolen();
   const apps = useMemo(() => romApps(id, sort), [id, sort, version]);
   const now = allConsoles().find((c) => c.id === id);
@@ -58,6 +59,7 @@ export function ConsolePage() {
       letters
       layout={layout}
       onLayout={toggleLayout}
+      layoutLabel={LAYOUT_LABELS[nextLayout]}
       start={remembered(id).appid}
       onPick={onPick}
       onSort={toggleSort}

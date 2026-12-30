@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
-import { BOARD, FRONT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
+import { BOARD, FRONT, LIT_HEIGHT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Inside, insideOf, unfold } from "./unfold";
 import type { Item, Regal, Setup } from "./types";
@@ -29,6 +29,8 @@ const SIDE = 2.0;
 const STAGE_COVER_PX = 700;
 /** Für die Rücken reicht ein kleines Cover, auch auf einem breiten Schuber. */
 const SMALL_PX = 300;
+/** So oft erscheinen neue Bilder auf den Rücken, wenn sie einzeln eintreffen. */
+const ARRIVE_MS = 900;
 /** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
 const SPINES_PER_FRAME = 12;
 /** So viele Bretter liegen über und unter dem gewählten bereit. */
@@ -164,6 +166,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const i = new view.Image();
       i.crossOrigin = "anonymous";
       i.decoding = "async";
+      // Das Cover zum Ansehen überholt die vielen kleinen.
+      i.fetchPriority = most === SMALL_PX ? "auto" : "high";
       i.onload = () => done(i.width > 1.3 * most ? shrink(i, most) : i);
       i.onerror = () => done(undefined);
       i.src = url;
@@ -301,7 +305,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     shelf = new T.Group();
     scene.add(shelf);
     const ends = new Float32Array(Math.max(1, rows.length) * 4);
-    rows.forEach((r, i) => (ends[i * 4 + 1] = items[r.to].left + items[r.to].case.width));
+    rows.forEach((r, i) => {
+      const tallest = Math.max(...items.slice(r.from, r.to + 1).map((it) => it.case.height));
+      ends[i * 4] = tallest < 1.7 ? tallest : LIT_HEIGHT;
+      ends[i * 4 + 1] = items[r.to].left + items[r.to].case.width;
+    });
     const map = new T.DataTexture(ends, Math.max(1, rows.length), 1, T.RGBAFormat, T.FloatType);
     map.needsUpdate = true;
     uniforms.ends.value = map;
@@ -487,11 +495,22 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     s.g.clearRect(0, 0, w, h);
     queue([...draw(), showRow]);
     now = false;
-    void Promise.all(list.map((it, j) => small(it).then((p) => void (shots[j] = p)))).then(() => {
+    // Beim ersten Besuch einer Konsole entstehen die kleinen Cover gerade erst; dann kommen sie in Schüben.
+    let missing = list.length;
+    let timer = 0;
+    const redraw = () => {
+      timer = 0;
       if (closed || s.row !== row || items[from] !== list[0]) return;
       queue([...draw(), () => void (s.texture.needsUpdate = true)]);
       wake();
-    });
+    };
+    list.forEach((it, j) => void small(it).then((p) => {
+      shots[j] = p;
+      if (!--missing) {
+        view.clearTimeout(timer);
+        redraw();
+      } else timer ||= view.setTimeout(redraw, ARRIVE_MS);
+    }));
   }
   function stream(): boolean {
     const here = clamp(Math.round(-(cam.y - 1) / PITCH), 0, rows.length - 1);
@@ -545,7 +564,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const { width: w, depth: d, band, foot } = it.case;
     const tall = it.tall - band - foot;
     const back = context(Math.ceil(w * HELD_PX), Math.round(tall * HELD_PX));
-    const cover = context(px, Math.round((px * tall) / (d - 0.05)));
+    const across = d - 2 * (it.case.side ?? 0.025);
+    const cover = context(px, Math.round((px * tall) / across));
     const text = context(512, 44);
     word(text, it.case);
     const textures = [colored(cover), colored(back), colored(text)];
@@ -565,7 +585,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
 
     const group = new T.Group();
     const body = plastic({ color: it.case.plastic, roughness: 0.3, clearcoat: 0.7 });
-    const shell = new T.Mesh(new RoundedBoxGeometry(w, it.tall, d, 4, Math.min(0.032, w * 0.16)), body);
+    const shell = new T.Mesh(new RoundedBoxGeometry(w, it.tall, d, 4, it.case.card ? 0.007 : Math.min(0.032, w * 0.16)), body);
     shell.renderOrder = 6;
     const label = new T.MeshBasicMaterial({ map: textures[2], transparent: true, toneMapped: false });
     const prints = [plastic({ map: textures[0] }), plastic({ map: textures[1] })];
@@ -578,12 +598,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     };
     group.add(shell);
     const up = (foot - band) / 2;
-    const face = flat(prints[0], d - 0.05, tall);
+    const face = flat(prints[0], across, tall);
     face.rotation.y = Math.PI / 2;
     face.position.set(w / 2 + 0.0012, up, -0.002);
-    flat(prints[1], w * 0.88, tall).position.set(0, up, d / 2 + 0.0012);
+    flat(prints[1], w * (it.case.card ? 0.985 : 0.88), tall).position.set(0, up, d / 2 + 0.0012);
     if (it.case.word) {
-      const name = flat(label, 0.8, 0.069, 8);
+      const name = flat(label, Math.min(0.8, d * 0.86), Math.min(0.069, d * 0.074), 8);
       name.rotation.y = Math.PI / 2;
       name.position.set(w / 2 + 0.002, it.tall / 2 - band / 2 - 0.004, 0);
     }
@@ -619,13 +639,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     h.shade.material.dispose();
   }
   /** Im Regal so matt wie die Nachbarn, draußen im vollen Licht. */
-  function shine({ body, prints }: Pick<Parts, "body" | "prints">, plastic: string, lit: number) {
+  function shine({ body, prints }: Pick<Parts, "body" | "prints">, { plastic, card }: Item["case"], lit: number) {
+    const gloss = card ? 0.25 : 1;
     body.envMapIntensity = 0.05 + 0.95 * lit;
-    body.clearcoat = 0.7 * (0.2 + 0.8 * lit);
+    body.clearcoat = 0.7 * gloss * (0.2 + 0.8 * lit);
     body.color.set(plastic).multiplyScalar(0.45 + 0.55 * lit);
     for (const m of prints) {
-      m.envMapIntensity = 0.22 + 0.78 * lit;
-      m.clearcoat = 0.2 + 0.8 * lit;
+      m.envMapIntensity = (0.22 + 0.78 * lit) * (card ? 0.5 : 1);
+      m.clearcoat = (0.2 + 0.8 * lit) * gloss;
       m.color.setScalar(0.95 + 0.05 * lit);
     }
   }
@@ -636,7 +657,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const tall = x.case.height;
       const parts = makeCase({ ...x, n: hash(x.name), tall }, STAGE_COVER_PX);
       const lit = (k: number) => {
-        shine(parts, x.case.plastic, k);
+        shine(parts, x.case, k);
         for (const m of parts.prints) m.color.setScalar(0.25 + 0.75 * k);
       };
       let whole: Picture | undefined;
@@ -717,7 +738,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const [first, last] = [middle - half + 1.15, middle + half - 1.5];
     h.x = clamp(middle + (it.x - middle) * near, first, last);
     const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, h.start);
-    shine(h, it.case.plastic, smooth(0.08, 0.6, p));
+    shine(h, it.case, smooth(0.08, 0.6, p));
     h.shade.position.set(x + 0.1, h.start.y - 0.1, 0.075);
     h.shade.scale.set(it.case.width * 2.2 + 2.5 * turn + 0.6 * out, it.tall * (1.15 + 0.35 * out), 1);
     h.shade.material.opacity = 0.9 * smooth(0.04, 0.45, p);

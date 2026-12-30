@@ -16,6 +16,10 @@ export interface Case {
   /** Höhe des Streifens über und unter dem Einleger. */
   band: number;
   foot: number;
+  /** Rand links und rechts neben dem Cover, bei Modulen breiter. */
+  side?: number;
+  /** Eine Schachtel aus Pappe: bis an die Kante bedruckt und matt. */
+  card?: boolean;
 }
 /** Was im Regal steht. */
 export interface Item {
