@@ -86,9 +86,20 @@ function More({ info }: { info: Info }) {
           {about.map((part, i) => <Panel key={i}>{part.map((b, j) => (b.kind === "heading" ? <h3 key={j}>{b.text}</h3> : <p key={j}>{b.text}</p>))}</Panel>)}
         </section>
       )}
-      {(info.minimum.length > 0 || info.recommended.length > 0) && (
+      {(info.devices.length > 0 || info.minimum.length > 0 || info.recommended.length > 0) && (
         <section>
           <h2>Systemanforderungen</h2>
+          {info.devices.length > 0 && (
+            <Focusable className="hs-pair" flow-children="row">
+              {info.devices.map((d) => (
+                <Panel key={d.name} className={`hs-device hs-${d.grade}`}>
+                  <h3>{d.name}</h3>
+                  <b>{d.verdict}</b>
+                  {d.reasons.map((r) => <p key={r}>{r}</p>)}
+                </Panel>
+              ))}
+            </Focusable>
+          )}
           <Focusable className="hs-pair" flow-children="row">
             {info.minimum.length > 0 && <Requirements title="Mindestens" list={info.minimum} />}
             {info.recommended.length > 0 && <Requirements title="Empfohlen" list={info.recommended} />}

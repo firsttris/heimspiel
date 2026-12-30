@@ -24,9 +24,12 @@ export interface Info {
   proton?: string;
   features: string[];
   notes: string[];
+  devices: Device[];
   minimum: Requirement[];
   recommended: Requirement[];
 }
+/** Wie ein Spiel auf einem Gerät läuft, nach Valves eigenem Test. */
+export interface Device { name: string; grade: "positive" | "mixed" | "negative" | "none"; verdict: string; reasons: string[] }
 /** Welches Spiel: mit Steam-Nummer, oder nach Namen gesucht. */
 export interface Wanted { steamId?: number; name: string; entry?: Entry }
 
@@ -101,6 +104,31 @@ async function protonTier(id: number): Promise<string | undefined> {
   return res.ok ? TIERS[(await res.json()).tier] : undefined;
 }
 
+declare const LocalizationManager: any;
+/** Valves Kennzahlen für die Art eines Testergebnisses: 2 geht nicht, 3 mit Einschränkung. */
+const PROBLEMS = [2, 3];
+
+function device(name: string, category: number | null, items: { display_type: number; loc_token: string }[] | null): Device {
+  const all = items ?? [];
+  const slow = all.some((x) => /NotPerformant|GraphicsPerformance/.test(x.loc_token));
+  const reasons = all
+    .filter((x) => PROBLEMS.includes(x.display_type))
+    .map((x) => LocalizationManager.LocalizeString(x.loc_token) as string | undefined)
+    .filter((x): x is string => !!x);
+  if (category === 3) return { name, grade: "positive", verdict: "Läuft gut", reasons };
+  if (category === 2) return { name, grade: "mixed", verdict: slow ? "Läuft mittelmäßig" : "Läuft, mit Einschränkungen", reasons };
+  if (category === 1) return { name, grade: "negative", verdict: slow ? "Läuft schlecht" : "Läuft nicht", reasons };
+  return { name, grade: "none", verdict: "Noch nicht getestet", reasons: [] };
+}
+
+async function devices(id: number): Promise<Device[]> {
+  const res = await fetchNoCors(`${STORE}/saleaction/ajaxgetdeckappcompatibilityreport?nAppID=${id}&l=german`);
+  const r = res.ok ? (await res.json()).results : undefined;
+  // Ohne Test kommt eine leere Liste statt eines Eintrags.
+  if (!r?.appid) return [];
+  return [device("Steam Machine", r.machine_resolved_category, r.machine_resolved_items), device("Steam Deck", r.resolved_category, r.resolved_items)];
+}
+
 /** Bewertung und Schlagworte stehen nur in dem kleinen Fenster, das der Shop über einem Spiel zeigt. */
 async function opinion(id: number): Promise<Pick<Info, "reviews" | "tags">> {
   const doc = parse(await (await fetch(`${STORE}/apphoverpublic/${id}?l=german`)).text());
@@ -115,7 +143,7 @@ async function opinion(id: number): Promise<Pick<Info, "reviews" | "tags">> {
 
 async function fromSteam(id: number): Promise<Info | undefined> {
   const optional = <T,>(p: Promise<T>) => p.catch((e) => (console.warn("[heimspiel]", e), undefined));
-  const [res, view, proton] = await Promise.all([fetch(`${STORE}/api/appdetails?appids=${id}&l=german`), optional(opinion(id)), optional(protonTier(id))]);
+  const [res, view, proton, tested] = await Promise.all([fetch(`${STORE}/api/appdetails?appids=${id}&l=german`), optional(opinion(id)), optional(protonTier(id)), optional(devices(id))]);
   if (!res.ok) throw new Error(`Steam-Shop: ${res.status}`);
   const d = (await res.json())?.[id]?.data;
   if (!d) return undefined;
@@ -137,6 +165,7 @@ async function fromSteam(id: number): Promise<Info | undefined> {
     proton,
     features: FEATURES.filter(([, ids]) => ids.some((x) => categories.includes(x))).map(([name]) => name),
     notes: [d.ext_user_account_notice && `Braucht ein Konto: ${plain(d.ext_user_account_notice)}`, d.drm_notice && `Kopierschutz: ${plain(d.drm_notice)}`].filter(Boolean),
+    devices: tested ?? [],
     minimum: requirements(d.pc_requirements?.minimum),
     recommended: requirements(d.pc_requirements?.recommended),
   };
@@ -147,7 +176,7 @@ function fromStore(s: StoreInfo, name: string): Info | undefined {
   if (!text && !s.hero && !s.shots.length) return undefined;
   return {
     text, about: [], tags: s.tags, developer: "", publisher: "", release: "", languages: "", shots: s.shots, trailers: [],
-    hero: s.hero ?? undefined, features: [], notes: [], minimum: [], recommended: [],
+    hero: s.hero ?? undefined, features: [], notes: [], devices: [], minimum: [], recommended: [],
   };
 }
 

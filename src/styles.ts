@@ -69,6 +69,10 @@ export const CSS = `
 .hs-ratings .hs-positive b { color: #7fdc8a; } .hs-ratings .hs-mixed b { color: #ffc861; } .hs-ratings .hs-negative b { color: #ff8a75; }
 .hs-play { position: absolute; inset: 0; margin: auto; width: 6vh; height: 6vh; border-radius: 50%; background: #0b0b0dc0; }
 .hs-play::after { content: ""; position: absolute; left: 2.35vh; top: 1.75vh; border-style: solid; border-width: 1.25vh 0 1.25vh 2vh; border-color: transparent transparent transparent #fff; }
+.hs-device { border-left: 0.6vh solid #6b6560; } .hs-device h3 { color: #a39c96; font-size: 1.8vh; margin: 0; }
+.hs-device b { display: block; font-size: 2.6vh; } .hs-device p { margin: 0.6vh 0 0; font-size: 1.8vh; }
+.hs-device.hs-positive { border-color: #7fdc8a; } .hs-device.hs-mixed { border-color: #ffc861; } .hs-device.hs-negative { border-color: #ff8a75; }
+.hs-device.hs-positive b { color: #7fdc8a; } .hs-device.hs-mixed b { color: #ffc861; } .hs-device.hs-negative b { color: #ff8a75; }
 .hs-scroll section { max-width: 150vh; margin-bottom: 4vh; }
 .hs-scroll h2 { font-size: 2.6vh; font-weight: 800; margin: 0 0 1.6vh; }
 .hs-scroll h3 { font-size: 2.1vh; font-weight: 700; margin: 0 0 1vh; }
