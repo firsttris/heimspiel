@@ -16,7 +16,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   [mpv](https://flathub.org/apps/io.mpv.Mpv) (`flatpak install --user flathub io.mpv.Mpv`). Wie weit etwas gesehen ist,
   merkt sich Namarr für alle Geräte (ab Namarr 0.8); X stellt „gesehen“ von Hand um. Trailer spielt derselbe Player von YouTube.
   Hat Namarr Titelmusik, läuft sie leise auf der Seite (abschaltbar unter Decky → Heimspiel)
-- Wer sich unter Decky → Heimspiel bei Stremio anmeldet, findet dort auch „Stremio“ (Weiterschauen, Neue Folgen, Meine Liste) sowie „Filme entdecken“ und „Serien entdecken“:
+- „Weiterschauen“ zeigt Angefangenes aus Namarr und Stremio zusammen. Wer sich unter Decky → Heimspiel bei Stremio anmeldet, findet dort
+  auch neue Folgen und die eigene Liste, dazu „Filme entdecken“ und „Serien entdecken“:
   Neues bei allen Anbietern, je eine Reihe für die Listen der Addons (etwa Netflix, Apple TV+, Disney+) und Beliebtes. X zeigt die
   ganze Reihe, nach Jahren, Beliebtheit oder von A bis Z.
   Dieselbe Seite wie bei Namarr, dazu „Quellen“ (die beste ist vorgewählt, je Folge mit Y) und „Bibliothek“. Gespielt werden
