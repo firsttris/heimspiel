@@ -1,7 +1,7 @@
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import { Art } from "./common";
+import { Art, Lines } from "./common";
 import { Ratings, TrailerVideo } from "./GamePage";
 import { Info, loadInfo } from "./info";
 import { entryOf } from "./laufzeit";
@@ -32,7 +32,7 @@ function Screen({ info }: { info: Info }) {
   if (!still) return null;
   return (
     <div className="hs-screen">
-      <Art key={still} urls={[still]} />
+      <Art key={still} urls={[still]} wait={i === 0 && <div className="hs-load" />} />
       {trailer && <TrailerVideo url={trailer.manifest} direct={!!trailer.direct} muted />}
     </div>
   );
@@ -41,9 +41,13 @@ function Screen({ info }: { info: Info }) {
 /** Rechts neben der Liste: das gewählte Spiel auf einen Blick. */
 export function Side({ app }: { app: App }) {
   const [info, setInfo] = useState<Info>();
+  const [loading, setLoading] = useState(!isLauncher(app));
   useEffect(() => {
     let alive = true;
-    const timer = window.setTimeout(() => infoFor(app).then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e)), SETTLE_MS);
+    const timer = window.setTimeout(() => 
+      infoFor(app)
+        .then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e))
+        .finally(() => alive && setLoading(false)), SETTLE_MS);
     return () => {
       alive = false;
       window.clearTimeout(timer);
@@ -57,13 +61,14 @@ export function Side({ app }: { app: App }) {
       <div className="hs-media">
         <Art className="hs-cover" urls={coverUrls(app)} />
         {info && <Screen info={info} />}
+        {loading && <div className="hs-screen hs-load" />}
       </div>
       <Art className="hs-logo" urls={logoUrls(app)} fallback={<div className="hs-title">{app.display_name}</div>} />
       <div className="hs-meta">{statusText(app)}</div>
       {info && <Ratings info={info} />}
       {facts && <div className="hs-meta">{facts}</div>}
       {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
-      <div className="hs-about">{text.map((t, i) => <p key={i}>{t}</p>)}</div>
+      {loading && !app.own?.text ? <Lines /> : <div className="hs-about">{text.map((t, i) => <p key={i}>{t}</p>)}</div>}
     </div>
   );
 }

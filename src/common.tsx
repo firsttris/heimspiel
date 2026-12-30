@@ -40,3 +40,13 @@ export function Btn({ main, first, onActivate, children }: { main?: boolean; fir
     </Focusable>
   );
 }
+
+/** Platzhalter für Text, der noch geladen wird. */
+export const Lines = () => (
+  <div className="hs-lines">
+    <i className="hs-load" style={{ width: "34%" }} />
+    <i className="hs-load" style={{ width: "96%" }} />
+    <i className="hs-load" style={{ width: "90%" }} />
+    <i className="hs-load" style={{ width: "62%" }} />
+  </div>
+);

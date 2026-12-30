@@ -1,5 +1,5 @@
-import { Focusable, GamepadEvent } from "@decky/ui";
-import { CSSProperties, ReactNode, useCallback, useEffect, useState } from "react";
+import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
+import { CSSProperties, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn } from "./common";
 import { Items, Jump, Layout } from "./Items";
@@ -26,24 +26,35 @@ export function useLayout(area: string): [Layout, () => void] {
   return [layout, toggle];
 }
 
+const FRONT = "★";
+const letterOf = (name: string) => {
+  const c = name.trim().normalize("NFD")[0]?.toUpperCase() ?? "#";
+  return /[A-Z]/.test(c) ? c : "#";
+};
+
 interface Props {
   apps: App[];
   /** Ändert sich, wenn die Auswahl neu beginnt; der Fokus springt dann auf `start`. */
   gridKey: string;
   start?: number;
-  jump?: Jump;
+  /** L2 und R2 springen zum vorigen und nächsten Anfangsbuchstaben. */
+  letters?: boolean;
+  /** Was vor dem Alphabet steht, etwa zuletzt gespielte Spiele. */
+  front?: (a: App) => boolean;
   layout?: Layout;
   onLayout?: () => void;
   onPick: (appid: number) => void;
   onSort?: () => void;
   onButtonDown: (e: GamepadEvent) => void;
+  /** Weitere Tasten für Steams Leiste unten. */
+  hints?: Record<number, string>;
   tabs: ReactNode;
   empty: string;
   ratio?: number;
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, jump, layout = "grid", onLayout, onPick, onSort, onButtonDown, tabs, empty, ratio = 2 / 3 }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, onPick, onSort, onButtonDown, hints, tabs, empty, ratio = 2 / 3 }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
 
@@ -52,8 +63,41 @@ export function Browse({ apps, gridKey, start, jump, layout = "grid", onLayout, 
     const timer = window.setTimeout(() => setHero(app), HERO_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [app]);
-  useEffect(() => setPicked(start), [gridKey]);
-  const pick = useCallback((appid: number) => (setPicked(appid), onPick(appid)), [onPick]);
+  /** Sofort aktuell, auch wenn mehrere Sprünge schneller kommen, als gezeichnet wird. */
+  const at = useRef(start);
+  useEffect(() => {
+    at.current = start;
+    setPicked(start);
+  }, [gridKey]);
+  const pick = useCallback((appid: number) => {
+    at.current = appid;
+    setPicked(appid);
+    onPick(appid);
+  }, [onPick]);
+
+  const [jump, setJump] = useState<Jump>();
+  const groupOf = (a: App) => (front?.(a) ? FRONT : letterOf(a.display_name));
+  /** Die Anfangsbuchstaben in gezeigter Reihenfolge, je mit dem ersten Spiel. */
+  const groups = useMemo(() => {
+    const found = new Map<string, number>();
+    if (letters) for (const a of apps) if (!found.has(groupOf(a))) found.set(groupOf(a), a.appid);
+    return [...found].map(([id, appid]) => ({ id, appid }));
+  }, [apps, letters, front]);
+  const here = app && groupOf(app);
+  const leap = (dir: number) => {
+    const now = apps.find((a) => a.appid === at.current) ?? apps[0];
+    if (!now || groups.length < 2) return;
+    const target = step(groups, groupOf(now), dir);
+    const { appid } = groups.find((g) => g.id === target)!;
+    pick(appid);
+    setJump((old) => ({ appid, n: (old?.n ?? 0) + 1 }));
+  };
+  const buttonDown = (e: GamepadEvent) => {
+    const button = e.detail?.button;
+    if (letters && button === GamepadButton.TRIGGER_LEFT) leap(-1);
+    else if (letters && button === GamepadButton.TRIGGER_RIGHT) leap(1);
+    else onButtonDown(e);
+  };
 
   const list = layout === "list";
   const text = app?.own?.text;
@@ -68,8 +112,18 @@ export function Browse({ apps, gridKey, start, jump, layout = "grid", onLayout, 
         )}
         <div className="hs-shade" />
       </div>
-      <Focusable className="hs-content" flow-children="column" onButtonDown={onButtonDown}>
+      <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={hints}>
         {tabs}
+        {groups.length > 1 && (
+          <div className="hs-abc">
+            <span className="hs-key">L2</span>
+            {groups.map((g) => (
+              <span key={g.id} className={g.id === here ? "hs-on" : ""}>{g.id}</span>
+            ))}
+            <span className="hs-key">R2</span>
+          </div>
+        )}
+        {jump && <div className="hs-letter" key={jump.n}>{here}</div>}
         {/* In der Liste liegt alles auf A und X; Knöpfe daneben wären nur ein Umweg. */}
         {list && hero && <Side key={hero.appid} app={hero} />}
         {!list && app && (

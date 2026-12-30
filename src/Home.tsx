@@ -5,7 +5,7 @@ import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
 import { consoleApps, loadConsoles, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
-import { App, Sort, Sub, VIEWS, ViewId, appsFor, subsFor } from "./steam";
+import { App, Sort, Sub, VIEWS, ViewId, appsFor, frontFor, subsFor } from "./steam";
 
 const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
@@ -54,20 +54,23 @@ export function Home() {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(VIEWS, view, -1));
     else if (button === GamepadButton.BUMPER_RIGHT) show(step(VIEWS, view, 1));
-    else if (subs.length && button === GamepadButton.TRIGGER_LEFT) show(view, step(subs, sub, -1));
-    else if (subs.length && button === GamepadButton.TRIGGER_RIGHT) show(view, step(subs, sub, 1));
+    // Aus der Mitte einer langen Liste wäre der Weg nach oben zur Auswahl weit.
+    else if (subs.length && button === GamepadButton.SELECT) show(view, step(subs, sub, 1));
   };
 
   return (
     <Browse
       apps={apps}
       gridKey={`${view}-${sort}-${sub}`}
+      letters={view !== "consoles"}
+      front={frontFor(view, sort, sub)}
       layout={view === "consoles" ? "grid" : layout}
       onLayout={view === "consoles" ? undefined : toggleLayout}
       start={memory.appid}
       onPick={onPick}
       onSort={view === "consoles" ? undefined : toggleSort}
       onButtonDown={onButtonDown}
+      hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
       empty="Hier ist noch nichts."
       ratio={view === "consoles" ? 1 : undefined}
       tabs={
@@ -83,13 +86,11 @@ export function Home() {
           </Focusable>
           {subs.length > 0 && (
             <Focusable className="hs-subs" flow-children="row">
-              <span className="hs-key">L2</span>
               {subs.map((x) => (
                 <Focusable key={x.id} className={`hs-sub ${x.id === sub ? "hs-on" : ""}`} focusClassName={FOCUSED} noFocusRing onActivate={() => show(view, x.id)}>
                   {x.label}
                 </Focusable>
               ))}
-              <span className="hs-key">R2</span>
             </Focusable>
           )}
           {view === "consoles" && error && <div className="hs-warn">{error}</div>}

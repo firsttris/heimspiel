@@ -1,7 +1,7 @@
 import { Focusable } from "@decky/ui";
 import { ReactNode, useEffect, useRef, useState } from "react";
 
-import { Art, FOCUSED } from "./common";
+import { Art, FOCUSED, Lines } from "./common";
 import { Block, Info, Requirement, Wanted, loadInfo } from "./info";
 import { CSS } from "./styles";
 import { playTrailer } from "./trailer";
@@ -31,17 +31,22 @@ export function TrailerVideo({ url, direct, muted }: { url: string; direct: bool
 }
 
 /** Lädt die Angaben zum Spiel; bis dahin und wenn es keine gibt, bleibt die Seite ohne sie. */
-export function useInfo(w: Wanted | undefined): Info | undefined {
+export function useInfo(w: Wanted | undefined): { info?: Info; loading: boolean } {
   const [info, setInfo] = useState<Info>();
+  const [loading, setLoading] = useState(!!w);
   const key = w && `${w.steamId}|${w.entry?.key}|${w.name}`;
   useEffect(() => {
     let alive = true;
-    if (w) loadInfo(w).then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e));
+    setLoading(!!w);
+    if (w)
+      loadInfo(w)
+        .then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e))
+        .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
   }, [key]);
-  return info;
+  return { info, loading };
 }
 
 function split(about: Block[]): Block[][] {
@@ -133,6 +138,8 @@ interface Props {
   logos: string[];
   meta: string;
   info?: Info;
+  /** Angaben, Trailer und Bilder sind noch unterwegs. */
+  loading?: boolean;
   /** Unter dem Kopf, etwa ein Ladebalken. */
   status?: ReactNode;
   buttons: ReactNode;
@@ -143,7 +150,7 @@ interface Props {
 }
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
-export function GamePage({ name, heroes, logos, meta, info, status, buttons, panels, quiet }: Props) {
+export function GamePage({ name, heroes, logos, meta, info, loading, status, buttons, panels, quiet }: Props) {
   const [picked, setPicked] = useState<{ kind: string; url: string }>();
   const [below, setBelow] = useState(false);
   const [cinema, setCinema] = useState(false);
@@ -193,6 +200,7 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
             <Art className="hs-logo" urls={logos} fallback={<div className="hs-title">{name}</div>} />
             <div className="hs-meta">{meta}</div>
             {info && <Ratings info={info} />}
+            {loading && <Lines />}
             {info?.text && <div className="hs-text">{info.text}</div>}
             {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
             {status}
@@ -200,6 +208,7 @@ export function GamePage({ name, heroes, logos, meta, info, status, buttons, pan
           <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>{buttons}</Focusable>
           <Focusable className="hs-lower" flow-children="row">
             {panels}
+            {loading && <div className="hs-shots">{[0, 1, 2, 3].map((i) => <div key={i} className="hs-shot hs-load" />)}</div>}
             {media.length > 0 && (
               <Focusable className="hs-shots" flow-children="row">
                 {media.map((m) => (

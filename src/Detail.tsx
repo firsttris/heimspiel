@@ -18,7 +18,7 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
   const [favorite, setFavorite] = useState(() => isFavorite(app));
   const [, tick] = useState(0);
   const shortcut = isShortcut(app);
-  const info = useInfo(isLauncher(app) ? undefined : shortcut ? { name: app.display_name, entry: entryOf(app.appid) } : { steamId: app.appid, name: app.display_name });
+  const { info, loading } = useInfo(isLauncher(app) ? undefined : shortcut ? { name: app.display_name, entry: entryOf(app.appid) } : { steamId: app.appid, name: app.display_name });
 
   useEffect(() => {
     let alive = true;
@@ -51,6 +51,7 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
       logos={logoUrls(app)}
       meta={statusText(app)}
       info={info}
+      loading={loading}
       quiet={starting || isRunning(app)}
       buttons={
         <>

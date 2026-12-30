@@ -102,6 +102,14 @@ export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
   return [...launcher, ...ready, ...store];
 }
 
+const isPlayed = (a: App) => !!a.rt_last_time_played;
+const isSetUp = (a: App) => !a.store;
+/** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
+export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
+  if (view === "laufzeit" && sub !== "installed") return isSetUp;
+  return sort === "recent" ? isPlayed : undefined;
+}
+
 /** Programme statt Spiele: A öffnet sie sofort. */
 export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
 

@@ -148,7 +148,7 @@ export const CSS = `
 .hs-media { display: flex; gap: 2vh; height: 35vh; width: 100%; }
 .hs-cover { height: 100%; max-width: 38%; object-fit: contain; object-position: left center; border-radius: 1.2vh; }
 .hs-screen { position: relative; height: 100%; aspect-ratio: 16 / 9; flex: 0 1 auto; min-width: 0; border-radius: 1.2vh; overflow: hidden; background: #000; box-shadow: 0 1vh 3vh #000a; }
-.hs-screen img, .hs-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.hs-screen > .hs-load, .hs-screen img, .hs-screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .hs-side .hs-logo { max-height: 9vh; max-width: 46vh; }
 .hs-side .hs-title { font-size: 4vh; }
 .hs-side .hs-meta { white-space: pre-wrap; }
@@ -160,10 +160,18 @@ export const CSS = `
   .hs-list { width: 47vw; }
 }
 .hs-aslist .hs-glow img { padding: 12vh 6vw 45vh 24vw; }
-.hs-abc { position: absolute; right: 0.9vw; top: 13vh; bottom: 11vh; z-index: 6; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-.hs-abc span { width: 2.8vh; height: 2.7vh; display: grid; place-items: center; font-size: 1.55vh; font-weight: 700; color: #ffffff80; text-shadow: 0 1px 4px #000; }
-.hs-abc .hs-on { background: var(--hs-acc); color: #140800; border-radius: 0.7vh; text-shadow: none; font-size: 1.8vh; }
+.hs-abc { position: absolute; right: 0.9vw; top: 12vh; bottom: 11vh; z-index: 6; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.hs-abc .hs-key { margin: 0.6vh 0; padding: 0.1vh 0.6vh; font-size: 1.3vh; }
+.hs-abc span:not(.hs-key) { width: 2.8vh; height: 2.5vh; display: grid; place-items: center; font-size: 1.55vh; font-weight: 700; color: #ffffff80; text-shadow: 0 1px 4px #000; }
+.hs-abc span.hs-on:not(.hs-key) { background: var(--hs-acc); color: #140800; border-radius: 0.7vh; text-shadow: none; font-size: 1.8vh; }
 .hs-letter { position: absolute; inset: 0; margin: auto; width: 24vh; height: 24vh; z-index: 9; display: grid; place-items: center; border-radius: 3vh;
   background: #0b0b0de0; font-size: 15vh; font-weight: 800; pointer-events: none; animation: hs-letter 900ms ease forwards; }
 @keyframes hs-letter { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- Noch am Laden: erscheint erst nach kurzem Warten, sonst blitzt es bei gemerkten Spielen auf ---------- */
+.hs-load { background: linear-gradient(100deg, #ffffff12 35%, #ffffff2b 50%, #ffffff12 65%) 0 0 / 250% 100%; box-shadow: none; opacity: 0;
+  animation: hs-in 250ms ease 200ms forwards, hs-shimmer 1.5s linear infinite; }
+@keyframes hs-shimmer { from { background-position: 125% 0; } to { background-position: -25% 0; } }
+.hs-lines { display: flex; flex-direction: column; gap: 1.4vh; width: 80vh; max-width: 100%; }
+.hs-lines i { display: block; height: 2vh; border-radius: 0.7vh; }
 `;
