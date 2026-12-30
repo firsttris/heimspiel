@@ -4,19 +4,28 @@ import { FaGamepad } from "react-icons/fa";
 
 import { Browse, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
-import { consoleApps, loadConsoles, useKonsolen } from "./konsolen";
+import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { Wheel } from "./Wheel";
-import { App, Sort, Sub, VIEWS, ViewId, appsFor, frontFor, launchers, play, subsFor } from "./steam";
+import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 
 const SHAPES = ["wheel", "grid"] as const;
+const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "installed", sort: "recent", sub: "all" };
+const memory: { view: ViewId; sort: Sort; sub: Sub; appid?: number } = { view: "recent", sort: "recent", sub: "all" };
 
-const listFor = (view: ViewId, sort: Sort, sub: Sub): App[] => [...appsFor(view, sort, sub), ...(view === "consoles" ? consoleApps() : [])];
+/** Reiter, in denen auch Konsolenspiele stehen. */
+const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
+
+function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
+  const apps = appsFor(view, sort, sub);
+  if (view === "consoles") return consoleApps();
+  if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
+  return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
+}
 
 export function Home() {
   const [view, setView] = useState<ViewId>(memory.view);
@@ -26,10 +35,15 @@ export function Home() {
   const [layout, toggleLayout] = useLayout("start");
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
-  const { version, error, waiting: readingConsoles } = useKonsolen();
+  const { version, error, ready, waiting: readingConsoles } = useKonsolen();
   memory.view = view;
   memory.sort = sort;
   memory.sub = sub;
+
+  // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
+  useEffect(() => {
+    if (!ready || isMixed(memory.view)) void loadConsoles(ready);
+  }, []);
 
   // Liste aktuell halten; nur neu zeichnen, wenn sich wirklich etwas geändert hat.
   useEffect(() => {
@@ -46,7 +60,7 @@ export function Home() {
     setView(v);
     setSub(next);
     if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
-    if (v === "consoles") void loadConsoles();
+    if (v === "consoles" || isMixed(v)) void loadConsoles();
   }, []);
   const toggleSort = useCallback(() => {
     memory.appid = undefined;
@@ -92,23 +106,26 @@ export function Home() {
     </>
   );
   const consoles = view === "consoles";
+  const recent = view === "recent";
+  // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
+  const early = isMixed(view) && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
   return (
     <Browse
-      apps={apps}
+      apps={early ? [] : apps}
       gridKey={`${view}-${sort}-${sub}`}
-      letters={!consoles}
+      letters={!consoles && !recent}
       front={frontFor(view, sort, sub)}
       layout={consoles ? "grid" : layout}
       onLayout={consoles ? toggleShape : toggleLayout}
       layoutLabel={consoles ? "Als Karussell" : undefined}
       start={memory.appid}
       onPick={onPick}
-      onSort={consoles ? undefined : toggleSort}
+      onSort={consoles || recent ? undefined : toggleSort}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: "Store wechseln" } : undefined}
-      loading={(view === "stores" && readingLaufzeit) || (consoles && readingConsoles)}
-      empty="Hier ist noch nichts."
+      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles)}
+      empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : undefined}
       tabs={tabs}
     />

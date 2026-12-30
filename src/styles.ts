@@ -124,6 +124,8 @@ export const CSS = `
 /* ---------- Konsolen ---------- */
 .hs-console { background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--hs-tile) 75%, #fff), var(--hs-tile) 45%, color-mix(in srgb, var(--hs-tile) 45%, #000)); }
 .hs-console img { object-fit: contain; padding: 1vh; }
+.hs-tiled { background: linear-gradient(color-mix(in srgb, var(--hs-tile) 45%, #17161a), #17161a); }
+.hs-tiled img { object-fit: contain; }
 .hs-glow { background: radial-gradient(circle at 65% 40%, color-mix(in srgb, var(--hs-tile) 70%, #0b0b0d), #0b0b0d 65%); }
 .hs-glow img { object-fit: contain; padding: 5vh 0 27vh 20vw; }
 .hs-info .hs-text { max-width: 84vh; }

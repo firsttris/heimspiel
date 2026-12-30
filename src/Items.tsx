@@ -41,10 +41,11 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, onLayout, la
   const direct = isLauncher(app);
   const color = app.own?.color;
   const list = layout === "list";
+  const tile = list ? undefined : app.own?.tile;
   return (
     <Focusable
-      className={`${list ? "hs-row" : "hs-card"} ${isPlayable(app) ? "" : "hs-off"} ${color && !list ? "hs-console" : ""}`}
-      style={color ? ({ "--hs-tile": color } as CSSProperties) : undefined}
+      className={`${list ? "hs-row" : "hs-card"} ${isPlayable(app) ? "" : "hs-off"} ${color && !list ? "hs-console" : ""} ${tile ? "hs-tiled" : ""}`}
+      style={color || tile ? ({ "--hs-tile": color ?? tile } as CSSProperties) : undefined}
       focusClassName={FOCUSED}
       noFocusRing
       preferredFocus={first}

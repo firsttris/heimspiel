@@ -36,12 +36,13 @@ const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 const LAUFZEIT = /^laufzeit$/i;
 const ESDE = /^(es-de|emulationstation)/i;
 
-export type ViewId = "installed" | "steam" | "stores" | "consoles" | "favorites";
+export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "favorites";
 /** Auswahl im Reiter Stores. */
 export type Sub = "all" | "installed" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
 export const VIEWS: { id: ViewId; label: string }[] = [
+  { id: "recent", label: "Zuletzt" },
   { id: "installed", label: "Installiert" },
   { id: "steam", label: "Steam" },
   { id: "stores", label: "Stores" },
@@ -85,11 +86,12 @@ export function subsFor(): { id: Sub; label: string }[] {
 }
 
 const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base" });
-const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b);
+export const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b);
 
 export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
   const order = sort === "name" ? byName : byRecent;
   const list = collection(view === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
+  if (view === "recent") return list.filter(isPlayed);
   if (view === "installed") return list.filter(isPlayable);
   if (view === "consoles") return [];
   if (view === "steam") return list.filter((a) => !isShortcut(a));
@@ -106,9 +108,12 @@ export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
 
 const isPlayed = (a: App) => !!a.rt_last_time_played;
 const isSetUp = (a: App) => !a.store;
+const isNoRom = (a: App) => !a.own;
+const isNoRomOrPlayed = (a: App) => isNoRom(a) || isPlayed(a);
 /** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
 export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
   if (view === "stores" && sub !== "installed") return isSetUp;
+  if (view === "favorites") return sort === "recent" ? isNoRomOrPlayed : isNoRom;
   return sort === "recent" ? isPlayed : undefined;
 }
 
@@ -121,6 +126,18 @@ export function launchers(): { app: App; kind: "laufzeit" | "esde" }[] {
     .filter(isLauncher)
     .map((app) => ({ app, kind: LAUFZEIT.test(app.display_name) ? ("laufzeit" as const) : ("esde" as const) }))
     .sort((a, b) => b.kind.localeCompare(a.kind));
+}
+
+/** Wer Laufzeit oder ES-DE beendet, soll wieder auf der Startseite stehen; Steam zeigt sonst deren Spieleseite. */
+export function watchLaunchers(): () => void {
+  const sub = SteamClient.GameSessions.RegisterForAppLifetimeNotifications((n: { unAppID: number; bRunning: boolean }) => {
+    if (n.bRunning || !launchers().some((l) => l.app.appid === n.unAppID)) return;
+    window.setTimeout(() => {
+      const path = (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.m_history?.location?.pathname;
+      if (path === `/library/app/${n.unAppID}`) Navigation.Navigate("/library/home");
+    }, 500);
+  });
+  return () => sub?.unregister?.();
 }
 
 export function badge(a: App): string | undefined {

@@ -30,6 +30,7 @@ LOG = os.path.join(RUNTIME, "install.log")
 LIBRARY = os.path.join(RUNTIME, "bibliothek.json")
 LIBRARY_MAX_AGE_S = 3600
 CONSOLES = os.path.join(RUNTIME, "konsolen.json")
+MINE = os.path.join(RUNTIME, "konsolen-meine.json")
 START = os.path.join(RUNTIME, "start.json")
 CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -335,6 +336,15 @@ def consoles(service: ConsoleService, cached: bool) -> dict:
     return {"consoles": answer["result"]}
 
 
+def console_mine(service: ConsoleService, cached: bool) -> list:
+    """Zuletzt gespielte Spiele und Favoriten; ist der Server aus, die zuletzt bekannten."""
+    answer = {} if cached else service.call("mine")
+    if "result" not in answer:
+        return read_json(MINE, [])
+    write_json(MINE, answer["result"])
+    return answer["result"]
+
+
 def console_games(service: ConsoleService, console: str) -> dict:
     answer = service.call("games", console)
     return {"games": answer.get("result", []), "error": answer.get("error")}
@@ -374,8 +384,14 @@ class Plugin:
     async def console_games(self, console: str) -> dict:
         return await self._console(console_games, self.service, console)
 
+    async def console_mine(self, cached: bool) -> list:
+        return await self._console(console_mine, self.service, cached)
+
     async def console_scenes(self, console: str) -> list:
         return (await self._console(self.service.call, "scenes", console)).get("result", [])
+
+    async def console_same(self, name: str) -> dict:
+        return await self._console(self.service.call, "same", name)
 
     async def console_details(self, system: str, path: str) -> dict:
         return await self._console(self.service.call, "details", system, path)

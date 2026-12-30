@@ -5,9 +5,11 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - `npm install && npm run build` baut nach `dist/`
 - `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
 - Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
+- Zuletzt ist die Startseite: die letzten 30 Spiele aus Steam, Stores und Konsolen gemeinsam. Auch Favoriten mischt alles
 - Spiele aus Laufzeit (Epic, GOG, Amazon) stehen im Reiter Stores; eingerichtete kommen von selbst nach Steam
 - Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
   Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
+- Kennt weder Steam noch der Store ein Spiel, kommen Beschreibung, Bilder und Trailer von derselben Fassung in ES-DE, falls es dort eine gibt
 - Eigene Vorbereitung vor jedem Konsolenspiel: ausführbare Datei `~/.config/heimspiel/vor-dem-start`
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die zwei Symbole neben den Reitern

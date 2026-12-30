@@ -10,6 +10,7 @@ import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { Fallback } from "./common";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
+import { watchLaunchers } from "./steam";
 
 const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
@@ -25,10 +26,13 @@ const PATCHES: [string, Patch][] = [
 ];
 const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage]] as const;
 let active = false;
+let unwatch: (() => void) | undefined;
 
 function setActive(on: boolean) {
   if (on === active) return;
   active = on;
+  unwatch?.();
+  unwatch = on ? watchLaunchers() : undefined;
   for (const [path, patch] of PATCHES) on ? routerHook.addPatch(path, patch) : routerHook.removePatch(path, patch);
 }
 

@@ -14,6 +14,7 @@ from datetime import datetime
 
 ARCADE = {"arcade", "mame", "mame-advmame", "fbneo", "fba", "cps", "cps1", "cps2", "cps3", "neogeo", "consolearcade"}
 RATIO_SAMPLES = 15
+EDITION = re.compile(r"(remastered|remaster|hd|goty|gameoftheyearedition|definitiveedition|enhancededition|completeedition|specialedition|directorscut)$")
 
 
 class Fehler(Exception):
@@ -35,6 +36,12 @@ def read_json(path: str, default):
         return default
 
 
+def bare(name: str) -> str:
+    """Name ohne Zeichen, Klammern und Ausgabe: „God of War III Remastered“ und „God of War III“ sind dasselbe Spiel."""
+    plain = re.sub(r"[\W_]+", "", re.sub(r"\([^)]*\)|\[[^\]]*\]", "", name).replace("&", " and ").lower())
+    return EDITION.sub("", plain) or plain
+
+
 def stamp(text: str | None) -> int:
     try:
         return int(datetime.strptime(text or "", "%Y%m%dT%H%M%S").timestamp())
@@ -53,6 +60,8 @@ class Konsolen:
         self._systems: dict = {}
         self._ratios: dict = {}
         self._games: dict = {}
+        self._folders: dict = {}
+        self._complete = False
 
     # ---------- ES-DE selbst ----------
     def appimage(self) -> str | None:
@@ -149,7 +158,10 @@ class Konsolen:
             for e in items:
                 ext = os.path.splitext(e.name)[1] or "."
                 if ext in system["ext"]:
-                    found.append(os.path.relpath(e.path, root))
+                    path = os.path.relpath(e.path, root)
+                    found.append(path)
+                    if e.is_dir():
+                        self._folders[system["name"], os.path.splitext(path)[0]] = path
                 elif e.is_dir():
                     walk(e.path)
 
@@ -260,7 +272,14 @@ class Konsolen:
                 like = max(set(systems), key=systems.count)
                 theme = self._systems[like]["theme"]
                 out.append({"id": f"sammlung:{name}", "label": name, "count": len(systems), "ratio": self._ratio(like), "art": theme, "color": self._about(theme).get("color"), "group": True})
+        self._complete = True
         return sorted(out, key=lambda c: c["label"].lower())
+
+    def mine(self) -> list:
+        """Zuletzt gespielte Spiele und Favoriten aller Konsolen."""
+        if not self._complete:
+            self.consoles()
+        return [g for name in list(self._games) for g in self.games(name) if "last" in g or "favorite" in g]
 
     def games(self, console: str) -> list:
         with self.lock:
@@ -284,6 +303,24 @@ class Konsolen:
                     entry["last"] = last
                 out.append(entry)
             return out
+
+    def same(self, name: str) -> dict | None:
+        """Dasselbe Spiel auf einer Konsole, am liebsten mit Beschreibung und Video."""
+        if not self._complete:
+            self.consoles()
+        wanted = bare(name)
+        if not wanted:
+            return None
+        best, points = None, 0
+        for system, data in list(self._games.items()):
+            for path, game in data["games"].items():
+                if bare(game["name"]) != wanted or game["meta"] is None:
+                    continue
+                stem = os.path.splitext(path)[0]
+                score = 4 * bool(game["meta"].findtext("desc")) + 2 * bool(self.media(system, "videos", stem)) + bool(self.media(system, "fanart", stem))
+                if score > points:
+                    best, points = {"system": system, "path": path, "name": game["name"], "console": self._systems[system]["label"]}, score
+        return best
 
     def scenes(self, console: str, count: int = 6) -> list:
         """Spiele, deren Bilder die Konsole im Hintergrund zeigen: zuletzt gespielte, Favoriten, dann querbeet."""
@@ -320,8 +357,19 @@ class Konsolen:
         }
 
     def media(self, system: str, kind: str, stem: str) -> str | None:
+        self._settings = self._settings or self.settings()
+        found = self._media(system, kind, self._folders.get((system, stem)) or stem) or self._media(system, kind, stem)
+        if found or system in self._games:
+            return found
+        # Ob ein Ordner das Spiel ist, zeigt sich erst beim Lesen der Konsole.
+        self._system_games(system)
+        folder = self._folders.get((system, stem))
+        return self._media(system, kind, folder) if folder else None
+
+    def _media(self, system: str, kind: str, name: str) -> str | None:
+        """ES-DE benennt Bilder nach der Datei ohne Endung, bei einem Ordner nach dem ganzen Namen."""
         base = os.path.realpath(self._settings["media"])
-        want = os.path.normpath(os.path.join(self._settings["media"], system, kind, stem))
+        want = os.path.normpath(os.path.join(self._settings["media"], system, kind, name))
         for ext in (".mp4", ".mkv", ".webm", ".avi") if kind == "videos" else (".png", ".jpg", ".webp", ".jpeg"):
             if os.path.isfile(want + ext) and os.path.realpath(want + ext).startswith(base + "/"):
                 return want + ext
@@ -330,6 +378,7 @@ class Konsolen:
     def art(self, theme: str) -> str | None:
         if not re.fullmatch(r"[\w-]+", theme):
             return None
+        self._settings = self._settings or self.settings()
         path = os.path.join(self._settings["theme"], "system/systemart", f"{theme}.webp")
         return path if os.path.isfile(path) else None
 

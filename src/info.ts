@@ -1,6 +1,7 @@
 // Alles über ein Spiel für die Detailseite: aus dem Steam-Shop, von ProtonDB und notfalls aus dem eigenen Store.
 import { fetchNoCors } from "@decky/api";
 
+import { infoFromConsole } from "./konsolen";
 import { Entry, StoreInfo, storeInfo } from "./laufzeit";
 
 export interface Block { kind: "heading" | "text"; text: string }
@@ -195,7 +196,7 @@ export async function loadInfo(w: Wanted): Promise<Info | undefined> {
   else if (w.entry?.steamId !== null) found = await findOnSteam(w.name);
   const steam = found && (await fromSteam(found.id));
   const own = !(steam && found?.sure) && w.entry && w.entry.source !== "local" ? fromStore(await storeInfo(w.entry.key), w.name) : undefined;
-  const info = steam && (found!.sure || !own?.text) ? steam : (own ?? steam);
+  const info = steam && (found!.sure || !own?.text) ? steam : (own ?? steam ?? (await infoFromConsole(w.name)));
   cache.set(key, info);
   return info;
 }
