@@ -34,6 +34,13 @@ export interface MediathekStand {
   seen: boolean;
 }
 
+/** Eine Reihe, etwa „Terra X“, mit ihrer neuesten Folge; `single`, wenn es nur diese gibt. */
+interface Show {
+  item: MediathekItem;
+  single: boolean;
+  favorite: boolean;
+}
+
 export interface MediathekDetails {
   item: MediathekItem;
   related: MediathekItem[];
@@ -41,7 +48,9 @@ export interface MediathekDetails {
 }
 
 const api = {
-  list: callable<[cached: boolean, channel?: string], { result?: { items: MediathekItem[]; stands: MediathekStand[]; error?: string }; error?: string }>("mediathek_list"),
+  list: callable<[cached: boolean, channel?: string], { result?: { shows: Show[]; watching: MediathekItem[]; stands: MediathekStand[]; error?: string }; error?: string }>("mediathek_list"),
+  show: callable<[channel: string, topic: string], { result?: { items: MediathekItem[]; stands: MediathekStand[] }; error?: string }>("mediathek_show"),
+  favorite: callable<[id: string, on: boolean], { error?: string }>("mediathek_favorite"),
   search: callable<[text: string], { result?: { items: MediathekItem[] }; error?: string }>("mediathek_search"),
   details: callable<[id: string], { result?: MediathekDetails; error?: string }>("mediathek_details"),
   mark: callable<[id: string, seen: boolean], { result?: MediathekStand[]; error?: string }>("mediathek_mark"),
@@ -50,6 +59,7 @@ const api = {
 };
 
 export const MEDIATHEK_ROUTE = "/heimspiel/mediathek";
+export const REIHE_ROUTE = "/heimspiel/reihe";
 export const MEDIATHEK_CHANNELS = [
   { id: "", label: "Alle" },
   { id: "ARD", label: "ARD" },
@@ -66,7 +76,10 @@ export const MEDIATHEK_CHANNELS = [
   { id: "SRF", label: "SRF" },
 ] as const;
 
-let items: MediathekItem[] = [];
+let shows: Show[] = [];
+let watching: MediathekItem[] = [];
+/** Die Folgen der Reihen, die schon offen waren. */
+const episodes = new Map<string, MediathekItem[]>();
 let stands: MediathekStand[] = [];
 let channel = "";
 /** Unser eigener Bilderdienst; er sucht das Vorschaubild auf der Seite des Senders. */
@@ -75,7 +88,7 @@ let error: string | undefined;
 let waiting = true;
 let reqSeq = 0;
 let version = 0;
-export const mediathekPlace: { id?: string } = {};
+export const mediathekPlace: { id?: string; show?: MediathekItem } = {};
 const listeners = new Set<() => void>();
 const changed = () => {
   version += 1;
@@ -89,10 +102,10 @@ export function useMediathek() {
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { version, channel, count: items.length, error, waiting: waiting && !items.length };
+  return { version, channel, error, waiting: waiting && !shows.length };
 }
 
-export const mediathekItemOf = (id: string) => items.find((x) => x.id === id);
+export const mediathekItemOf = (id: string) => [...watching, ...shows.map((s) => s.item), ...[...episodes.values()].flat()].find((x) => x.id === id);
 export const mediathekStandOf = (id: string) => stands.find((s) => s.id === id);
 
 export async function loadMediathek(fresh = true, target = channel) {
@@ -100,20 +113,22 @@ export async function loadMediathek(fresh = true, target = channel) {
   const switched = target !== channel;
   if (switched) {
     channel = target;
-    items = [];
+    shows = [];
+    watching = [];
     waiting = true;
     changed();
   }
   try {
     base ||= await api.base();
-    const steps = [...(items.length && fresh && !switched ? [] : [true]), ...(fresh ? [false] : [])];
+    const steps = [...(shows.length && fresh && !switched ? [] : [true]), ...(fresh ? [false] : [])];
     for (const cached of steps) {
       const { result, error: problem } = await api.list(cached, target);
       if (seq !== reqSeq) return;
       error = result?.error ?? problem;
       if (result) {
         stands = result.stands;
-        if (JSON.stringify(result.items) !== JSON.stringify(items)) items = result.items;
+        watching = result.watching;
+        if (JSON.stringify(result.shows) !== JSON.stringify(shows)) shows = result.shows;
       }
       if (!cached) waiting = false;
       changed();
@@ -124,6 +139,23 @@ export async function loadMediathek(fresh = true, target = channel) {
     waiting = false;
     changed();
   }
+}
+
+export const showKey = (x: MediathekItem) => `${x.channel}/${x.topic}`;
+export const isFavoriteShow = (x: MediathekItem) => shows.some((s) => s.favorite && showKey(s.item) === showKey(x));
+
+export async function loadShow(x: MediathekItem) {
+  const { result, error: problem } = await api.show(x.channel, x.topic);
+  if (!result) throw new Error(problem);
+  episodes.set(showKey(x), result.items);
+  stands = result.stands;
+  changed();
+}
+
+export async function favoriteShow(x: MediathekItem, on: boolean) {
+  const { error: problem } = await api.favorite(x.id, on);
+  if (problem) return void toaster.toast({ title: "Nicht gemerkt", body: problem });
+  await loadMediathek(false);
 }
 
 export const pictureOf = (item: MediathekItem) => (base ? [`${base}/bild/${item.id}`] : []);
@@ -156,9 +188,36 @@ export const mediathekMeta = (item: MediathekItem, stand?: MediathekStand | null
 
 const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };
 
-export function mediathekApp(item: MediathekItem, front: boolean, mixed = false): App {
+/** Die Kachel einer Reihe; sie öffnet ihre Folgen. */
+function showApp({ item, favorite }: Show): App {
+  const open = () => {
+    mediathekPlace.show = item;
+    Navigation.Navigate(REIHE_ROUTE);
+  };
+  const app = pseudo(`reihe:${showKey(item)}`, item.topic, {
+    covers: base ? [`${base}/kachel/${item.id}`] : [],
+    heroes: pictureOf(item),
+    logos: [],
+    status: `${item.sender}  ·  Neu am ${dateText(item.timestamp)}: ${item.title}`,
+    action: "Neueste Folge abspielen",
+    badge: item.sender,
+    tile: item.color,
+    caption: item.topic,
+    direct: false,
+    favorite,
+    front: favorite,
+    info: async () => ({ ...EMPTY, text: item.description, tags: [item.sender] }),
+    open,
+    play: () => void playMediathek(item),
+  });
+  app.rt_last_time_played = item.timestamp;
+  return app;
+}
+
+/** `inside`: in der eigenen Reihe steht deren Name schon oben. */
+export function mediathekApp(item: MediathekItem, front: boolean, mixed = false, inside = false): App {
   const stand = mediathekStandOf(item.id);
-  const display = item.topic && !item.title.toLowerCase().includes(item.topic.toLowerCase()) ? `${item.topic}: ${item.title}` : item.title;
+  const display = !inside && item.topic && !item.title.toLowerCase().includes(item.topic.toLowerCase()) ? `${item.topic}: ${item.title}` : item.title;
   const open = () => {
     mediathekPlace.id = item.id;
     Navigation.Navigate(MEDIATHEK_ROUTE);
@@ -170,11 +229,12 @@ export function mediathekApp(item: MediathekItem, front: boolean, mixed = false)
     logos: [],
     status: mediathekMeta(item, stand),
     action: "Abspielen",
-    badge: mixed ? `${item.sender} · Mediathek` : item.sender,
+    badge: mixed ? `${item.sender} · Mediathek` : inside ? undefined : item.sender,
     tile: item.color,
     caption: display,
     direct: false,
     front,
+    text: inside ? item.description : undefined,
     note: item.duration ? minutes(Math.max(1, Math.round(item.duration / 60))) : undefined,
     progress: stand && !stand.seen ? stand.position / stand.duration : undefined,
     seen: stand?.seen,
@@ -191,19 +251,26 @@ export function mediathekApp(item: MediathekItem, front: boolean, mixed = false)
   return app;
 }
 
-const byTitle = (a: MediathekItem, b: MediathekItem) => a.title.localeCompare(b.title, "de", { sensitivity: "base", numeric: true });
+const byTitle = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base", numeric: true });
 
+/** Angefangenes, dann Lieblingsreihen, dann alle Reihen: von A bis Z oder die mit der neuesten Folge zuerst. */
 export function mediathekApps(sort: Sort): App[] {
-  if (sort === "name") return [...items].sort(byTitle).map((x) => mediathekApp(x, false));
-  const watching = items
-    .filter((x) => {
-      const s = mediathekStandOf(x.id);
-      return s && !s.seen;
-    })
-    .sort((a, b) => (mediathekStandOf(b.id)?.last ?? 0) - (mediathekStandOf(a.id)?.last ?? 0));
-  const watchingSet = new Set(watching.map((x) => x.id));
-  const rest = items.filter((x) => !watchingSet.has(x.id));
-  return [...watching.map((x) => mediathekApp(x, true)), ...rest.map((x) => mediathekApp(x, false))];
+  const begun = new Set(watching.map((x) => x.id));
+  const all = shows.filter((s) => !s.single || !begun.has(s.item.id)).map((s) => (s.single || !s.item.topic ? mediathekApp(s.item, false) : showApp(s)));
+  if (sort === "name") all.sort(byTitle);
+  return [...watching.map((x) => mediathekApp(x, true)), ...all.filter((a) => a.own!.front), ...all.filter((a) => !a.own!.front)];
+}
+
+/** Die vorige oder nächste Reihe, in der Reihenfolge der Kacheln. */
+export function neighbour(x: MediathekItem, dir: number): MediathekItem | undefined {
+  const all = shows.filter((s) => !s.single && s.item.topic).sort((a, b) => Number(b.favorite) - Number(a.favorite));
+  const at = all.findIndex((s) => showKey(s.item) === showKey(x));
+  return at < 0 ? undefined : all[(at + dir + all.length) % all.length]?.item;
+}
+
+export function showApps(x: MediathekItem, sort: Sort): App[] | undefined {
+  const all = episodes.get(showKey(x))?.map((e) => mediathekApp(e, false, false, true));
+  return sort === "name" ? all?.sort(byTitle) : all;
 }
 
 export async function searchMediathek(text: string): Promise<App[]> {

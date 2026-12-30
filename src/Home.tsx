@@ -22,7 +22,7 @@ const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number } = { view: "recent", sort: "recent", subs: {} };
+const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number; media: Sort } = { view: "recent", sort: "recent", subs: {}, media: "name" };
 const subOf = (view: ViewId): Sub => memory.subs[view] ?? "all";
 
 /** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
@@ -35,7 +35,7 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
   if (view === "films") return isStremioSub(sub) ? stremioApps(sub, sort) : filmApps(sub as FilmSub, sort);
-  if (view === "tv") return sub === "mediathek" ? mediathekApps(sort) : tvApps(sub as TvSub, sort);
+  if (view === "tv") return sub === "mediathek" ? mediathekApps(memory.media) : tvApps(sub as TvSub, sort);
   if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
   return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
 }
@@ -43,6 +43,8 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
 export function Home() {
   const [view, setView] = useState<ViewId>(memory.view);
   const [sort, setSort] = useState<Sort>(memory.sort);
+  /** Die Mediathek ist zu groß, um sie nur nach Datum zu zeigen; darum merkt sie sich ihre eigene Sortierung. */
+  const [mediaSort, setMediaSort] = useState<Sort>(memory.media);
   const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
   const [layout, toggleLayout] = useLayout("start");
@@ -82,7 +84,7 @@ export function Home() {
     refresh();
     const timer = window.setInterval(refresh, apps.length ? REFRESH_MS : REFRESH_EMPTY_MS);
     return () => window.clearInterval(timer);
-  }, [view, sort, sub, entries, version, films.version, stremio.version, tv.version, mediathek.version, apps.length === 0]);
+  }, [view, sort, mediaSort, sub, entries, version, films.version, stremio.version, tv.version, mediathek.version, apps.length === 0]);
 
   const show = useCallback((v: ViewId, next: Sub = subOf(v)) => {
     memory.appid = undefined;
@@ -104,12 +106,19 @@ export function Home() {
     memory.appid = undefined;
     setSort((s) => (s === "recent" ? "name" : "recent"));
   }, []);
+  const orderMedia = useCallback(() => {
+    memory.appid = undefined;
+    memory.media = memory.media === "name" ? "recent" : "name";
+    setMediaSort(memory.media);
+  }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
   const subs = view === "stores" ? subsFor() : view === "films" ? filmSubs(films.set, stremio.set) : view === "tv" ? tvSubs() : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
     else if (button === GamepadButton.BUMPER_RIGHT) show(step(views, view, 1));
+    // L2 und R2 kommen hier nur an, solange es kein Alphabet zum Springen gibt.
+    else if (view === "tv" && sub === "mediathek" && (button === GamepadButton.TRIGGER_LEFT || button === GamepadButton.TRIGGER_RIGHT)) orderMedia();
     // Aus der Mitte einer langen Liste wäre der Weg nach oben zur Auswahl weit.
     else if (subs.length && button === GamepadButton.SELECT) show(view, step(subs, sub, 1));
   };
@@ -173,15 +182,16 @@ export function Home() {
   return (
     <Browse
       apps={early ? [] : apps}
-      gridKey={`${view}-${sort}-${sub}-${sub === "mediathek" ? mediathek.channel : ""}`}
-      letters={!consoles && !recent && !(discover && sort === "recent")}
-      front={frontFor(view, sort, sub)}
+      gridKey={`${view}-${media ? mediaSort : sort}-${sub}-${sub === "mediathek" ? mediathek.channel : ""}`}
+      letters={!consoles && !recent && !(media && mediaSort === "recent") && !(discover && sort === "recent")}
+      front={frontFor(view, media ? "recent" : sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : layout}
       onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : toggleLayout}
       layoutLabel={consoles ? "Als Karussell" : view === "tv" && !media ? "Als Programm" : undefined}
       start={memory.appid}
       onPick={onPick}
-      onSort={consoles || recent ? undefined : toggleSort}
+      onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}
+      sortLabel={media ? (mediaSort === "name" ? "Neueste zuerst" : "Von A bis Z") : undefined}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" ? "Bereich wechseln" : "Store wechseln" } : undefined}
       stars={view !== "favorites"}

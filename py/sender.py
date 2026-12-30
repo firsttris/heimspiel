@@ -15,7 +15,7 @@ import time
 
 from film import ACCENT, APP, LANGUAGES, MUTED, Pads, RESCAN_S, SHOW_S, SOCKET, box, clean, line
 
-GUIDE_ROWS = 8
+GUIDE_ROWS = 7
 SLOT_S = 1800
 # So viel Programm steht nebeneinander, und so weit reicht der Auftrag.
 SPAN_S = 4 * SLOT_S
@@ -297,7 +297,7 @@ class LivePlayer:
 
     def panel(self) -> str:
         """Programmübersicht über dem laufenden Bild, aufgebaut wie die auf der Startseite."""
-        left, right, names, top, row = 70, 1850, 340, 470, 62
+        left, right, names, top, row = 70, 1850, 390, 468, 74
         grid = left + names
         scale = (right - grid) / SPAN_S
         now = time.time()
@@ -309,18 +309,18 @@ class LivePlayer:
         first = max(0, min(self.cursor - GUIDE_ROWS // 2 + 1, len(self.channels) - GUIDE_ROWS))
         here = self.channels[self.cursor]
         out = [
-            box(0, 200, 1920, 1080, "0D0B0B", "28"),
-            line(left, 285, 1, 48, clean(shorten(show["title"] if show else here["name"], 60))),
-            line(right, 285, 3, 26, f"{self.cursor + 1} / {len(self.channels)}", MUTED),
-            line(left, 330, 1, 28, clean("  ·  ".join(filter(None, (here["name"], f"{hhmm(show['start'])} – {hhmm(show['stop'])}" if show else "Kein Programm gemeldet")))), ACCENT),
+            box(0, 190, 1920, 1080, "0D0B0B", "14"),
+            line(left, 272, 1, 54, clean(shorten(show["title"] if show else here["name"], 60))),
+            line(right, 272, 3, 30, f"{self.cursor + 1} / {len(self.channels)}", MUTED),
+            line(left, 320, 1, 33, clean("  ·  ".join(filter(None, (here["name"], f"{hhmm(show['start'])} – {hhmm(show['stop'])}" if show else "Kein Programm gemeldet")))), ACCENT),
         ]
-        for i, words in enumerate(textwrap.wrap((show or {}).get("desc", ""), 125)[:2]):
-            out.append(line(left, 372 + 34 * i, 1, 26, clean(words), MUTED))
+        for i, words in enumerate(textwrap.wrap((show or {}).get("desc", ""), 105)[:2]):
+            out.append(line(left, 364 + 38 * i, 1, 31, clean(words), MUTED))
         for i in range(SPAN_S // SLOT_S):
-            out.append(line(grid + i * SLOT_S * scale + 10, top - 14, 1, 22, hhmm(int(start + i * SLOT_S)), MUTED))
+            out.append(line(grid + i * SLOT_S * scale + 10, top - 12, 1, 27, hhmm(int(start + i * SLOT_S)), MUTED))
         for i, ch in enumerate(self.channels[first : first + GUIDE_ROWS]):
             idx, y = first + i, top + row * i
-            out.append(line(left, y + 39, 1, 25, clean(("▶ " if idx == self.index else "") + shorten(ch["name"], 23)), "F4F1EE" if idx in (self.cursor, self.index) else MUTED))
+            out.append(line(left, y + 48, 1, 31, clean(("▶ " if idx == self.index else "") + shorten(ch["name"], 23)), "F4F1EE" if idx in (self.cursor, self.index) else MUTED))
             shows = [p for p in ch.get("programme") or [] if p["stop"] > start and p["start"] < end]
             if idx == self.cursor and not show:
                 x = grid + (at - at % SLOT_S - start) * scale
@@ -329,13 +329,13 @@ class LivePlayer:
                 x0, x1 = grid + max(0, p["start"] - start) * scale, grid + min(SPAN_S, p["stop"] - start) * scale - 5
                 on = idx == self.cursor and p is show
                 out.append(box(x0, y + 3, x1, y + row - 3, ACCENT if on else "FFFFFF", "00" if on else "D8" if p["start"] <= now else "E8"))
-                room = int((x1 - x0 - 24) / 12)
+                room = int((x1 - x0 - 24) / 15)
                 if room > 3:
-                    out.append(line(x0 + 12, y + 39, 1, 24, clean(shorten(p["title"], room))))
+                    out.append(line(x0 + 12, y + 48, 1, 31, clean(shorten(p["title"], room))))
         if start <= now:
             x = grid + (now - start) * scale
             out.append(box(x, top - 6, x + 3, top + row * min(GUIDE_ROWS, len(self.channels)), ACCENT, "00"))
-        out.append(line(960, 1042, 2, 25, "▲ ▼  Sender      ◀ ▶  Zeit      L2 R2  blättern      A  umschalten      B  schließen", MUTED))
+        out.append(line(960, 1050, 2, 29, "▲ ▼  Sender      ◀ ▶  Zeit      L2 R2  blättern      A  umschalten      B  schließen", MUTED))
         return "\n".join(out)
 
     def save(self):

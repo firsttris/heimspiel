@@ -47,6 +47,8 @@ interface Props {
   layoutLabel?: string;
   onPick: (appid: number) => void;
   onSort?: () => void;
+  /** Was Y tut, wenn nicht sortieren. */
+  sortLabel?: string;
   onButtonDown: (e: GamepadEvent) => void;
   /** Weitere Tasten für Steams Leiste unten. */
   hints?: Record<number, string>;
@@ -62,7 +64,7 @@ interface Props {
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
 
@@ -148,7 +150,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout = "grid", 
         {apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
-          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, onLayout, layoutLabel, stars }} passive={typing} start={app?.appid ?? start} onPick={pick} />
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars }} passive={typing} start={app?.appid ?? start} onPick={pick} />
         )}
       </Focusable>
     </div>

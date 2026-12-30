@@ -48,6 +48,7 @@ CALLS = {
     "tv_launch": tv.launch, "tv_setup": tv.setup,
     "mediathek_list": mediathek.browse, "mediathek_search": mediathek.search,
     "mediathek_details": mediathek.details, "mediathek_launch": mediathek.launch, "mediathek_mark": mediathek.mark,
+    "mediathek_show": mediathek.show, "mediathek_favorite": mediathek.favorite,
     "film_lookup": films.lookup,
     "stremio_setup": stremio.setup, "stremio_home": stremio.home, "stremio_sync": stremio.sync, "stremio_search": lambda text: films.owned(stremio.search(text)),
     "stremio_details": stremio.details, "stremio_streams": stremio.streams, "stremio_library": stremio.set_library, "stremio_mark": stremio.mark,
