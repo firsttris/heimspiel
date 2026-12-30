@@ -13,7 +13,7 @@ import type { App } from "./steam";
 declare const SteamClient: any;
 
 export type StremioKind = "movie" | "series";
-export type StremioSub = "stremio" | "discover";
+export type StremioSub = "stremio" | "discover-movie" | "discover-series";
 /** Was die Reihen zeigen. */
 export type Kinds = "all" | StremioKind;
 
@@ -85,7 +85,8 @@ const api = {
 export const STREMIO_ROUTE = "/heimspiel/stremio";
 export const STREMIO_SUBS: { id: StremioSub; label: string }[] = [
   { id: "stremio", label: "Stremio" },
-  { id: "discover", label: "Entdecken" },
+  { id: "discover-movie", label: "Filme entdecken" },
+  { id: "discover-series", label: "Serien entdecken" },
 ];
 export const isStremioSub = (sub: string): sub is StremioSub => STREMIO_SUBS.some((s) => s.id === sub);
 export const REIHE_STREMIO_ROUTE = "/heimspiel/stremio-reihe";
@@ -104,7 +105,8 @@ let error: string | undefined;
 let waiting = true;
 let loading = false;
 let version = 0;
-export const stremioPlace: { title?: StremioTitle; row?: string; kinds: Kinds } = { kinds: "all" };
+/** `kinds`: Auswahl bei den eigenen Titeln; `rowKinds`: auf der Seite einer Reihe. */
+export const stremioPlace: { title?: StremioTitle; row?: string; kinds: Kinds; rowKinds: Kinds } = { kinds: "all", rowKinds: "all" };
 const listeners = new Set<() => void>();
 const changed = () => {
   version += 1;
@@ -226,7 +228,10 @@ const byTitle = (a: StremioTitle, b: StremioTitle) => a.title.localeCompare(b.ti
 export type Order = "new" | "popular" | "name";
 export const ORDER_NAMES: Record<Order, string> = { new: "Neueste zuerst", popular: "Beliebteste zuerst", name: "Von A bis Z" };
 export const KIND_NAMES: Record<Kinds, string> = { all: "Alles", movie: "Filme", series: "Serien" };
-export const nextKinds = (k: Kinds): Kinds => (k === "all" ? "movie" : k === "movie" ? "series" : "all");
+/** `split`: beim Stöbern nie beides zugleich. */
+export const nextKinds = (k: Kinds, split = false): Kinds => (k === "all" ? "movie" : k === "movie" ? "series" : split ? "movie" : "all");
+/** Wer stöbert, sucht einen Film oder eine Serie; die eigenen Titel stehen zusammen. */
+export const kindsOf = (sub: StremioSub, own: Kinds): Kinds => (sub === "discover-movie" ? "movie" : sub === "discover-series" ? "series" : own);
 
 export interface Row {
   id: string;
@@ -281,10 +286,10 @@ function titlesOf(row: string, kinds: Kinds, order: Order): StremioTitle[] {
 }
 
 /** Ein Titel zum Stöbern. Liegt er in Namarr, führt er dorthin. */
-function browseApp(t: StremioTitle, extra: { source?: string; group?: string } = {}): App {
+function browseApp(t: StremioTitle, extra: { source?: string; group?: string; mixed?: boolean } = {}): App {
   const app = stremioApp(t, false);
   const mine = ownedFilm(t);
-  const badge = mine ? "Auf dem Server" : [extra.source, t.kind === "series" && "Serie"].filter(Boolean).join("  ·  ");
+  const badge = mine ? "Auf dem Server" : (extra.source ?? (extra.mixed && t.kind === "series" ? "Serie" : ""));
   const from = mine?.own && { open: mine.own.open, play: mine.own.play, progress: mine.own.progress, seen: mine.own.seen };
   return { ...app, own: { ...app.own!, text: t.overview ?? undefined, badge: badge || undefined, group: extra.group, ...from } };
 }
@@ -296,7 +301,7 @@ const sourceOf = (t: StremioTitle) => {
 
 /** Eine Reihe auf ihrer eigenen Seite. */
 export const rowApps = (row: string, kinds: Kinds, order: Order): App[] =>
-  titlesOf(row, kinds, order).map((t) => browseApp(t, { source: row === NEW ? sourceOf(t) : undefined, group: order === "new" ? yearGroup(t) : undefined }));
+  titlesOf(row, kinds, order).map((t) => browseApp(t, { source: row === NEW ? sourceOf(t) : undefined, group: order === "new" ? yearGroup(t) : undefined, mixed: kinds === "all" }));
 
 const shortDay = (day: string) => new Date(`${day}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
 function freshApp(t: StremioTitle): App {
@@ -306,21 +311,21 @@ function freshApp(t: StremioTitle): App {
 }
 
 /** Die Reihen mit eigener Seite, in der Reihenfolge von L1 und R1. */
-export function openRows(sub: StremioSub): { id: string; title: string }[] {
-  if (sub === "stremio") return [{ id: MINE, title: "Meine Liste" }];
+export function openRows(mine: boolean): { id: string; title: string }[] {
+  if (mine) return [{ id: MINE, title: "Meine Liste" }];
   if (!lists.rows.length) return [];
   const popular = lists.rows.find((r) => r.id === POPULAR);
   const all = providers();
   return [{ id: NEW, title: all.length ? "Neu bei allen" : "Neu" }, ...all, ...(popular ? [{ id: POPULAR, title: "Beliebt überall" }] : [])];
 }
-export const subOfRow = (row: string): StremioSub => (row === MINE ? "stremio" : "discover");
+export const isMine = (row: string) => row === MINE;
 
 /** Alles, was gerade zu sehen ist; leere Reihen fallen weg. */
 export function stremioRows(sub: StremioSub, kinds: Kinds): Row[] {
-  const rows: Row[] = openRows(sub).map(({ id, title }) => {
+  const rows: Row[] = openRows(sub === "stremio").map(({ id, title }) => {
     const [order] = ordersOf(id);
     const found = titlesOf(id, kinds, order);
-    return { id, title, total: found.length, apps: found.slice(0, ROW_MAX).map((t) => browseApp(t, { source: id === NEW ? sourceOf(t) : undefined })) };
+    return { id, title, total: found.length, apps: found.slice(0, ROW_MAX).map((t) => browseApp(t, { source: id === NEW ? sourceOf(t) : undefined, mixed: kinds === "all" })) };
   });
   if (sub === "stremio") {
     const now = shelf.library.filter((t) => t.watching && wants(kinds, t)).sort((a, b) => b.watching! - a.watching!).slice(0, WATCHING_MAX);
@@ -330,8 +335,9 @@ export function stremioRows(sub: StremioSub, kinds: Kinds): Row[] {
   return rows.filter((r) => r.apps.length);
 }
 
-export function openRow(row: string) {
+export function openRow(row: string, kinds: Kinds) {
   stremioPlace.row = row;
+  stremioPlace.rowKinds = kinds;
   Navigation.Navigate(REIHE_STREMIO_ROUTE);
 }
 
