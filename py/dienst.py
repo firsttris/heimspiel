@@ -10,6 +10,7 @@ from filme import Filme
 from konsolen import Fehler, Konsolen
 from mediathek import Mediathek
 from medien import Medien
+from stremio import Stremio
 from tv import Tv
 
 home, runtime, settings = sys.argv[1:4]
@@ -17,6 +18,7 @@ source = Konsolen(home, runtime, settings)
 films = Filme(home, runtime, settings)
 tv = Tv(home, runtime, settings)
 mediathek = Mediathek(home, runtime, settings)
+stremio = Stremio(home, runtime, settings)
 
 
 def games(console: str) -> list:
@@ -47,6 +49,10 @@ CALLS = {
     "mediathek_list": mediathek.browse, "mediathek_search": mediathek.search,
     "mediathek_details": mediathek.details, "mediathek_launch": mediathek.launch, "mediathek_mark": mediathek.mark,
     "mediathek_show": mediathek.show, "mediathek_favorite": mediathek.favorite,
+    "film_lookup": films.lookup,
+    "stremio_setup": stremio.setup, "stremio_home": stremio.home, "stremio_sync": stremio.sync, "stremio_search": lambda text: films.owned(stremio.search(text)),
+    "stremio_details": stremio.details, "stremio_streams": stremio.streams, "stremio_library": stremio.set_library, "stremio_mark": stremio.mark,
+    "stremio_launch": stremio.launch, "stremio_trailer": stremio.trailer,
 }
 
 

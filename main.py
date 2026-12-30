@@ -473,6 +473,40 @@ class Plugin:
     async def mediathek_launch(self, item_id: str, again: bool = False) -> dict:
         return await self._console(launch, self.service, "mediathek_launch", item_id, again)
 
+    async def film_lookup(self, kind: str, imdb: str, cached: bool = False) -> dict:
+        return await self._console(self.service.call, "film_lookup", kind, imdb, cached)
+
+    async def stremio_setup(self, email: str | None, password: str | None, logout: bool = False, refresh: bool = False) -> dict:
+        return await self._console(self.service.call, "stremio_setup", email, password, logout, refresh)
+
+    async def stremio_home(self, cached: bool) -> dict:
+        return await self._console(self.service.call, "stremio_home", cached)
+
+    async def stremio_sync(self) -> dict:
+        return await self._console(self.service.call, "stremio_sync")
+
+    async def stremio_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "stremio_search", text)
+
+    async def stremio_details(self, kind: str, item_id: str) -> dict:
+        return await self._console(self.service.call, "stremio_details", kind, item_id)
+
+    async def stremio_streams(self, kind: str, video_id: str) -> dict:
+        return await self._console(self.service.call, "stremio_streams", kind, video_id)
+
+    async def stremio_library(self, kind: str, item_id: str, add: bool) -> dict:
+        return await self._console(self.service.call, "stremio_library", kind, item_id, add)
+
+    async def stremio_mark(self, kind: str, item_id: str, video_id: str, seen: bool) -> dict:
+        return await self._console(self.service.call, "stremio_mark", kind, item_id, video_id, seen)
+
+    async def stremio_launch(self, kind: str, item_id: str, video_id: str, stream: str | None, name: str, again: bool = False) -> dict:
+        return await self._console(launch, self.service, "stremio_launch", kind, item_id, video_id, stream, name, again)
+
+    async def stremio_trailer(self, item_id: str, name: str, url: str) -> dict:
+        return await self._console(launch, self.service, "stremio_trailer", item_id, name, url)
+
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 

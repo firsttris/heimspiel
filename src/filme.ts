@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
+import type { Angaben, Folge, Quelle } from "./quelle";
 import { type Job, isJobRunning, startJob, started } from "./start";
 import type { App, Sort } from "./steam";
 
@@ -21,6 +22,8 @@ interface Title {
   runtime: number | null;
   addedAt: string;
   episodes?: number;
+  /** Falls Namarr sie in der Liste nennt. */
+  imdbId?: string | null;
 }
 interface Track { language: string; codec?: string; channels?: number | null; title?: string | null; external?: boolean }
 export interface File {
@@ -33,7 +36,7 @@ export interface File {
   audio: Track[];
   subtitles: Track[];
 }
-export interface Episode { season: number; episode: number; title: string | null; airDate: string | null; runtime: number | null; overview: string | null; still: string | null; files: File[] }
+export interface Episode extends Folge { files: File[] }
 interface Voted { value: number; votes: number | null }
 export interface Ratings { imdb: Voted | null; rottenTomatoes: number | null; metacritic: number | null; tmdb: Voted | null }
 export interface Details extends Title {
@@ -49,6 +52,13 @@ export interface Details extends Title {
 /** Wie weit ein Film oder eine Folge gesehen ist, in Sekunden, auf allen Geräten. Ohne Stelle ist er gesehen oder ein Teil zu Ende. */
 export interface Stand { titleId: number; season: number | null; episode: number | null; fileId: number; position: number | null; duration: number | null; watched: boolean; at: string }
 export type FilmSub = "all" | "movie" | "series";
+/** Was Namarr über einen Titel weiß, der nicht aus seiner Liste kommt. */
+export interface Lookup extends Angaben {
+  /** Gesetzt, wenn der Titel in der Sammlung liegt. */
+  titleId: number | null;
+  genres?: string[];
+  runtime?: number | null;
+}
 
 const api = {
   titles: callable<[cached: boolean], { result?: { set: boolean; titles: Title[]; stands: Stand[]; error?: string }; error?: string }>("films"),
@@ -58,6 +68,7 @@ const api = {
   launch: callable<[title: number, file: number, name: string, start: number], Job>("film_launch"),
   trailer: callable<[title: number, name: string, url: string], Job>("film_trailer"),
   base: callable<[], string>("media_url"),
+  lookup: callable<[kind: string, imdb: string, cached: boolean], { result?: Lookup | null; error?: string }>("film_lookup"),
   setup: callable<[url: string | null, token: string | null], { result?: { url: string; token: boolean }; error?: string }>("film_setup"),
 };
 
@@ -164,7 +175,7 @@ export async function setupFilms(url: string | null, token: string | null) {
 /** TMDBs Bilder in der Größe, die eine Kachel braucht; andere Quellen haben nur eine. */
 const sized = (url: string | null, size: string) => (url ? [url.replace(/(image\.tmdb\.org\/t\/p\/)w\d+/, `$1${size}`)] : []);
 export const backdrops = (t: Title) => sized(t.backdrop, "original");
-export const stills = (e: Episode) => sized(e.still, "w500");
+export const stills = (e: Folge) => sized(e.still, "w500");
 
 export const minutes = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} Std. ${min % 60 ? `${min % 60} Min.` : ""}`.trim() : `${min} Min.`);
 export const clock = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, "0")}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
@@ -216,7 +227,81 @@ export function ratingsOf(r?: Ratings): Rating[] {
   ];
 }
 
-export const themeOf = async (id: number) => `${await api.base()}/musik/${id}`;
+/** `key`: Nummer in Namarr, oder „movie-tt…“ für einen fremden Titel. */
+export const themeOf = async (key: number | string) => `${await api.base()}/musik/${key}`;
+
+/** Erst das Gemerkte, dann frisch; ohne Namarr kommt nichts. */
+export async function lookupTitle(kind: string, imdb: string, found: (l: Lookup) => void) {
+  for (const cached of [true, false]) {
+    const { result } = await api.lookup(kind, imdb, cached);
+    if (result) found(result);
+  }
+}
+
+/** Nur Buchstaben und Ziffern: So vergleichen sich Titel aus zwei Quellen. */
+const plain = (name: string) => name.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
+/** Derselbe Titel in der Sammlung: nach IMDb-Kennung, wo beide sie kennen, sonst nach Art, Jahr und Name. */
+export function ownedFilm(t: { id: string; kind: string; title: string; year: number | null; titleId?: number }): App | undefined {
+  const found = titles.find((x) =>
+    x.id === t.titleId || (x.imdbId && t.id.startsWith("tt") ? x.imdbId === t.id : x.kind === t.kind && x.year === t.year && plain(x.title) === plain(t.title)));
+  return found && filmApp(found, false, "all", true);
+}
+
+const standOfEpisode = (title: number, e: Folge) => standsOf(title).find((s) => s.season === e.season && s.episode === e.episode);
+/** Bei mehreren Dateien die angefangene, nach einem zu Ende gesehenen Teil der nächste, sonst die erste. */
+function fileOf(files: File[], stand?: Stand): File | undefined {
+  const last = files.find((f) => f.id === stand?.fileId);
+  if (!last || stand!.watched) return files[0];
+  return stand!.position === null && last.part ? (files.find((f) => f.part === last.part! + 1) ?? files[0]) : last;
+}
+/** Ab wo es weitergeht; eine inzwischen kürzere Datei beginnt lieber von vorn. */
+const resumeAt = (file?: File, stand?: Stand) => (file && stand?.position && (!file.duration || stand.position < file.duration) ? stand.position : 0);
+
+/** Die Seite eines Titels aus Namarr. */
+export function useNamarrQuelle(id: number): Quelle<Episode> {
+  const [details, setDetails] = useState<Details>();
+  const [error, setError] = useState<string>();
+  const { version } = useFilme();
+  useEffect(() => {
+    let alive = true;
+    filmDetails(id).then((d) => alive && setDetails(d), (e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    void loadFilms(false);
+    return () => void (alive = false);
+  }, [id]);
+  const title = details ?? titleOf(id);
+  const standOf = (e?: Episode) => (e ? standOfEpisode(id, e) : standsOf(id)[0]);
+  const filesOf = (e?: Episode) => e?.files ?? details?.files ?? [];
+  const fileFor = (e?: Episode) => fileOf(filesOf(e), standOf(e));
+  return {
+    head: title && { title: title.title, year: title.year, poster: title.poster, backdrops: backdrops(title) },
+    details,
+    error,
+    version,
+    status: title ? filmStatus(title) : "",
+    last: standsOf(id).find((s) => s.watched || s.position !== null),
+    standOf,
+    resume: (e) => resumeAt(fileFor(e), standOf(e)),
+    playable: (e) => !!fileFor(e),
+    running: (e) => !!fileFor(e) && isFilmRunning(fileFor(e)!.id),
+    play: (e, name, again) => playFilm(title!, fileFor(e)!, name, again ? 0 : resumeAt(fileFor(e), standOf(e))),
+    markSeen: (e, seen) => {
+      const file = e ? e.files[0] : fileFor();
+      if (file) void markSeen(file.id, seen);
+    },
+    trailerRunning: () => !!title && isTrailerRunning(title),
+    playTrailer: (url) => void playTrailer(title!, url),
+    music: details?.theme ? () => themeOf(id) : undefined,
+    versions: (e) => {
+      const files = filesOf(e);
+      const file = fileFor(e);
+      return files.length > 1 ? files.filter((f) => f !== file).map((f) => ({ key: f.id, label: fileLabel(f) || "Andere Fassung", play: (name) => playFilm(title!, f, name) })) : [];
+    },
+    facts: () => {
+      const file = fileFor();
+      return file ? fileFacts(file) : [];
+    },
+  };
+}
 
 const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };
 

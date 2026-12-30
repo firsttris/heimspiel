@@ -13,8 +13,10 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from datetime import datetime, timezone
 
+from ablage import read as _read, write
 from konsolen import Fehler
 
 TIMEOUT_S = 20
@@ -132,19 +134,8 @@ def _download(url: str, limit: int = 40_000_000) -> bytes:
         return r.read(limit)
 
 
-def _read(path: str, default):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-def _write(path: str, value, mode: int = 0o600):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(os.open(path + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
-        json.dump(value, f, ensure_ascii=False)
-    os.replace(path + ".neu", path)
+# Eigene Listen-Adressen können Zugangsdaten enthalten.
+_write = partial(write, mode=0o600)
 
 
 def _norm_name(name: str) -> str:

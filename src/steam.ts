@@ -3,6 +3,7 @@ import { Navigation, Router } from "@decky/ui";
 
 import type { Own } from "./konsolen";
 import type { FilmSub } from "./filme";
+import type { StremioSub } from "./stremio";
 import type { MediaSub } from "./mediathek";
 import type { TvSub } from "./tv";
 import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, openStoreGame } from "./laufzeit";
@@ -41,7 +42,7 @@ const ESDE = /^(es-de|emulationstation)/i;
 
 export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "films" | "tv" | "media" | "favorites";
 /** Auswahl in den Reitern Stores, Filme & Serien, Live-TV und Mediathek. */
-export type Sub = FilmSub | TvSub | MediaSub | "installed" | Exclude<Source, "local">;
+export type Sub = FilmSub | StremioSub | TvSub | MediaSub | "installed" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
 export const VIEWS: { id: ViewId; label: string }[] = [

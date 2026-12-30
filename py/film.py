@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Spielt einen Film mit mpv und bedient ihn mit dem Controller.
 
-film.py <Auftrag als JSON>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result", "file", "namarr"}
+film.py <Auftrag als JSON oder als Datei>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result", "file", "namarr",
+"private", "headers", "meta"}
 Nach `result` schreibt es beim Beenden, bei welcher Sekunde der Film stand und welcher Untertitel
 wie weit verschoben war; als "start" und "subtitle" geht es das nächste Mal dort weiter.
 """
@@ -193,6 +194,9 @@ class Player:
                 self.send("observe_property", i, name)
             for key, action in {"ESC": "quit", "BS": "quit", "ENTER": "cycle pause", "LEFT": "seek -10", "RIGHT": "seek 10", "UP": "seek 60", "DOWN": "seek -60"}.items():
                 self.send("keybind", key, action)
+            if self.job.get("private"):
+                self.send("set_property", "http-header-fields", [f"{k}: {v}" for k, v in (self.job.get("headers") or {}).items()])
+                self.send("loadfile", self.job["url"])
             self.show()
             return
 
@@ -406,16 +410,21 @@ class Player:
         # Ohne Dauer ist der Film nie aufgegangen: Den alten Stand nicht überschreiben.
         if not self.job.get("result") or not self.state["duration"]:
             return
-        with open(self.job["result"] + ".neu", "w", encoding="utf-8") as f:
+        # Auch die Bildadressen eines Addons können einen Schlüssel tragen.
+        mode = 0o600 if self.job.get("private") else 0o644
+        with open(os.open(self.job["result"] + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "w", encoding="utf-8") as f:
             track = self.subtitle()
             subtitle = {"id": track["id"], "delay": round(self.state["sub-delay"], 1), "lang": track.get("lang"), "title": track.get("title")} if track else None
-            json.dump({"position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
+            json.dump({**(self.job.get("meta") or {}), "position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
         os.replace(self.job["result"] + ".neu", self.job["result"])
 
 
 def command(job: dict) -> list[str]:
     languages = ",".join(job["languages"])
     subtitle = job.get("subtitle")
+    # Adressen mit Schlüsseln kommen erst über die IPC-Schnittstelle: nicht in die Prozessliste, nicht ins Protokoll,
+    # und auch nicht zu yt-dlp, das sie wieder auf der Kommandozeile bekäme.
+    source = ["--idle=once", "--no-terminal", "--ytdl=no"] if job.get("private") else ["--", job["url"]]
     return [
         *(job.get("player") or ["flatpak", "run", "--user", APP]), "--no-config", "--fs", "--no-osc", "--osd-level=0", "--no-input-default-bindings", "--force-window=immediate",
         "--vo=gpu-next", "--gpu-api=vulkan", "--hwdec=auto-safe", "--target-colorspace-hint=auto", "--audio-channels=auto-safe",
@@ -423,12 +432,22 @@ def command(job: dict) -> list[str]:
         "--cache=yes", "--demuxer-max-bytes=1500MiB", "--demuxer-readahead-secs=300",
         f"--alang={languages}", f"--slang={languages}", "--subs-with-matching-audio=forced", "--subs-fallback=no",
         *([f"--sid={subtitle['id']}", f"--sub-delay={subtitle['delay']}"] if subtitle else []),
-        f"--start={job.get('start') or 0}", f"--title={job['title']}", f"--input-ipc-server={SOCKET}", *job.get("options", []), "--", job["url"],
+        f"--start={job.get('start') or 0}", f"--title={job['title']}", f"--input-ipc-server={SOCKET}", *job.get("options", []), *source,
     ]
 
 
+def read_job(arg: str) -> dict:
+    """Der Auftrag als JSON, oder die Datei, in der er steht; die wird nur einmal gebraucht."""
+    if arg.startswith("{"):
+        return json.loads(arg)
+    with open(arg, encoding="utf-8") as f:
+        job = json.load(f)
+    os.remove(arg)
+    return job
+
+
 def main():
-    job = json.loads(sys.argv[1])
+    job = read_job(sys.argv[1])
     job["languages"] = job.get("languages") or ["de", "deu", "ger"]
     os.makedirs(os.path.dirname(SOCKET), exist_ok=True)
     if os.path.exists(SOCKET):

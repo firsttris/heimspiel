@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from ablage import read as _read, write as _write
 from konsolen import Fehler
 
 API = "https://mediathekviewweb.de/api/query"
@@ -60,21 +61,6 @@ SSL_BUNDLES = ("/etc/ssl/cert.pem", "/etc/pki/tls/cert.pem", "/etc/ssl/certs/ca-
 def _ssl_context():
     cafile = next((b for b in SSL_BUNDLES if os.path.exists(b)), None)
     return ssl.create_default_context(cafile=cafile)
-
-
-def _read(path: str, default):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-def _write(path: str, value):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".neu", "w", encoding="utf-8") as f:
-        json.dump(value, f, ensure_ascii=False)
-    os.replace(path + ".neu", path)
 
 
 def _item_id(raw: dict) -> str:
