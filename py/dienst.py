@@ -43,6 +43,6 @@ def call(name: str, args: list) -> dict:
         return {"error": str(e)}
 
 
-media = Medien(source, os.path.join(runtime, "videos"), call)
+media = Medien(source, os.path.join(runtime, "videos"), call, films.music)
 print(json.dumps(media.url), flush=True)
 sys.stdin.read()

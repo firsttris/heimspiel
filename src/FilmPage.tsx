@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, isTrailerRunning, loadFilms, markSeen, minutes, playFilm, playTrailer, ratingsOf, standsOf, stills, titleOf, useFilme } from "./filme";
+import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, isTrailerRunning, loadFilms, markSeen, minutes, playFilm, playTrailer, ratingsOf, standsOf, stills, themeOf, titleOf, useFilme } from "./filme";
+import { useMusic } from "./musik";
 import { CSS } from "./styles";
 
 const REFRESH_MS = 1500;
@@ -78,6 +79,8 @@ function FilmDetail({ id }: { id: number }) {
     if (el) observer.observe(el, { subtree: true, attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
   }, []);
+
+  useMusic(details?.theme ? () => themeOf(id) : undefined, starting);
 
   if (!title) return <div className="hs-root"><style>{CSS}</style><div className="hs-empty">{error ?? ""}</div></div>;
 

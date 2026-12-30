@@ -7,10 +7,12 @@ import threading
 from datetime import datetime, timezone
 
 from konsolen import Fehler
-from namarr import NamarrFehler, ask, full, read_config
+from namarr import NamarrFehler, ask, fetch, full, read_config
 
 # Wer nur kurz hineingeschaut hat, fängt lieber von vorn an.
 LOOKED_S = 60
+# Bei wenigen MB je Stück rund ein halbes GB.
+MAX_THEMES = 150
 TRAILER = re.compile(r"https://www\.youtube\.com/watch\?v=[\w-]+")
 
 
@@ -37,6 +39,8 @@ class Filme:
         self.progress = os.path.join(runtime, "filme-stand.json")
         self.played = os.path.join(runtime, "filme-gesehen.json")
         self.results = os.path.join(runtime, "filme")
+        self.themes = os.path.join(runtime, "filme-musik")
+        self.tags = os.path.join(runtime, "filme-musik.json")
         self.syncing = threading.Lock()
 
     def _ask(self, path: str, *args, **more) -> tuple[dict | None, str | None]:
@@ -106,6 +110,23 @@ class Filme:
         with self.syncing:
             self._ask(f"/api/library/files/{int(file)}/progress", {"watched": bool(watched)}, "PUT")
         return self.stands()
+
+    def music(self, title: int) -> str | None:
+        """Titelmusik auf diesem Gerät; ohne Server die vom letzten Mal."""
+        os.makedirs(self.themes, exist_ok=True)
+        path = os.path.join(self.themes, f"{int(title)}.mp3")
+        there = os.path.exists(path)
+        tags = _read(self.tags, {})
+        try:
+            tag = fetch(read_config(self.config), f"/api/library/titles/{int(title)}/theme", path, there, tags.get(str(title)))
+            _write(self.tags, {**_read(self.tags, {}), str(title): tag})
+        except (OSError, KeyError) as e:
+            print("Musik", title, e, file=sys.stderr, flush=True)
+            return path if there else None
+        os.utime(path)
+        for old in sorted((e.path for e in os.scandir(self.themes)), key=os.path.getmtime)[:-MAX_THEMES]:
+            os.remove(old)
+        return path
 
     def launch(self, title: int, file: int, name: str, start: float) -> dict:
         """Startbefehl und Bilder; `start`: ab dieser Sekunde."""

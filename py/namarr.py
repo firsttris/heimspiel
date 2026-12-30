@@ -1,5 +1,7 @@
 """Anfragen an Namarr; Adresse und Schlüssel stehen nur in der Einstellungsdatei."""
 import json
+import os
+import shutil
 import sys
 import urllib.error
 import urllib.request
@@ -23,6 +25,21 @@ def read_config(path: str) -> dict:
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+def fetch(config: dict, path: str, target: str, known: bool, etag: str | None) -> str | None:
+    """Lädt eine Datei nach `target` und gibt ihr ETag zurück; hat sie sich nicht geändert, bleibt sie liegen."""
+    headers = {"Authorization": f"Bearer {config.get('token', '')}", **({"If-None-Match": etag} if known and etag else {})}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(config["url"] + path, headers=headers), timeout=TIMEOUT_S) as r:
+            with open(target + ".neu", "wb") as f:
+                shutil.copyfileobj(r, f)
+            os.replace(target + ".neu", target)
+            return r.headers.get("ETag")
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            return etag
+        raise
 
 
 def full(config: dict, url: str) -> str:

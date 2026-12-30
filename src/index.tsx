@@ -13,6 +13,7 @@ import { Fallback } from "./common";
 import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
+import { musicOn, setMusicOn } from "./musik";
 import { watchLaunchers } from "./steam";
 
 const KEY = "heimspiel-aus";
@@ -45,6 +46,7 @@ function Namarr() {
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [state, setState] = useState("");
+  const [music, setMusic] = useState(musicOn);
   useEffect(() => {
     setupFilms(null, null).then((s) => (setUrl(s.url), setState(s.token ? "Schlüssel ist gespeichert" : "")), (e) => console.error("[heimspiel]", e));
   }, []);
@@ -54,6 +56,9 @@ function Namarr() {
       <PanelSectionRow><TextField label="Adresse" value={url} onChange={(e) => setUrl(e.target.value)} /></PanelSectionRow>
       <PanelSectionRow><TextField label="API-Schlüssel" bIsPassword value={token} description={state} onChange={(e) => setToken(e.target.value)} /></PanelSectionRow>
       <PanelSectionRow><ButtonItem layout="below" onClick={() => void save()}>Speichern</ButtonItem></PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label="Titelmusik" description="Leise, auf der Seite eines Films oder einer Serie" checked={music} onChange={(v) => (setMusicOn(v), setMusic(v))} />
+      </PanelSectionRow>
     </PanelSection>
   );
 }

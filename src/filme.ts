@@ -41,6 +41,8 @@ export interface Details extends Title {
   /** YouTube-Adresse; wie die Bewertungen kennt Namarr sie erst ab 0.8. */
   trailer?: string | null;
   ratings?: Ratings;
+  /** Ob Namarr Titelmusik dazu hat. */
+  theme?: boolean;
   files?: File[];
   seasons?: { season: number; episodes: Episode[] }[];
 }
@@ -55,6 +57,7 @@ const api = {
   mark: callable<[file: number, watched: boolean], { result?: Stand[]; error?: string }>("film_mark"),
   launch: callable<[title: number, file: number, name: string, start: number], Job>("film_launch"),
   trailer: callable<[title: number, name: string, url: string], Job>("film_trailer"),
+  base: callable<[], string>("media_url"),
   setup: callable<[url: string | null, token: string | null], { result?: { url: string; token: boolean }; error?: string }>("film_setup"),
 };
 
@@ -212,6 +215,8 @@ export function ratingsOf(r?: Ratings): Rating[] {
     ...crowd("TMDB", "#01b4e4", r?.tmdb),
   ];
 }
+
+export const themeOf = async (id: number) => `${await api.base()}/musik/${id}`;
 
 const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };
 
