@@ -264,6 +264,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-app.hs-focused span { display: inline; padding-right: 1vh; }
 .hs-app.hs-focused.hs-laufzeit i { background: var(--hs-acc); color: #140800; }
 .hs-app.hs-focused.hs-esde i { background: #b0122b; color: #fff; }
+.hs-app.hs-focused.hs-youtube i { background: #f03; color: #fff; }
 
 /* ---------- Live-TV ---------- */
 .hs-tvbg { background: radial-gradient(ellipse at 25% 20%, color-mix(in srgb, var(--hs-tile, #2b5c8f) 42%, #111014), #0b0b0d 72%); }
