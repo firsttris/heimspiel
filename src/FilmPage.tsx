@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { clock, filmPlace, minutes, ratingsOf, seasonName, stills, useNamarrQuelle } from "./filme";
+import { clock, filmPlace, minutes, playName, ratingsOf, seasonName, stills, useNamarrQuelle } from "./filme";
 import { useMusic } from "./musik";
 import type { Auswahl, Folge, Fortschritt, Quelle } from "./quelle";
 import { StremioTitle, stremioPlace, useStremioQuelle } from "./stremio";
@@ -84,7 +84,7 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
   const run = async (play: (name: string) => Promise<unknown>, e?: F) => {
     if (starting) return;
     setStarting(true);
-    await play(e ? `${head.title}  ·  ${e.season ? `S${e.season} F${e.episode}` : "Extra"}${e.title ? `  ${e.title}` : ""}` : `${head.title}${head.year ? ` (${head.year})` : ""}`);
+    await play(e ? playName(head.title, e) : `${head.title}${head.year ? ` (${head.year})` : ""}`);
     window.setTimeout(() => setStarting(false), 5000);
   };
   const play = (e?: F, again = false, choice?: string) => q.playable(e) && void run((name) => q.play(e, name, again, choice), e);

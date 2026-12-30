@@ -3,9 +3,10 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { type Light, loadLight } from "./light";
-import { type Colors, type Ctx, type Look, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word } from "./print";
+import { type Colors, type Ctx, type Look, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
 import { BOARD, FRONT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
-import { STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
+import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
+import { type Inside, insideOf, unfold } from "./unfold";
 import type { Item, Regal, Setup } from "./types";
 
 /** Höhe des Ausschnitts, den die Kamera am Regal zeigt. */
@@ -22,6 +23,8 @@ const LIFT = 1.66;
 const SPINE_PX = 300;
 const HELD_PX = 400;
 const COVER_PX = 900;
+/** Platz neben der aufgeklappten Hülle. */
+const SIDE = 2.0;
 /** Auf der Bühne stehen alle Cover gleichzeitig. */
 const STAGE_COVER_PX = 700;
 /** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
@@ -122,6 +125,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let stage: Stage | undefined;
   let backdrop: string[] = [];
   let seasons: Item[] = [];
+  let mural: T.MeshBasicMaterial | undefined;
+  /** Das Szenenbild, auch für den Kopf des Hefts. */
+  let still: HTMLImageElement | undefined;
   let width = 12;
   let shelf = new T.Group();
   let bodies = new T.InstancedMesh(rounded, light.body, 0);
@@ -342,6 +348,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function clear() {
     stage?.dispose();
     stage = undefined;
+    mural = undefined;
+    still = undefined;
+    uniforms.dim.value = 0;
     held.forEach(drop);
     held = [];
     peeks = new Map();
@@ -502,6 +511,24 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     g.fillRect(0, 0, 128, 128);
     return new T.CanvasTexture(g.canvas);
   })();
+  /** Das Innere der Hüllen wird erst geladen, wenn man in eine Serie hineinsieht. */
+  const fibers = context(256, 256);
+  grain(fibers);
+  const insides = new Map<string, Promise<Inside>>();
+  const inside = (kind: "dvd" | "blu") => {
+    const load = async (): Promise<Inside> => {
+      const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
+      const [tray, lid, clip, disc] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), picture([`${base}/scheibe-glanz.webp`])]);
+      if (![...tray, ...lid, ...clip, disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
+      const g = context(900, 900);
+      glare(g, disc!);
+      return { tray, lid, clip, glare: g.canvas } as Inside;
+    };
+    const known = insides.get(kind) ?? load();
+    insides.set(kind, known);
+    known.catch(() => insides.delete(kind));
+    return known;
+  };
   /** Alles, woraus eine Hülle zum Anfassen besteht; das Cover zeigt nach rechts. */
   function makeCase(it: Pick<Case3d, "n" | "tall"> & Item, px: number) {
     const { width: w, depth: d, band, foot } = it.case;
@@ -601,20 +628,34 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         shine(parts, x.case.plastic, k);
         for (const m of parts.prints) m.color.setScalar(0.25 + 0.75 * k);
       };
-      return { group: parts.group, tall, lit, dispose: () => scrapCase(parts) };
+      let whole: HTMLImageElement | undefined;
+      void picture(x.large).then((p) => {
+        whole = p;
+        if (p && !closed && shelf === mine) stage?.refresh();
+      });
+      return {
+        group: parts.group, tall, lit, depth: x.case.depth,
+        unfold: () => unfold({ plane, context, colored, inside, wake, fibers: fibers.canvas }, x, tall, parts.prints[0], parts.body, () => whole, () => still),
+        dispose: () => scrapCase(parts),
+      };
     });
+    // Schon jetzt laden, dann klappt die erste Hülle ohne Haken auf.
+    for (const x of seasons) void inside(insideOf(x.case)).catch(() => undefined);
     stage = createStage(shelf, boxes, width, plane, shadow, spring);
     selected = clamp(at, 0, boxes.length - 1);
     Object.assign(cam, { x: 0, mx: 0, y: STAGE_MIDDLE, my: STAGE_MIDDLE, z: 2.2, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
     void picture(backdrop).then((p) => {
       if (!p || closed || shelf !== mine) return;
+      still = p;
+      stage?.refresh();
       const g = context(2048, Math.round((2048 * (PITCH - BOARD)) / width));
       poster(g, p);
-      const sheet = new T.Mesh(plane, new T.MeshBasicMaterial({ map: colored(g), toneMapped: false }));
-      sheet.scale.set(width, PITCH - BOARD, 1);
-      sheet.position.set(0, (PITCH - BOARD) / 2, WALL + 0.02);
-      sheet.renderOrder = 3.4;
-      mine.add(sheet);
+      mural = new T.MeshBasicMaterial({ map: colored(g), toneMapped: false });
+      const wall = new T.Mesh(plane, mural);
+      wall.scale.set(width, PITCH - BOARD, 1);
+      wall.position.set(0, (PITCH - BOARD) / 2, WALL + 0.02);
+      wall.renderOrder = 3.4;
+      mine.add(wall);
       wake();
     });
     wake();
@@ -672,8 +713,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   function stepStage(on: Stage, dt: number): boolean {
     spring(cam, "z", "vz", 0, 0.42, dt);
-    spring(cam, "x", "vx", (selected / Math.max(1, on.boxes.length - 1) - 0.5) * 0.35, 0.4, dt);
-    uniforms.dim.value = 0;
+    // Vor der aufgeklappten Hülle steht man genau davor, dahinter wird es dunkler.
+    const open = on.open();
+    spring(cam, "x", "vx", (1 - open) * (selected / Math.max(1, on.boxes.length - 1) - 0.5) * 0.35, 0.4, dt);
+    uniforms.dim.value = 4.5 * open;
+    mural?.color.setScalar(1 - 0.68 * open);
     uniforms.focus.value = STAGE_MIDDLE;
     camera.position.set(cam.x, STAGE_MIDDLE + 0.42, STAGE_VIEW / 2 / Math.tan((FOV * Math.PI) / 360) + cam.z);
     camera.lookAt(cam.x * 0.5, STAGE_MIDDLE, 0);
@@ -837,6 +881,18 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     },
     choose,
     release: () => void (passing && items.length && pull()),
+    unfold(page) {
+      if (!stage) return;
+      const { depth } = stage.boxes[selected];
+      // Links die offene Hülle, rechts daneben, was es zur Folge zu sagen gibt; auf breiten Bildschirmen beides zur Mitte.
+      const tall = STAGE_VIEW - 2 * NEAR * Math.tan((FOV * Math.PI) / 360);
+      const wide = tall * camera.aspect;
+      const left = Math.max(0.16, (wide - 2 * depth - SIDE) / 2);
+      stage.unfold(selected, left + 1.5 * depth - wide / 2, page);
+      const px = canvas.clientWidth / wide;
+      onHeld(page ? { id: selected, left: left * px, right: (left + 2 * depth) * px } : { id: selected, left: 0, right: 0 });
+      wake();
+    },
     beside(i, dir) {
       const it = items[i];
       const row = it && rows[it.row + dir];

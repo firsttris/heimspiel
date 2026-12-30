@@ -3,7 +3,7 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import type { Inside } from "./Regal";
+import type { Inside, Knopf } from "./Regal";
 import { filmCase, seasonCase, seriesCase } from "./cases";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
@@ -256,6 +256,8 @@ export function ownedFilm(t: { id: string; kind: string; title: string; year: nu
 }
 
 const standOfEpisode = (title: number, e: Folge) => standsOf(title).find((s) => s.season === e.season && s.episode === e.episode);
+/** So heißt eine Folge, während sie läuft. */
+export const playName = (title: string, e: Folge) => `${title}  ·  ${e.season ? `S${e.season} F${e.episode}` : "Extra"}${e.title ? `  ${e.title}` : ""}`;
 /** Bei mehreren Dateien die angefangene, nach einem zu Ende gesehenen Teil der nächste, sonst die erste. */
 function fileOf(files: File[], stand?: Stand): File | undefined {
   const last = files.find((f) => f.id === stand?.fileId);
@@ -338,12 +340,49 @@ function filmShelf(t: Title) {
 export const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
 const seasonsInside = (t: Title, d: Details, open: (season: number) => void): Inside => ({
   backdrop: sized(t.backdrop, "w1280"),
+  music: d.theme ? () => themeOf(t.id) : undefined,
   // Extras stehen hinten.
   list: [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity)).map(({ season, episodes, poster }) => ({
     item: { ...boxCovers({ poster: poster ?? t.poster }), name: t.title, label: seasonName(season), genre: t.genres[0], case: seasonCase(t.title, t.year) },
     title: t.title,
-    status: `${seasonName(season)}  ·  ${episodes.length} ${episodes.length === 1 ? "Folge" : "Folgen"}`,
-    lines: episodes.map((e) => `${e.episode}  ${e.title ?? `Folge ${e.episode}`}`),
+    label: seasonName(season),
+    lines: () => episodes.map((e) => {
+      const s = standOfEpisode(t.id, e);
+      return { n: String(e.episode), text: e.title ?? `Folge ${e.episode}`, seen: s?.watched, part: s?.position && s.duration ? s.position / s.duration : undefined };
+    }),
+    // Die angefangene Folge, sonst die erste, die noch fehlt.
+    first: () => {
+      const stands = episodes.map((e) => standOfEpisode(t.id, e));
+      const on = stands.findIndex((s) => s?.position != null && !s.watched);
+      return Math.max(0, on >= 0 ? on : stands.findIndex((s) => !s?.watched));
+    },
+    about: (i) => {
+      const e = episodes[i];
+      const stand = standOfEpisode(t.id, e);
+      const file = fileOf(e.files, stand);
+      const from = resumeAt(file, stand);
+      const run = (f: File, start: number) => playFilm(t, f, playName(t.title, e), start);
+      const buttons: Knopf[] = [];
+      if (file) {
+        buttons.push({ label: `${isFilmRunning(file.id) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${e.season ? `S${e.season} F${e.episode}` : ""}`.trim(), starts: true, run: () => run(file, from) });
+        if (from) buttons.push({ label: "Von vorn", starts: true, run: () => run(file, 0) });
+      }
+      if (d.trailer) buttons.push({ label: isTrailerRunning(t) ? "Trailer fortsetzen" : "Trailer", run: () => playTrailer(t, d.trailer!) });
+      if (file) {
+        for (const f of e.files) if (f !== file) buttons.push({ label: fileLabel(f) || "Andere Fassung", starts: true, run: () => run(f, 0) });
+      }
+      return {
+        title: t.title,
+        episode: `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`,
+        seen: stand?.watched,
+        toggleSeen: file && (() => void markSeen(e.files[0].id, !stand?.watched)),
+        status: [seasonName(season), e.airDate && new Date(`${e.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), e.runtime && minutes(e.runtime), stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`].filter(Boolean).join("  ·  "),
+        text: e.overview || d.overview || "",
+        pictures: e.still ? stills(e) : backdrops(t),
+        ratings: ratingsOf(d.ratings),
+        buttons,
+      };
+    },
     open: () => open(season),
   })),
 });
@@ -370,7 +409,7 @@ function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {
     seen: !series && stand?.watched,
     info: async () => ({ ...EMPTY, text: (await filmDetails(t.id)).overview ?? "", tags: t.genres }),
     shelf: () => filmShelf(t),
-    inside: series && t.seasonCount !== 1 ? async () => seasonsInside(t, await filmDetails(t.id), show) : undefined,
+    inside: series ? async () => seasonsInside(t, await filmDetails(t.id), show) : undefined,
     open: () => show(),
     play: () => show(),
   };
