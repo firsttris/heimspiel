@@ -7,7 +7,7 @@
   "scripts": { "build": "rollup -c", "typecheck": "tsc --noEmit" },
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
-    "@decky/ui": "^4.16.0",
+    "@decky/ui": "^5.0.0",
     "@types/react": "19.1.1",
     "@types/react-dom": "19.1.1",
     "react": "19.1.1",
