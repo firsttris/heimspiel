@@ -3,27 +3,34 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { step } from "./Browse";
-import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, loadFilms, minutes, playFilm, standOf, standsOf, stills, titleOf, useFilme } from "./filme";
+import { Details, Episode, File, Stand, backdrops, clock, fileFacts, fileLabel, filmDetails, filmPlace, filmStatus, isFilmRunning, loadFilms, markSeen, minutes, playFilm, standsOf, stills, titleOf, useFilme } from "./filme";
 import { CSS } from "./styles";
 
 const REFRESH_MS = 1500;
 
 const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
 const episodeName = (e: Episode) => `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`;
-const standOfEpisode = (e: Episode): Stand | undefined => e.files.map((f) => standOf(f.id)).filter((s) => !!s).sort((a, b) => b.last - a.last)[0];
+const standOfEpisode = (title: number, e: Episode): Stand | undefined => standsOf(title).find((s) => s.season === e.season && s.episode === e.episode);
 
 /** Die angefangene Folge, nach einer gesehenen die nächste, sonst die erste. */
 function nextEpisode(all: Episode[], title: number): Episode | undefined {
   const regular = all.filter((e) => e.season > 0);
-  const last = standsOf(title)[0];
-  const at = last ? all.findIndex((e) => e.files.some((f) => f.id === last.file)) : -1;
+  const last = standsOf(title).find((s) => s.watched || s.position !== null);
+  const is = (e: Episode) => e.season === last?.season && e.episode === last?.episode;
+  const at = last ? all.findIndex(is) : -1;
   if (at < 0) return regular[0] ?? all[0];
-  return last.seen ? (all[at + 1] ?? all[at]) : all[at];
+  return last!.watched ? (all[at + 1] ?? all[at]) : all[at];
 }
-/** Bei mehreren Dateien die angefangene, sonst die erste. */
-const fileOf = (files: File[]) => files.find((f) => standOf(f.id) && !standOf(f.id)!.seen) ?? files[0];
+/** Bei mehreren Dateien die angefangene, nach einem zu Ende gesehenen Teil der nächste, sonst die erste. */
+function fileOf(files: File[], stand?: Stand): File | undefined {
+  const last = files.find((f) => f.id === stand?.fileId);
+  if (!last || stand!.watched) return files[0];
+  return stand!.position === null && last.part ? (files.find((f) => f.part === last.part! + 1) ?? files[0]) : last;
+}
+/** Ab wo es weitergeht; eine inzwischen kürzere Datei beginnt lieber von vorn. */
+const resumeAt = (file?: File, stand?: Stand) => (file && stand?.position && (!file.duration || stand.position < file.duration) ? stand.position : 0);
 
-const Bar = ({ stand }: { stand?: Stand }) => (stand && !stand.seen ? <div className="hs-bar hs-stand"><i style={{ width: `${(100 * stand.position) / stand.duration}%` }} /></div> : null);
+const Bar = ({ stand }: { stand?: Stand }) => (stand?.position && stand.duration ? <div className="hs-bar hs-stand"><i style={{ width: `${(100 * stand.position) / stand.duration}%` }} /></div> : null);
 
 function FilmDetail({ id }: { id: number }) {
   const [details, setDetails] = useState<Details>();
@@ -74,25 +81,30 @@ function FilmDetail({ id }: { id: number }) {
 
   if (!title) return <div className="hs-root"><style>{CSS}</style><div className="hs-empty">{error ?? ""}</div></div>;
 
-  const play = async (file: File | undefined, e?: Episode, again = false) => {
+  const play = async (file: File | undefined, e?: Episode, at = 0) => {
     if (!file || starting) return;
     setStarting(true);
     const name = e ? `${title.title}  ·  ${e.season ? `S${e.season} F${e.episode}` : "Extra"}${e.title ? `  ${e.title}` : ""}` : `${title.title}${title.year ? ` (${title.year})` : ""}`;
-    await playFilm(title, file, name, again);
+    await playFilm(title, file, name, at);
     window.setTimeout(() => setStarting(false), 5000);
   };
   const files = next?.files ?? details?.files ?? [];
-  const file = fileOf(files);
-  const stand = file && standOf(file.id);
-  const resume = stand && !stand.seen;
+  const stand = next ? standOfEpisode(id, next) : standsOf(id)[0];
+  const file = fileOf(files, stand);
+  const resume = resumeAt(file, stand);
   const which = next ? (next.season ? `S${next.season} F${next.episode}` : episodeName(next)) : "";
   const label = starting ? "Startet …" : file && isFilmRunning(file.id) ? "Fortsetzen" : [resume ? "Weiterschauen" : next ? "Abspielen" : "Film abspielen", which].filter(Boolean).join("  ");
   const about = episode ?? undefined;
   const text = about ? about.overview : details?.overview;
-  const aboutStand = about && standOfEpisode(about);
+  const aboutStand = about && standOfEpisode(id, about);
   const meta = about
-    ? [seasonName(about.season), about.airDate && new Date(`${about.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), about.runtime && minutes(about.runtime), aboutStand?.seen ? "Gesehen" : aboutStand && `bei ${clock(aboutStand.position)}`].filter(Boolean).join("  ·  ")
-    : [filmStatus(title), resume && !next ? `bei ${clock(stand.position)} von ${clock(stand.duration)}` : stand?.seen && !next ? "Gesehen" : ""].filter(Boolean).join("  ·  ");
+    ? [seasonName(about.season), about.airDate && new Date(`${about.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), about.runtime && minutes(about.runtime), aboutStand?.watched ? "Gesehen" : aboutStand?.position && `bei ${clock(aboutStand.position)}`].filter(Boolean).join("  ·  ")
+    : [filmStatus(title), resume && !next ? `bei ${clock(resume)}${stand?.duration ? ` von ${clock(stand.duration)}` : ""}` : stand?.watched && !next ? "Gesehen" : ""].filter(Boolean).join("  ·  ");
+  // X: auf einer Folge diese, sonst der Film oder die Folge, die der große Knopf startet.
+  const target = about ?? next;
+  const targetStand = about ? aboutStand : stand;
+  const targetFile = target ? target.files[0] : file;
+  const toggleSeen = () => targetFile && void markSeen(targetFile.id, !targetStand?.watched);
   const onButtonDown = (e: GamepadEvent) => {
     const dir = e.detail?.button === GamepadButton.BUMPER_LEFT ? -1 : e.detail?.button === GamepadButton.BUMPER_RIGHT ? 1 : 0;
     if (!dir || seasons.length < 2 || !shown) return;
@@ -109,7 +121,8 @@ function FilmDetail({ id }: { id: number }) {
         {about && stills(about).length > 0 && <div className="hs-full" key={about.still}><Art urls={backdropOf(about)} /></div>}
         <div className="hs-dshade" />
       </div>
-      <Focusable className="hs-scroll" flow-children="column" onButtonDown={onButtonDown}>
+      <Focusable className="hs-scroll" flow-children="column" onButtonDown={onButtonDown}
+        onSecondaryButton={toggleSeen} onSecondaryActionDescription={targetStand?.watched ? "Nicht gesehen" : "Gesehen"}>
         <Focusable className="hs-fold" flow-children="column">
           <div className="hs-dhead">
             <div className="hs-title">{title.title}</div>
@@ -120,8 +133,8 @@ function FilmDetail({ id }: { id: number }) {
             {text && <div className="hs-text">{text}</div>}
           </div>
           <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>
-            <Btn main first onActivate={() => void play(file, next)}><span className={starting ? "hs-pulse" : ""}>{label}</span></Btn>
-            {resume && <Btn onActivate={() => void play(file, next, true)}>Von vorn</Btn>}
+            <Btn main first onActivate={() => void play(file, next, resume)}><span className={starting ? "hs-pulse" : ""}>{label}</span></Btn>
+            {resume > 0 && <Btn onActivate={() => void play(file, next)}>Von vorn</Btn>}
             {files.length > 1 && files.filter((f) => f !== file).map((f) => <Btn key={f.id} onActivate={() => void play(f, next)}>{fileLabel(f) || "Andere Fassung"}</Btn>)}
           </Focusable>
           {shown && (
@@ -136,14 +149,18 @@ function FilmDetail({ id }: { id: number }) {
             {!shown && file && <div className="hs-panel hs-tech"><dl>{fileFacts(file).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>}
             {shown && (
               <Focusable className="hs-shots" flow-children="row" key={shown.id}>
-                {shown.episodes.map((e, i) => (
-                  <Focusable key={`${e.season}-${e.episode}`} className="hs-shot hs-ep" focusClassName={FOCUSED} noFocusRing onActivate={() => void play(fileOf(e.files), e)}
-                    onOKActionDescription={standOfEpisode(e) && !standOfEpisode(e)!.seen ? "Weiterschauen" : "Abspielen"} {...({ "data-episode": i } as any)}>
+                {shown.episodes.map((e, i) => {
+                  const s = standOfEpisode(id, e);
+                  const f = fileOf(e.files, s);
+                  return (
+                  <Focusable key={`${e.season}-${e.episode}`} className="hs-shot hs-ep" focusClassName={FOCUSED} noFocusRing onActivate={() => void play(f, e, resumeAt(f, s))}
+                    onOKActionDescription={resumeAt(f, s) ? "Weiterschauen" : "Abspielen"} {...({ "data-episode": i } as any)}>
                     <Art urls={stills(e)} />
-                    <span>{standOfEpisode(e)?.seen && "✓  "}{episodeName(e)}</span>
-                    <Bar stand={standOfEpisode(e)} />
+                    <span>{s?.watched && "✓  "}{episodeName(e)}</span>
+                    <Bar stand={s} />
                   </Focusable>
-                ))}
+                  );
+                })}
               </Focusable>
             )}
           </Focusable>

@@ -33,7 +33,7 @@ def launch(system: str, path: str) -> dict:
 
 
 CALLS = {"consoles": source.consoles, "games": games, "mine": source.mine, "scenes": source.scenes, "same": source.same, "search": source.search, "details": source.details, "favorite": source.set_favorite, "launch": launch,
-         "films": films.titles, "film": films.details, "film_launch": films.launch, "film_setup": films.setup}
+         "films": films.titles, "film": films.details, "film_launch": films.launch, "film_setup": films.setup, "film_stands": films.stands, "film_mark": films.mark}
 
 
 def call(name: str, args: list) -> dict:

@@ -416,8 +416,14 @@ class Plugin:
     async def film(self, title: int) -> dict:
         return await self._console(self.service.call, "film", title)
 
-    async def film_launch(self, title: int, file: int, name: str, again: bool) -> dict:
-        return await self._console(launch, self.service, "film_launch", title, file, name, again)
+    async def film_launch(self, title: int, file: int, name: str, start: float) -> dict:
+        return await self._console(launch, self.service, "film_launch", title, file, name, start)
+
+    async def film_stands(self) -> dict:
+        return await self._console(self.service.call, "film_stands")
+
+    async def film_mark(self, file: int, watched: bool) -> dict:
+        return await self._console(self.service.call, "film_mark", file, watched)
 
     async def film_setup(self, url: str | None, token: str | None) -> dict:
         return await self._console(self.service.call, "film_setup", url, token)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spielt einen Film mit mpv und bedient ihn mit dem Controller.
 
-film.py <Auftrag als JSON>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result"}
+film.py <Auftrag als JSON>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result", "file", "namarr"}
 Nach `result` schreibt es beim Beenden, bei welcher Sekunde der Film stand und welcher Untertitel
 wie weit verschoben war; als "start" und "subtitle" geht es das nächste Mal dort weiter.
 """
@@ -14,7 +14,10 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
+
+from namarr import NamarrFehler, ask, full, read_config
 
 APP = "io.mpv.Mpv"
 # Dieser Ordner heißt innerhalb und außerhalb des Flatpaks gleich.
@@ -36,6 +39,14 @@ LANGUAGES = {"de": "Deutsch", "deu": "Deutsch", "ger": "Deutsch", "en": "Englisc
 # Farben für mpvs Einblendungen stehen als Blau-Grün-Rot.
 ACCENT, MUTED = "1F6AFF", "C4CCCF"
 MENU_ROWS = 8
+# Wonach man suchen kann, wenn es im Film fehlt, und wie Dateien dieselbe Sprache nennen.
+SEARCHABLE = {"de": ("de", "deu", "ger"), "en": ("en", "eng")}
+# Namarr sucht, lädt und passt die Zeiten an; das darf dauern.
+SEARCH_S = 90
+NOT_FOUND = {
+    "none-found": "nichts gefunden", "not-set-up": "in Namarr einrichten", "daily-limit": "heute keine mehr frei", "timeout": "dauert, später nochmal",
+    "access-refused": "Zugang abgelehnt", "unavailable": "OpenSubtitles antwortet nicht", "file-missing": "Datei fehlt", "file-error": "nicht speicherbar",
+}
 FORCED = "nur Fremdsprachiges"
 STEAM_PAD = (0x28DE, 0x11FF)
 
@@ -163,6 +174,10 @@ class Player:
         self.menu = False
         self.unsent = job.get("subtitles", [])
         self.missing = len(self.unsent)
+        # Suche nach fehlenden Untertiteln: angewählte Sprache, was je Sprache herauskam, fertige Antworten.
+        self.wanted: str | None = None
+        self.searches: dict[str, str] = {}
+        self.found: list[tuple[str, str | None, str]] = []
 
     def connect(self):
         while self.process.poll() is None:
@@ -239,28 +254,75 @@ class Player:
         foreign = bool(audio) and audio not in ours
         fitting = next((t["id"] for t in self.tracks("sub") if t.get("lang") in ours and foreign != bool(t.get("forced") or t.get("title") == FORCED)), None)
         if saved:
-            self.send("set_property", "sid", saved["id"])
+            # Seit dem letzten Mal können welche dazugekommen sein: Die Nummer allein reicht nicht.
+            same = [t["id"] for t in self.tracks("sub") if "lang" not in saved or (t.get("lang"), t.get("title")) == (saved["lang"], saved.get("title"))]
+            if same:
+                self.send("set_property", "sid", saved["id"] if saved["id"] in same else same[0])
         elif not self.subtitle() and audio and fitting:
             self.send("set_property", "sid", fitting)
 
     def subtitle(self) -> dict | None:
         return next((t for t in self.tracks("sub") if t.get("selected")), None)
 
+    def searchable(self) -> list[str]:
+        """Sprachen, die der Film noch nicht als ganzen Text hat."""
+        if not self.job.get("namarr"):
+            return []
+        there = {t.get("lang") for t in self.tracks("sub") if not (t.get("forced") or t.get("title") == FORCED)}
+        return [language for language, names in SEARCHABLE.items() if there.isdisjoint(names)]
+
+    def search(self, language: str):
+        if self.searches.get(language) == "":
+            return
+        self.searches[language] = ""
+
+        def run():
+            try:
+                config = read_config(self.job["namarr"])
+                answer, _ = ask(config, f"/api/library/files/{int(self.job['file'])}/subtitles", {"language": language}, "POST", timeout=SEARCH_S)
+                self.found.append((language, full(config, answer["url"]) if answer.get("url") else None, "nicht abspielbar"))
+            except NamarrFehler as e:
+                self.found.append((language, None, NOT_FOUND.get(e.reason, "geht gerade nicht")))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def take_found(self):
+        while self.found:
+            language, url, problem = self.found.pop(0)
+            if url:
+                del self.searches[language]
+                self.wanted = None
+                self.send("sub-add", url, "select", "aus Datei", language)
+                self.send("set_property", "sub-delay", 0)
+                self.show(f"Untertitel: {LANGUAGES[language]}")
+            else:
+                self.searches[language] = problem
+
+    def choices(self) -> tuple[list, int]:
+        """Zeilen des Menüs (aus, Spuren, Sprachen zum Suchen) und welche angewählt ist."""
+        rows = [None, *self.tracks("sub"), *self.searchable()]
+        if self.wanted in rows[1:]:
+            return rows, rows.index(self.wanted)
+        return rows, next((i for i, t in enumerate(rows) if isinstance(t, dict) and t.get("selected")), 0)
+
     def in_menu(self, action: str):
-        """Untertitel wählen und verschieben, während der Film weiterläuft."""
+        """Untertitel wählen, verschieben und suchen, während der Film weiterläuft."""
         if action in ("hoch", "runter"):
-            choices = [None, *self.tracks("sub")]
-            now = next((i for i, t in enumerate(choices) if t and t.get("selected")), 0)
+            choices, now = self.choices()
             at = max(0, min(len(choices) - 1, now + (1 if action == "runter" else -1)))
-            if at != now:
+            self.wanted = choices[at] if isinstance(choices[at], str) else None
+            if not self.wanted and choices[at] is not self.subtitle():
                 self.send("set_property", "sid", choices[at]["id"] if choices[at] else "no")
                 # Die Verschiebung passte nur zum vorigen.
                 self.send("set_property", "sub-delay", 0)
+        elif action == "pause" and self.wanted:
+            self.search(self.wanted)
         elif action in SHIFT:
-            if self.subtitle():
+            if self.subtitle() and not self.wanted:
                 self.send("add", "sub-delay", SHIFT[action])
         elif action in ("ende", "text", "pause"):
             self.menu = False
+            self.wanted = None
             self.until = 0
 
     def do(self, action: str):
@@ -313,26 +375,31 @@ class Player:
         left, right, top, row = 1240, 1860, 60, 58
         tracks = self.tracks("sub")
         chosen = self.subtitle()
-        choices = [None, *tracks]
-        at = choices.index(chosen)
+        choices, at = self.choices()
         first = max(0, min(at - MENU_ROWS // 2, len(choices) - MENU_ROWS))
         shown = choices[first:first + MENU_ROWS]
         end = top + 100 + row * len(shown)
         delay = round(self.state["sub-delay"], 1)
-        out = [box(left, top, right, end + (150 if tracks else 70), "0D0B0B", "28"), line(left + 40, top + 64, 1, 38, "Untertitel")]
+        out = [box(left, top, right, end + 150, "0D0B0B", "28"), line(left + 40, top + 64, 1, 38, "Untertitel")]
         if len(choices) > MENU_ROWS:
             out.append(line(right - 40, top + 62, 3, 26, f"{at + 1} / {len(choices)}", MUTED))
         for i, track in enumerate(shown):
             y = top + 90 + row * i
-            if track is chosen:
+            if first + i == at:
                 out.append(box(left + 20, y, right - 20, y + row - 6, ACCENT, "00"))
-            words = self.label(track) if track else "Aus"
+            if isinstance(track, str):
+                state = self.searches.get(track)
+                words = f"{LANGUAGES[track]} suchen" if state is None else f"{LANGUAGES[track]} wird gesucht …" if not state else f"{LANGUAGES[track]}: {state}"
+            else:
+                words = self.label(track) if track else "Aus"
             out.append(line(left + 40, y + 40, 1, 30, clean(words if len(words) <= 38 else words[:37] + "…")))
-        if tracks:
+        if self.wanted:
+            out.append(line(left + 40, end + 56, 1, 30, "Bei OpenSubtitles", MUTED))
+        elif tracks:
             moved = "wie im Original" if not delay else f"{abs(delay):.1f} Sek. {'später' if delay > 0 else 'früher'}".replace(".", ",", 1)
             out.append(line(left + 40, end + 56, 1, 30, "Verschieben", "F4F1EE" if chosen else MUTED))
             out.append(line(right - 40, end + 56, 3, 30, f"◀  {moved}  ▶" if chosen else "–", ACCENT if delay and chosen else MUTED))
-        out.append(line((left + right) / 2, end + (120 if tracks else 44), 2, 24, "▲ ▼  wählen      ◀ ▶  verschieben      B  Fertig" if tracks else "Keine vorhanden      B  Schließen", MUTED))
+        out.append(line((left + right) / 2, end + 120, 2, 24, "▲ ▼  wählen      A  suchen      B  Fertig" if self.wanted else "▲ ▼  wählen      ◀ ▶  verschieben      B  Fertig" if tracks else "▲ ▼  wählen      B  Fertig", MUTED))
         return "\n".join(out)
 
     def save(self):
@@ -341,7 +408,7 @@ class Player:
             return
         with open(self.job["result"] + ".neu", "w", encoding="utf-8") as f:
             track = self.subtitle()
-            subtitle = {"id": track["id"], "delay": round(self.state["sub-delay"], 1)} if track else None
+            subtitle = {"id": track["id"], "delay": round(self.state["sub-delay"], 1), "lang": track.get("lang"), "title": track.get("title")} if track else None
             json.dump({"position": self.state["time-pos"], "duration": self.state["duration"], "subtitle": subtitle}, f)
         os.replace(self.job["result"] + ".neu", self.job["result"])
 
@@ -383,6 +450,7 @@ def main():
                         player.do(action)
             for action in pads.repeat():
                 player.do(action)
+            player.take_found()
             player.draw()
     finally:
         player.save()

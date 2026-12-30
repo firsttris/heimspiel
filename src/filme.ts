@@ -1,5 +1,5 @@
 // Filme und Serien aus Namarr. Gespielt werden sie mit mpv (py/film.py), direkt aus der Datei auf dem Server.
-import { callable } from "@decky/api";
+import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
@@ -39,14 +39,16 @@ export interface Details extends Title {
   files?: File[];
   seasons?: { season: number; episodes: Episode[] }[];
 }
-/** Wie weit eine Datei gesehen ist, in Sekunden. */
-export interface Stand { title: number; file: number; last: number; position: number; duration: number; seen: boolean }
+/** Wie weit ein Film oder eine Folge gesehen ist, in Sekunden, auf allen Geräten. Ohne Stelle ist er gesehen oder ein Teil zu Ende. */
+export interface Stand { titleId: number; season: number | null; episode: number | null; fileId: number; position: number | null; duration: number | null; watched: boolean; at: string }
 export type FilmSub = "all" | "movie" | "series";
 
 const api = {
   titles: callable<[cached: boolean], { result?: { set: boolean; titles: Title[]; stands: Stand[]; error?: string }; error?: string }>("films"),
   details: callable<[id: number], { result?: Details; error?: string }>("film"),
-  launch: callable<[title: number, file: number, name: string, again: boolean], Job>("film_launch"),
+  stands: callable<[], { result?: Stand[]; error?: string }>("film_stands"),
+  mark: callable<[file: number, watched: boolean], { result?: Stand[]; error?: string }>("film_mark"),
+  launch: callable<[title: number, file: number, name: string, start: number], Job>("film_launch"),
   setup: callable<[url: string | null, token: string | null], { result?: { url: string; token: boolean }; error?: string }>("film_setup"),
 };
 
@@ -58,9 +60,11 @@ export const FILM_SUBS: { id: FilmSub; label: string }[] = [
 ];
 /** So viele neue Titel stehen vor dem Alphabet. */
 const NEW_MAX = 30;
+const WATCHING_MAX = 20;
 
 let titles: Title[] = [];
-let stands: Stand[] = [];
+/** Je Titel, zuletzt gesehenes zuerst. */
+let stands = new Map<number, Stand[]>();
 let error: string | undefined;
 let set = false;
 let waiting = true;
@@ -83,11 +87,29 @@ export function useFilme() {
   return { set, version, count: titles.length, error, waiting: waiting && !titles.length };
 }
 export const titleOf = (id: number) => titles.find((t) => t.id === id);
-export const standOf = (file: number) => stands.find((s) => s.file === file);
-export const standsOf = (title: number) => stands.filter((s) => s.title === title);
+export const standsOf = (title: number) => stands.get(title) ?? [];
 
-/** Erst die gemerkte Liste, dann die aus Namarr. Ohne `fresh` bleibt es bei der gemerkten; wie weit etwas gesehen ist, stimmt immer. */
+function keepStands(all: Stand[]) {
+  stands = new Map();
+  for (const s of all) stands.set(s.titleId, [...(stands.get(s.titleId) ?? []), s]);
+}
+/** Meldet Namarr, was hier gesehen wurde, und holt, was andere Geräte gemeldet haben. */
+async function loadStands() {
+  const { result } = await api.stands();
+  if (!result) return;
+  keepStands(result);
+  changed();
+}
+export async function markSeen(file: number, seen: boolean) {
+  const { result, error: problem } = await api.mark(file, seen);
+  if (!result) return void toaster.toast({ title: "Nicht gemerkt", body: problem });
+  keepStands(result);
+  changed();
+}
+
+/** Erst die gemerkte Liste, dann die aus Namarr. Ohne `fresh` bleibt es bei der gemerkten; wie weit etwas gesehen ist, wird immer gefragt. */
 export async function loadFilms(fresh = true) {
+  if (!fresh && titles.length) return loadStands();
   if (loading) return;
   loading = true;
   try {
@@ -96,13 +118,14 @@ export async function loadFilms(fresh = true) {
       error = result?.error ?? problem;
       if (result) {
         set = result.set;
-        stands = result.stands;
+        keepStands(result.stands);
         // Bei zweitausend Titeln soll sich nur neu zeichnen, was sich geändert hat.
         if (JSON.stringify(result.titles) !== JSON.stringify(titles)) titles = result.titles;
       }
       if (!cached || !set) waiting = false;
       changed();
     }
+    if (!fresh && set) await loadStands();
   } catch (e) {
     console.error("[heimspiel] Filme", e);
     waiting = false;
@@ -172,12 +195,17 @@ export function fileFacts(f: File): [string, string][] {
 
 const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };
 
-/** Der angefangene Film, sonst nichts; bei Serien zählt die zuletzt gesehene Folge. */
-const open = (t: Title) => standsOf(t.id)[0];
+const begun = (s?: Stand) => s?.position != null;
+/** Worin man gerade steckt: ein angefangener Film oder eine Serie mit Folgen, die noch fehlen. */
+function watching(t: Title): boolean {
+  const all = standsOf(t.id);
+  if (t.kind === "movie") return begun(all[0]);
+  return all.some(begun) || (all.some((s) => s.watched) && all.filter((s) => s.watched && s.season).length < (t.episodes ?? 0));
+}
 
 /** `mixed`: steht neben Spielen und muss zeigen, was es ist. */
 function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {
-  const stand = open(t);
+  const stand = standsOf(t.id)[0];
   const series = t.kind === "series";
   const show = () => {
     filmPlace.id = t.id;
@@ -192,8 +220,8 @@ function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {
     badge: series && sub === "all" ? "Serie" : mixed ? "Film" : undefined,
     front,
     direct: true,
-    progress: !series && stand && !stand.seen ? stand.position / stand.duration : undefined,
-    seen: !series && stand?.seen,
+    progress: !series && stand?.position != null && stand.duration ? stand.position / stand.duration : undefined,
+    seen: !series && stand?.watched,
     info: async () => ({ ...EMPTY, text: (await filmDetails(t.id)).overview ?? "", tags: t.genres }),
     open: show,
     play: show,
@@ -206,17 +234,17 @@ const byTitle = (a: Title, b: Title) => a.title.localeCompare(b.title, "de", { s
 export function filmApps(sub: FilmSub, sort: Sort): App[] {
   const wanted = titles.filter((t) => sub === "all" || t.kind === sub).sort(byTitle);
   if (sort === "name") return wanted.map((t) => filmApp(t, false, sub));
-  const watching = wanted.filter((t) => open(t) && (t.kind === "series" || !open(t)!.seen)).sort((a, b) => open(b)!.last - open(a)!.last);
-  const fresh = wanted.filter((t) => !watching.includes(t)).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, NEW_MAX);
-  const front = new Set([...watching, ...fresh]);
+  const now = wanted.filter(watching).sort((a, b) => standsOf(b.id)[0].at.localeCompare(standsOf(a.id)[0].at)).slice(0, WATCHING_MAX);
+  const fresh = wanted.filter((t) => !now.includes(t)).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, NEW_MAX);
+  const front = new Set([...now, ...fresh]);
   return [...[...front].map((t) => filmApp(t, true, sub)), ...wanted.filter((t) => !front.has(t)).map((t) => filmApp(t, false, sub))];
 }
 export const searchableFilms = (): App[] => titles.map((t) => filmApp(t, false, "all", true));
 
 export const isFilmRunning = (file: number) => isJobRunning(`film:${file}`);
-export async function playFilm(t: Title, file: File, name: string, again = false) {
+export async function playFilm(t: Title, file: File, name: string, start = 0) {
   filmPlace.id = t.id;
-  await startJob("film", `film:${file.id}`, name, () => api.launch(t.id, file.id, name, again));
+  await startJob("film", `film:${file.id}`, name, () => api.launch(t.id, file.id, name, start));
 }
 
 const START_DELAY_MS = 6000;
