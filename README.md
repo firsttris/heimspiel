@@ -3,8 +3,8 @@
 Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu eine eigene Spieleseite.
 
 - `npm install && npm run build` baut nach `dist/`
-- `./deploy.sh` spielt es auf die Steam Machine und lädt es neu
-- Einmalig auf dem Gerät: `sudo bash einrichten.sh` (kopiert `main.py` und startet Decky neu)
+- `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
+- Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
 - Spiele aus Laufzeit (Epic, GOG, Amazon) stehen im Reiter Laufzeit; eingerichtete kommen von selbst nach Steam
 - Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
   Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst

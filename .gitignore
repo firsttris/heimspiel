@@ -2,3 +2,4 @@ node_modules
 dist
 __pycache__/
 .deploy.env
+.deploy.env.*

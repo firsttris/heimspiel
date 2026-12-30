@@ -2,8 +2,9 @@
 # Baut das Plugin, spielt es auf das Gerät und lädt es dort neu. Das Ziel steht in .deploy.env:
 #   DECK=deck@steammachine
 #   SSH_OPTS="-i ~/.ssh/mein_schluessel"
+# Weitere Geräte: eigene Datei anlegen und angeben, etwa ./deploy.sh .deploy.env.deck
 set -e; cd "$(dirname "$0")"
-[ -f .deploy.env ] && . ./.deploy.env
+env="${1:-.deploy.env}"; [ -f "$env" ] && . "./$env"
 : "${DECK:?DECK fehlt, siehe Kopf dieser Datei}"
 PORT=18081; TARGET=homebrew/plugins/Heimspiel
 npx tsc --noEmit; npm run -s build >/dev/null 2>&1; cp py/*.py dist/
