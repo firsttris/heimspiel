@@ -1,6 +1,7 @@
 // Zugriff auf Steams interne Objekte. Vorgehen angelehnt an decky-ps5-dashboard (MIT, kromossomo).
 import { Navigation, Router } from "@decky/ui";
 
+import type { Own } from "./konsolen";
 import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, openStoreGame } from "./laufzeit";
 
 export interface App {
@@ -16,7 +17,12 @@ export interface App {
   metacritic_score?: number;
   /** Gesetzt bei Store-Spielen aus Laufzeit, die noch nicht installiert sind; Steam kennt sie nicht. */
   store?: Entry;
+  /** Gesetzt bei Konsolen und Konsolenspielen. */
+  own?: Own;
 }
+
+/** Der eine Steam-Eintrag, über den alle Konsolenspiele starten. */
+export const ROM_LAUNCHER = "Konsolenspiel";
 
 declare const collectionStore: any;
 declare const appStore: any;
@@ -55,7 +61,7 @@ function isForeign(a: App): boolean {
 
 function collection(id: string): App[] {
   try {
-    return [...(collectionStore.GetCollection(id)?.visibleApps ?? [])].filter((a: App) => !isForeign(a));
+    return [...(collectionStore.GetCollection(id)?.visibleApps ?? [])].filter((a: App) => !isForeign(a) && !(isShortcut(a) && a.display_name === ROM_LAUNCHER));
   } catch {
     return [];
   }
@@ -97,9 +103,10 @@ export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
 }
 
 /** Programme statt Spiele: A öffnet sie sofort. */
-export const isLauncher = (a: App) => isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
+export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
 
 export function badge(a: App): string | undefined {
+  if (a.own) return a.own.badge;
   if (a.store) return SOURCE_NAMES[a.store.source];
   if (!isLauncher(a)) return undefined;
   return LAUFZEIT.test(a.display_name) ? "Laufzeit" : "Konsolen";
@@ -107,6 +114,7 @@ export function badge(a: App): string | undefined {
 
 /** Beschriftung für A und den großen Knopf. */
 export function actionLabel(a: App): string {
+  if (a.own) return a.own.action;
   if (isRunning(a)) return "Fortsetzen";
   if (isLauncher(a)) return "Öffnen";
   return isPlayable(a) ? "Spielen" : "Installieren";
@@ -124,14 +132,14 @@ function custom(fn: string, a: App): string[] {
 const asset = (a: App, file: string) =>
   isShortcut(a) || a.store ? [] : [`/assets/${a.appid}/${file}`, `${CDN}/${a.appid}/${file}`];
 
-export const coverUrls = (a: App) => [
+export const coverUrls = (a: App): string[] => a.own?.covers ?? [
   ...(a.store?.cover ? [a.store.cover] : []),
   ...custom("GetCustomVerticalCapsuleURLs", a),
   ...custom("GetCachedVerticalCapsuleURL", a),
   ...asset(a, "library_600x900.jpg"),
 ];
-export const heroUrls = (a: App) => [...custom("GetCustomHeroImageURLs", a), ...asset(a, "library_hero.jpg")];
-export const logoUrls = (a: App) => [...custom("GetCustomLogoImageURLs", a), ...asset(a, "logo.png")];
+export const heroUrls = (a: App): string[] => a.own?.heroes ?? [...custom("GetCustomHeroImageURLs", a), ...asset(a, "library_hero.jpg")];
+export const logoUrls = (a: App): string[] => a.own?.logos ?? [...custom("GetCustomLogoImageURLs", a), ...asset(a, "logo.png")];
 
 export function isRunning(a: App): boolean {
   try {
@@ -141,7 +149,7 @@ export function isRunning(a: App): boolean {
   }
 }
 
-export const openDetails = (a: App) => (a.store ? openStoreGame(a.store) : Navigation.Navigate(`/library/app/${a.appid}`));
+export const openDetails = (a: App) => (a.own ? a.own.open() : a.store ? openStoreGame(a.store) : Navigation.Navigate(`/library/app/${a.appid}`));
 
 export const getApp = (appid: number): App | undefined => {
   try {
@@ -153,6 +161,7 @@ export const getApp = (appid: number): App | undefined => {
 
 /** Startet, setzt fort oder installiert, je nachdem was gerade geht. */
 export function play(a: App) {
+  if (a.own) return a.own.play();
   if (a.store) return openStoreGame(a.store);
   try {
     if (!isPlayable(a)) SteamClient.Installs.OpenInstallWizard([a.appid]);
@@ -220,24 +229,19 @@ export function onLaunch(a: App, on: { start: () => void; end: () => void; ask: 
 
 export const playtime = (min: number) => (min >= 60 ? `${Math.round(min / 60)} Std.` : `${min} Min.`);
 
+export function lastPlayed(last: number): string {
+  if (!last) return "Noch nicht gespielt";
+  const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
+  const days = last >= midnight ? 0 : Math.ceil((midnight - last) / 86400);
+  const when =
+    days === 0 ? "heute" : days === 1 ? "gestern" : days < 30 ? `vor ${days} Tagen` : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  return `Zuletzt gespielt: ${when}`;
+}
+
 export function statusText(a: App): string {
+  if (a.own) return a.own.status;
   if (a.store) return `${SOURCE_NAMES[a.store.source]}  ·  Nicht installiert`;
-  const parts: string[] = [];
-  const last = a.rt_last_time_played ?? 0;
-  if (last) {
-    const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
-    const days = last >= midnight ? 0 : Math.ceil((midnight - last) / 86400);
-    parts.push(
-      "Zuletzt gespielt: " +
-        (days === 0
-          ? "heute"
-          : days === 1
-            ? "gestern"
-            : days < 30
-              ? `vor ${days} Tagen`
-              : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" })),
-    );
-  } else parts.push("Noch nicht gespielt");
+  const parts = [lastPlayed(a.rt_last_time_played ?? 0)];
   if (a.minutes_playtime_forever) parts.push(playtime(a.minutes_playtime_forever));
   if (!isPlayable(a)) parts.push("Nicht installiert");
   return parts.join("  ·  ");

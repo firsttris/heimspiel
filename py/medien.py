@@ -1,0 +1,114 @@
+"""Kleiner Server nur für dieses Gerät: gibt der Oberfläche ES-DEs Bilder und Videos."""
+import glob
+import hashlib
+import json
+import mimetypes
+import os
+import re
+import secrets
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
+
+KINDS = {"covers", "marquees", "fanart", "screenshots", "titlescreens", "backcovers", "physicalmedia", "miximages"}
+MAX_VIDEOS = 150
+CHUNK = 256 * 1024
+
+
+class Medien:
+    def __init__(self, konsolen, cache: str, call):
+        self.konsolen, self.cache = konsolen, cache
+        self.token = secrets.token_urlsafe(16)
+        self.convert = threading.Lock()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_args):
+                pass
+
+            def do_GET(self):
+                try:
+                    path = outer.find([unquote(p) for p in self.path.split("?")[0].strip("/").split("/", 3)])
+                    outer.send(self, path)
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+
+            def do_POST(self):
+                """/<Schlüssel>/<Aufruf> mit den Angaben als JSON-Liste; nur für main.py."""
+                token, _, name = self.path.strip("/").partition("/")
+                args = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or "[]")
+                known = secrets.compare_digest(token.encode(), outer.token.encode())
+                body = json.dumps(call(name, args)).encode() if known else b"{}"
+                self.send_response(200 if known else 404)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}/{self.token}"
+
+    def find(self, parts: list[str]) -> str | None:
+        """/<Schlüssel>/<Art>/<Konsole>/<Spiel ohne Endung>"""
+        if len(parts) < 3 or not secrets.compare_digest(parts[0].encode(), self.token.encode()):
+            return None
+        kind, system, stem = parts[1], parts[2], parts[3] if len(parts) > 3 else ""
+        if kind == "art":
+            return self.konsolen.art(system)
+        if kind == "videos":
+            source = self.konsolen.media(system, "videos", stem)
+            return self.video(source) if source else None
+        return self.konsolen.media(system, kind, stem) if kind in KINDS else None
+
+    def video(self, source: str) -> str | None:
+        """Steams Oberfläche kann kein H.264; beim ersten Ansehen wird umgewandelt, danach liegt es bereit."""
+        info = os.stat(source)
+        name = hashlib.sha256(f"{source}|{info.st_size}|{int(info.st_mtime)}".encode()).hexdigest()[:24]
+        target = os.path.join(self.cache, f"{name}.mp4")
+        with self.convert:
+            if os.path.exists(target):
+                os.utime(target)
+                return target
+            os.makedirs(self.cache, exist_ok=True)
+            work = target + ".neu"
+            env = {"PATH": "/usr/bin:/bin", "HOME": self.cache, "SVT_LOG": "1"}
+            command = ["nice", "-n", "10", "ffmpeg", "-y", "-v", "error", "-i", source, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libsvtav1", "-preset", "12", "-crf", "40",
+                       "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "mp4", work]
+            run = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=90)
+            if run.returncode != 0:
+                return None
+            os.replace(work, target)
+            for old in sorted(glob.glob(os.path.join(self.cache, "*.mp4")), key=os.path.getmtime)[:-MAX_VIDEOS]:
+                os.remove(old)
+            return target
+
+    @staticmethod
+    def send(request: BaseHTTPRequestHandler, path: str | None):
+        if not path:
+            request.send_response(404)
+            request.send_header("Content-Length", "0")
+            request.end_headers()
+            return
+        size = os.path.getsize(path)
+        start, end = 0, size - 1
+        wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", request.headers.get("Range", ""))
+        if wanted and int(wanted[1]) < size:
+            start, end = int(wanted[1]), min(int(wanted[2] or end), end)
+        request.send_response(206 if wanted else 200)
+        if wanted:
+            request.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        request.send_header("Content-Type", mimetypes.guess_type(path)[0] or "application/octet-stream")
+        request.send_header("Content-Length", str(end - start + 1))
+        request.send_header("Accept-Ranges", "bytes")
+        request.send_header("Cache-Control", "max-age=3600")
+        request.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0 and (data := f.read(min(CHUNK, left))):
+                request.wfile.write(data)
+                left -= len(data)

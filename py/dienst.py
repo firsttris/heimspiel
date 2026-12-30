@@ -1,0 +1,35 @@
+"""Eigener Prozess für die Konsolenspiele, weil Deckys Python kein XML lesen kann.
+
+Meldet auf der ersten Zeile seine Adresse und endet, sobald Heimspiel endet.
+"""
+import json
+import os
+import sys
+
+from konsolen import Fehler, Konsolen
+from medien import Medien
+
+home, runtime, settings = sys.argv[1:4]
+source = Konsolen(home, runtime, settings)
+
+
+def launch(system: str, path: str) -> dict:
+    job = source.launch(system, path)
+    stem = os.path.splitext(path)[0]
+    art = {name: source.media(system, kind, stem) for name, kind in (("cover", "covers"), ("hero", "fanart"), ("logo", "marquees"))}
+    return {"job": job, "art": art}
+
+
+CALLS = {"consoles": source.consoles, "games": source.games, "details": source.details, "favorite": source.set_favorite, "launch": launch}
+
+
+def call(name: str, args: list) -> dict:
+    try:
+        return {"result": CALLS[name](*args)}
+    except Fehler as e:
+        return {"error": str(e)}
+
+
+media = Medien(source, os.path.join(runtime, "videos"), call)
+print(json.dumps(media.url), flush=True)
+sys.stdin.read()

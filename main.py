@@ -12,6 +12,7 @@ import signal
 import ssl
 import subprocess
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import decky
 
@@ -23,6 +24,8 @@ STORES = os.path.join(DATA, "stores")
 RUNTIME = decky.DECKY_PLUGIN_RUNTIME_DIR
 INSTALL = os.path.join(RUNTIME, "install.json")
 LOG = os.path.join(RUNTIME, "install.log")
+CONSOLES = os.path.join(RUNTIME, "konsolen.json")
+START = os.path.join(RUNTIME, "start.json")
 CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -254,7 +257,91 @@ def cancel_install():
         os.kill(int(pid), signal.SIGTERM)
 
 
+class ConsoleService:
+    """Spricht mit dist/dienst.py, das ES-DE liest und Bilder ausliefert."""
+
+    def __init__(self):
+        script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/dienst.py")
+        self.log = open(os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "konsolen.log"), "w", encoding="utf-8")
+        self.proc = subprocess.Popen(
+            ["/usr/bin/python3", script, HOME, RUNTIME, decky.DECKY_PLUGIN_SETTINGS_DIR],
+            env=env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True,
+        )
+        self.url = json.loads(self.proc.stdout.readline())
+
+    def call(self, name: str, *args) -> dict:
+        """{"result": …} oder {"error": …} mit einem Text zum Anzeigen."""
+        request = urllib.request.Request(f"{self.url}/{name}", data=json.dumps(args).encode())
+        try:
+            with urllib.request.urlopen(request, timeout=60) as r:
+                return json.load(r)
+        except OSError as e:
+            decky.logger.error(f"Konsolen, {name}: {e}")
+            return {"error": "Die Konsolenspiele antworten nicht. Ist der Server an?"}
+
+    def close(self):
+        self.proc.kill()
+        self.log.close()
+
+
+def consoles(service: ConsoleService, cached: bool) -> dict:
+    if cached:
+        return {"consoles": read_json(CONSOLES, [])}
+    answer = service.call("consoles")
+    if "error" in answer:
+        return {"consoles": read_json(CONSOLES, []), "error": answer["error"]}
+    write_json(CONSOLES, answer["result"])
+    return {"consoles": answer["result"]}
+
+
+def console_games(service: ConsoleService, console: str) -> dict:
+    answer = service.call("games", console)
+    return {"games": answer.get("result", []), "error": answer.get("error")}
+
+
+def console_launch(service: ConsoleService, system: str, path: str) -> dict:
+    """Legt den Startbefehl für starten.py bereit und gibt zurück, womit Steam es aufruft."""
+    answer = service.call("launch", system, path)
+    if "error" in answer:
+        return answer
+    write_json(START, answer["result"]["job"])
+    art = {name: image(file) for name, file in answer["result"]["art"].items() if file}
+    script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/starten.py")
+    return {"script": f'"{script}" "{RUNTIME}"', "art": {k: v for k, v in art.items() if v}}
+
+
 class Plugin:
+    async def _main(self):
+        os.makedirs(RUNTIME, exist_ok=True)
+        # Eigene Helfer: ein nicht erreichbarer Server soll Laufzeit nicht mit blockieren.
+        self.pool = ThreadPoolExecutor(4)
+        self.service = await self._console(ConsoleService)
+
+    async def _unload(self):
+        self.service.close()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    async def _console(self, fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(self.pool, fn, *args)
+
+    async def media_url(self) -> str:
+        return self.service.url
+
+    async def consoles(self, cached: bool) -> dict:
+        return await self._console(consoles, self.service, cached)
+
+    async def console_games(self, console: str) -> dict:
+        return await self._console(console_games, self.service, console)
+
+    async def console_details(self, system: str, path: str) -> dict:
+        return await self._console(self.service.call, "details", system, path)
+
+    async def console_favorite(self, system: str, path: str, on: bool):
+        await self._console(self.service.call, "favorite", system, path, on)
+
+    async def console_launch(self, system: str, path: str) -> dict:
+        return await self._console(console_launch, self.service, system, path)
+
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 

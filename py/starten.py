@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Steam startet immer diesen einen Eintrag; welches Konsolenspiel gemeint ist, steht in start.json."""
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+runtime = sys.argv[1]
+job_file = os.path.join(runtime, "start.json")
+try:
+    with open(job_file, encoding="utf-8") as f:
+        job = json.load(f)
+    os.remove(job_file)
+except (OSError, ValueError):
+    sys.exit("Konsolenspiele werden aus Heimspiel gestartet.")
+
+
+def stop(*_args):
+    raise SystemExit(0)
+
+
+signal.signal(signal.SIGTERM, stop)
+# Eigene Vorbereitung auf diesem Gerät, etwa Controller zuordnen
+hook = os.path.expanduser("~/.config/heimspiel/vor-dem-start")
+log = open(os.path.join(runtime, "start.log"), "w", encoding="utf-8")
+print(job["argv"], file=log, flush=True)
+if os.access(hook, os.X_OK):
+    try:
+        subprocess.run([hook], stdout=log, stderr=log, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(e, file=log, flush=True)
+
+begin = time.time()
+try:
+    code = subprocess.run(job["argv"], env={**os.environ, **job["env"]}, cwd=job["cwd"], stdout=log, stderr=log).returncode
+    print("Ende mit", code, file=log)
+finally:
+    try:
+        with open(job["played"], encoding="utf-8") as f:
+            played = json.load(f)
+    except (OSError, ValueError):
+        played = {}
+    old = played.get(job["key"], {})
+    played[job["key"]] = {"last": int(begin), "seconds": old.get("seconds", 0) + int(time.time() - begin)}
+    os.makedirs(os.path.dirname(job["played"]), exist_ok=True)
+    with open(job["played"] + ".neu", "w", encoding="utf-8") as f:
+        json.dump(played, f, ensure_ascii=False)
+    os.replace(job["played"] + ".neu", job["played"])

@@ -3,10 +3,12 @@ import { PanelSection, PanelSectionRow, ToggleField, staticClasses } from "@deck
 import { ReactNode, useState } from "react";
 import { FaHome } from "react-icons/fa";
 
+import { ConsolePage, RomPage } from "./ConsolePage";
 import { DetailPage } from "./Detail";
 import { Home } from "./Home";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
 import { Fallback } from "./common";
+import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 
 const KEY = "heimspiel-aus";
@@ -21,6 +23,7 @@ const PATCHES: [string, Patch][] = [
   ["/library/home", swap(() => <Home />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage]] as const;
 let active = false;
 
 function setActive(on: boolean) {
@@ -52,8 +55,9 @@ function Panel() {
 
 export default definePlugin(() => {
   setActive(!localStorage.getItem(KEY));
-  routerHook.addRoute(STORE_ROUTE, () => <StorePage />, { exact: true });
+  for (const [path, Page] of ROUTES) routerHook.addRoute(path, () => <Page />, { exact: true });
   startLaufzeit();
+  startKonsolen();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
@@ -61,7 +65,8 @@ export default definePlugin(() => {
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();
-      routerHook.removeRoute(STORE_ROUTE);
+      stopKonsolen();
+      for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },
   };

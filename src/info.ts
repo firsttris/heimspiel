@@ -5,7 +5,7 @@ import { Entry, StoreInfo, storeInfo } from "./laufzeit";
 
 export interface Block { kind: "heading" | "text"; text: string }
 export interface Shot { small: string; full: string }
-export interface Trailer { name: string; thumb: string; manifest: string }
+export interface Trailer { name: string; thumb: string; manifest: string; direct?: boolean }
 export interface Requirement { name?: string; value: string }
 export interface Info {
   steamId?: number;
@@ -22,6 +22,9 @@ export interface Info {
   metacritic?: number;
   reviews?: { grade: string; verdict: string; count: string };
   proton?: string;
+  /** Bewertung aus einer anderen Quelle. */
+  score?: { value: string; label: string; percent: number };
+  emulator?: string;
   features: string[];
   notes: string[];
   devices: Device[];

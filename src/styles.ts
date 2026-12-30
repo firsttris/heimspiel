@@ -33,10 +33,10 @@ export const CSS = `
 .hs-btn.hs-focused { box-shadow: 0 0 0 0.35vh #fff, 0 0 3vh #ffffff55; }
 
 .hs-grid { position: absolute; top: 43vh; left: 0; right: 0; bottom: 0; overflow: hidden; padding: 2.6vh var(--hs-pad) 12vh;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(17.6vh, 1fr)); gap: 2.2vh; align-content: start;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--hs-card, 17.6vh), 1fr)); gap: 2.2vh; align-content: start;
   -webkit-mask-image: linear-gradient(transparent, #000 2vh, #000 82%, transparent 94%); }
 .hs-grid.hs-few { grid-template-columns: repeat(auto-fill, 22vh); }
-.hs-card { position: relative; aspect-ratio: 2 / 3; border-radius: 1.4vh; background: #1b1a1c; box-shadow: 0 0.8vh 2.2vh #0009;
+.hs-card { position: relative; aspect-ratio: var(--hs-ratio, 0.667); border-radius: 1.4vh; background: #1b1a1c; box-shadow: 0 0.8vh 2.2vh #0009;
   transition: transform 130ms ease, box-shadow 130ms ease; }
 .hs-card img, .hs-noart { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
 .hs-noart { display: grid; place-items: center; padding: 1.4vh; text-align: center; font-size: 1.9vh; font-weight: 700;
@@ -119,4 +119,14 @@ export const CSS = `
 .hs-wide { width: 62vh; margin-top: 0.6vh; }
 .hs-wide i { transition: width 400ms ease; }
 .hs-error { font-size: 1.9vh; color: #ff9a80; max-width: 80vh; }
+
+/* ---------- Konsolen ---------- */
+.hs-console { background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--hs-tile) 75%, #fff), var(--hs-tile) 45%, color-mix(in srgb, var(--hs-tile) 45%, #000)); }
+.hs-console img { object-fit: contain; padding: 1vh; }
+.hs-glow { background: radial-gradient(circle at 65% 40%, color-mix(in srgb, var(--hs-tile) 70%, #0b0b0d), #0b0b0d 65%); }
+.hs-glow img { object-fit: contain; padding: 5vh 0 27vh 20vw; }
+.hs-info .hs-text { max-width: 84vh; }
+.hs-warn { position: absolute; top: 7.8vh; left: var(--hs-pad); z-index: 5; font-size: 1.8vh; color: #ffc861; }
+.hs-place { font-size: 2.6vh; font-weight: 800; padding: 0 0.6vh; }
+.hs-hint { font-size: 1.8vh; color: #b9b2ac; white-space: pre; margin: 0 1.6vh; }
 `;

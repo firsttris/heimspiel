@@ -3,9 +3,11 @@ import { ReactNode, useEffect, useState } from "react";
 
 import { Btn, FOCUSED } from "./common";
 import { Local, loadLocal, sizeText } from "./details";
+import { RomPage } from "./ConsolePage";
 import { GamePage, useInfo } from "./GamePage";
+import { place } from "./konsolen";
 import { entryOf } from "./laufzeit";
-import { App, actionLabel, getApp, heroUrls, isFavorite, isLauncher, isRunning, isShortcut, logoUrls, onLaunch, play, playtime, progress, statusText, toggleFavorite } from "./steam";
+import { App, ROM_LAUNCHER, actionLabel, getApp, heroUrls, isFavorite, isLauncher, isRunning, isShortcut, logoUrls, onLaunch, play, playtime, progress, statusText, toggleFavorite } from "./steam";
 
 const REFRESH_MS = 1000;
 const LAUNCH_MAX_MS = 60000;
@@ -87,6 +89,8 @@ export function DetailPage({ original }: { original: ReactNode }) {
   const { appid } = useParams<{ appid: string }>();
   const [steamFor, setSteamFor] = useState<string>();
   const app = getApp(Number(appid));
+  // Steam springt beim Start auf den Sammeleintrag; gemeint ist das Spiel darin.
+  if (app?.display_name === ROM_LAUNCHER && place.rom) return <RomPage />;
   if (!app || steamFor === appid) return <>{original}</>;
   return <Detail key={appid} app={app} onSteamPage={() => setSteamFor(appid)} />;
 }
