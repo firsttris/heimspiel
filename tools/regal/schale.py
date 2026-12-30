@@ -1,6 +1,6 @@
 """Rechnet das Innere einer aufgeklappten Hülle: Schale mit Mulde und Dorn, Deckel, Halteklammern und den Glanz der Scheibe.
 
-blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|scheibe dvd|blu
+blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe dvd|blu
 64: Strahlen je Bildpunkt. Eine Einheit sind 10 cm. Schale und Deckel bekommen je zwei Bilder: Licht (mal Farbe
 des Kunststoffs) und Glanz (kommt dazu), damit ein Bild für alle Farben reicht.
 """
@@ -157,6 +157,49 @@ if WHAT in ("schale", "deckel"):
         o.data.materials.clear()
         o.data.materials.append(material(kind))
         shoot(f"{WHAT}-{KIND}-{kind}")
+elif WHAT == "heft":
+    # Mehrere Seiten übereinander, rechts der Knick; links halten es die Klammern.
+    PW, PH, CY = 1.188, 1.777, 0.27 * 1.9
+    rng = np.random.default_rng(4)
+    waves = [(rng.uniform(1.5, 5), rng.uniform(1.5, 5), rng.uniform(0, 6.3), rng.uniform(0.3, 1)) for _ in range(9)]
+    def heft(x, y):
+        left, bottom, top, right = x + PW / 2, y + PH / 2, PH / 2 - y, PW / 2 - x
+        z = 0.03 + 0.022 * np.sin(np.clip(left / PW, 0, 1) * np.pi) ** 0.8    # bauscht sich
+        z -= 0.075 * (1 - ss(0, 0.2, right)) ** 1.7                           # fällt in den Knick
+        z += 0.0034 * sum(a * np.sin(u * x * 2.2 + v * y * 1.6 + p) for u, v, p, a in waves)
+        for cy in (CY, -CY):                                                  # eingedrückt
+            z -= 0.02 * np.exp(-((left / 0.17) ** 2 + ((y - cy) / 0.2) ** 2))
+        z += 0.075 * ss(0, 0.34, 0.34 - (left + bottom) * 0.72)                  # Ecke steht hoch
+        z += 0.018 * ss(0, 0.22, 0.22 - (left + top) * 0.75)
+        for k in range(1, 4):                                                 # Kanten der Seiten darunter
+            z -= 0.011 * ss(0, 0.002, 0.0065 * k - left) + 0.011 * ss(0, 0.002, 0.0055 * k - bottom)
+        return z
+    o = field(PW, PH, 0.0023, heft)
+    # Die Klammern sieht man hier nicht, nur ihren Schatten.
+    for cy in (CY, -CY):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1, location=(-PW / 2 - 0.02, cy, 0.062))
+        c = bpy.context.object
+        c.scale = (0.125, 0.125, 0.016)
+        for v in ("camera", "glossy"):
+            setattr(c, "visible_" + v, False)
+        c.data.materials.append(material("licht"))
+    # Flaches Licht von links macht die Wellen im Papier sichtbar.
+    lamp((-3.4, 0.4, 0.55), (0.6, 2.2), 30)
+    look(PW, PH, 1100)
+    s.view_settings.exposure = 0.12
+    for kind in ("licht", "glanz"):
+        m = material(kind)
+        t = m.node_tree
+        n = next(n for n in t.nodes if n.type == "TEX_NOISE")
+        n.inputs["Scale"].default_value = 45
+        n.inputs["Detail"].default_value = 8
+        next(n for n in t.nodes if n.type == "BUMP").inputs["Strength"].default_value = 0.22
+        if kind == "glanz":
+            next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED").inputs["Roughness"].default_value = 0.42
+            s.view_settings.exposure = 0
+        o.data.materials.clear()
+        o.data.materials.append(m)
+        shoot(f"heft-{kind}")
 elif WHAT == "klammer":
     # Halbmond, unter den das Heft geschoben wird; der gerade Rand sitzt links an der Hülle.
     def tab(x, y):

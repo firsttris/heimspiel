@@ -120,13 +120,14 @@ function More({ info }: { info: Info }) {
 }
 
 export function Ratings({ info }: { info: Info }) {
-  const { reviews, metacritic, proton, score } = info;
-  if (!reviews && !metacritic && !proton && !score) return null;
+  const { reviews, metacritic, proton, score, critics } = info;
+  if (!reviews && !metacritic && !proton && !score && !critics?.length) return null;
   return (
     <div className="hs-ratings">
       {reviews && <span className={`hs-${reviews.grade}`}><b>{reviews.verdict}</b>{reviews.count}</span>}
       {metacritic && <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}><b>{metacritic}</b>Metacritic</span>}
       {score && <span className={score.percent >= 70 ? "hs-positive" : score.percent >= 45 ? "hs-mixed" : "hs-negative"}><b>{score.value}</b>{score.label}</span>}
+      {critics?.map((c) => <span key={c.source} className={c.percent >= 70 ? "hs-positive" : c.percent >= 50 ? "hs-mixed" : "hs-negative"}><b>{c.value}{c.of === "%" ? " %" : ""}</b>{c.source}</span>)}
       {proton && <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}><b>{proton}</b>ProtonDB</span>}
     </div>
   );

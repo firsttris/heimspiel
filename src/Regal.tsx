@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
+import { Ratings } from "./GamePage";
+import type { Info } from "./info";
 import type { Jump } from "./Items";
 import { type Rating, useFilme } from "./filme";
 import { mediaBase } from "./konsolen";
@@ -68,7 +70,7 @@ interface Props {
   home?: boolean;
 }
 
-interface Card { title: string; status: string; text?: string }
+interface Card { title: string; status: string; text?: string; info?: Info }
 
 /** Ein Schrank voller Hüllen. Er hat als Ganzes den Fokus; welche Hülle gewählt ist, weiß nur er. */
 export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, onLayout, layoutLabel, onFail, passive, home }: Props) {
@@ -82,7 +84,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const [button, setButton] = useState<number>();
   const [hidden, setHidden] = useState(true);
   const [held, setHeld] = useState<Held>();
-  const [text, setText] = useState<{ appid: number; text: string }>();
+  const [text, setText] = useState<{ appid: number; info: Info }>();
   /** Immer aktuell, auch wenn Tastendrücke schneller kommen, als gezeichnet wird. */
   const at = useRef(Math.max(0, apps.findIndex((a) => a.appid === start)));
   const now = useRef({ apps, inner, episode, button });
@@ -257,13 +259,13 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   // Die Beschreibung einer Karte steht oft nicht in der Liste und kommt nach.
   const app = held && !inner ? apps[held.id] : undefined;
   useEffect(() => {
-    if (!app || app.own?.text || !app.own?.info) return;
+    if (!app?.own?.info) return;
     let alive = true;
-    app.own.info().then((i) => alive && setText({ appid: app.appid, text: i.text }), () => undefined);
+    app.own.info().then((i) => alive && setText({ appid: app.appid, info: i }), () => undefined);
     return () => void (alive = false);
   }, [app?.appid]);
   const open = inner && episode !== undefined;
-  const card: Card | undefined = app && { title: app.display_name, status: statusText(app), text: app.own?.text ?? (text?.appid === app.appid ? text.text : undefined) };
+  const card: Card | undefined = app && { title: app.display_name, status: statusText(app), text: app.own?.text ?? (text?.appid === app.appid ? text.info.text : undefined), info: text?.appid === app.appid ? text.info : undefined };
   const width = stage.current?.clientWidth ?? 0;
   useMusic(open ? inner.music : undefined, playing);
   const about = open ? inner.list[place.at].about(episode) : undefined;
@@ -316,6 +318,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
         <div className="hs-rcard" key={held.id} style={right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }}>
           <div className="hs-title">{card.title}</div>
           <div className="hs-meta">{card.status}</div>
+          {card.info && <Ratings info={card.info} />}
           {card.text && <div className="hs-text">{card.text}</div>}
         </div>
       )}

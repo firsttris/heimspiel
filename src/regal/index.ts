@@ -518,11 +518,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const inside = (kind: "dvd" | "blu") => {
     const load = async (): Promise<Inside> => {
       const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
-      const [tray, lid, clip, disc] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), picture([`${base}/scheibe-glanz.webp`])]);
-      if (![...tray, ...lid, ...clip, disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
+      const [tray, lid, clip, paper, disc] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), pair("heft"), picture([`${base}/scheibe-glanz.webp`])]);
+      if (![...tray, ...lid, ...clip, ...paper, disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
       const g = context(900, 900);
       glare(g, disc!);
-      return { tray, lid, clip, glare: g.canvas } as Inside;
+      return { tray, lid, clip, paper, glare: g.canvas } as Inside;
     };
     const known = insides.get(kind) ?? load();
     insides.set(kind, known);
