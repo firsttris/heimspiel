@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaGamepad, FaYoutube } from "react-icons/fa";
 
 import { Bar, bar } from "./Bar";
-import { Browse, step, useLayout } from "./Browse";
+import { Browse, SHELVED, step, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
 import { LAYOUT_LABELS } from "./Items";
 import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
@@ -19,7 +19,6 @@ import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, 
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
-const SHELVED_LAYOUTS = ["grid", "list", "regal"] as const;
 const TV_SHAPES = ["guide", "grid"] as const;
 const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
@@ -53,8 +52,8 @@ export function Home() {
   const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
   const [mixedLayout, toggleMixedLayout] = useLayout("zuletzt");
-  const [gameLayout, toggleGameLayout, nextGameLayout] = useLayout("start", SHELVED_LAYOUTS);
-  const [filmLayout, toggleFilmLayout, nextFilmLayout] = useLayout("filme", SHELVED_LAYOUTS);
+  const [gameLayout, toggleGameLayout, nextGameLayout] = useLayout("start", SHELVED);
+  const [filmLayout, toggleFilmLayout, nextFilmLayout] = useLayout("filme", SHELVED);
   const [mediaLayout, toggleMediaLayout] = useLayout("mediathek");
   const [tvLayout, toggleTvLayout] = useLayout("tv", TV_SHAPES);
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
