@@ -9,12 +9,14 @@ import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
+import { TvPage } from "./TvPage";
 import { Fallback } from "./common";
 import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { musicOn, setMusicOn } from "./musik";
 import { watchLaunchers } from "./steam";
+import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 
 const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
@@ -29,7 +31,7 @@ const PATCHES: [string, Patch][] = [
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
 ];
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [TV_ROUTE, TvPage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 
@@ -63,6 +65,44 @@ function Namarr() {
   );
 }
 
+/** Pakete und eigene M3U-/EPG-Adressen für Live-TV. */
+function LiveTv() {
+  const [cfg, setCfg] = useState<TvConfig>();
+  const [customUrl, setCustomUrl] = useState("");
+  const [customEpg, setCustomEpg] = useState("");
+  const [state, setState] = useState("");
+  useEffect(() => {
+    setupTv(null, null, null).then(
+      (c) => (setCfg(c), setCustomUrl(c.customUrl), setCustomEpg(c.customEpg)),
+      (e) => console.error("[heimspiel]", e),
+    );
+  }, []);
+  const toggle = (id: string, on: boolean) => {
+    if (!cfg) return;
+    const next = on ? [...new Set([...cfg.packs, id])] : cfg.packs.filter((p) => p !== id);
+    setupTv(next, null, null).then((c) => (setCfg(c), setState("Wird neu geladen …")), (e) => setState(String(e)));
+  };
+  const saveUrls = () =>
+    setupTv(null, customUrl, customEpg).then((c) => (setCfg(c), setState("Gespeichert")), (e) => setState(String(e)));
+  const refresh = () => {
+    setState("Listen & EPG werden aktualisiert …");
+    void loadTv(true, true).then(() => setState("Aktualisiert"));
+  };
+  return (
+    <PanelSection title="Live-TV (IPTV)">
+      {cfg?.available.map((p) => (
+        <PanelSectionRow key={p.id}>
+          <ToggleField label={p.label} checked={cfg.packs.includes(p.id)} onChange={(v) => toggle(p.id, v)} />
+        </PanelSectionRow>
+      ))}
+      <PanelSectionRow><TextField label="Eigene M3U-URL" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} /></PanelSectionRow>
+      <PanelSectionRow><TextField label="Eigene EPG-URL (XMLTV)" value={customEpg} description={state} onChange={(e) => setCustomEpg(e.target.value)} /></PanelSectionRow>
+      <PanelSectionRow><ButtonItem layout="below" onClick={() => void saveUrls()}>Adressen speichern</ButtonItem></PanelSectionRow>
+      <PanelSectionRow><ButtonItem layout="below" onClick={refresh}>Listen & EPG neu laden</ButtonItem></PanelSectionRow>
+    </PanelSection>
+  );
+}
+
 function Panel() {
   const [on, setOn] = useState(!localStorage.getItem(KEY));
   return (
@@ -90,15 +130,17 @@ export default definePlugin(() => {
   startLaufzeit();
   startKonsolen();
   startFilme();
+  startTv();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
-    content: <><Panel /><Namarr /></>,
+    content: <><Panel /><Namarr /><LiveTv /></>,
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();
       stopKonsolen();
       stopFilme();
+      stopTv();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },
