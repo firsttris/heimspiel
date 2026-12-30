@@ -47,8 +47,11 @@ export interface Held {
   right: number;
 }
 export interface Options {
-  /** Staffeln einer Serie: ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild. */
-  stage?: { backdrop: string[] };
+  /**
+   * Ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild zum gewählten.
+   * `board`: verschiedene Titel statt der Staffeln einer Serie; neben dem gewählten steht die Beschreibung.
+   */
+  stage?: { backdrop: (i: number) => string[]; board?: boolean };
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
 export interface Line { n: string; text: string; seen?: boolean; part?: number }

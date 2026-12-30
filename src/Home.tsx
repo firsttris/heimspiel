@@ -19,6 +19,8 @@ import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, 
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "grid"] as const;
+/** „Weiterschauen“: Reihen untereinander oder ein Brett nach dem anderen. */
+const WATCHING_SHAPES = ["rows", "regal"] as const;
 const TV_SHAPES = ["guide", "grid"] as const;
 const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
@@ -27,6 +29,9 @@ const REFRESH_EMPTY_MS = 1000;
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
 const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number; media: Sort } = { view: "recent", sort: "recent", subs: {}, media: "name" };
 const subOf = (view: ViewId): Sub => memory.subs[view] ?? (view === "media" ? "" : view === "films" ? WATCHING_SUB.id : "all");
+
+/** Welches Brett unter „Weiterschauen“ vorn ist und was darauf gewählt war. */
+const boards: { row?: string; picks: Record<string, number> } = { picks: {} };
 
 /** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
 const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr || stremio ? [WATCHING_SUB] : []), ...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
@@ -51,9 +56,11 @@ export function Home() {
   const [mediaSort, setMediaSort] = useState<Sort>(memory.media);
   const [wantedSub, setSub] = useState<Sub>(subOf(memory.view));
   const [apps, setApps] = useState<App[]>(() => listFor(memory.view, memory.sort, subOf(memory.view)));
-  const [mixedLayout, toggleMixedLayout] = useLayout("zuletzt");
+  const [mixedLayout, toggleMixedLayout, nextMixedLayout] = useLayout("zuletzt", SHELVED);
   const [gameLayout, toggleGameLayout, nextGameLayout] = useLayout("start", SHELVED);
   const [filmLayout, toggleFilmLayout, nextFilmLayout] = useLayout("filme", SHELVED);
+  const [watchingShape, toggleWatchingShape] = useLayout("weiter", WATCHING_SHAPES);
+  const [boardRow, setBoardRow] = useState(boards.row);
   const [mediaLayout, toggleMediaLayout] = useLayout("mediathek");
   const [tvLayout, toggleTvLayout] = useLayout("tv", TV_SHAPES);
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
@@ -162,12 +169,43 @@ export function Home() {
   if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
   if (shelves) {
     const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(ownKinds)));
+    if (!discover && watchingShape === "regal" && rows.length) {
+      const at = Math.max(0, rows.findIndex((r) => r.id === boardRow));
+      const row = rows[at];
+      const turn = (dir: number) => {
+        const next = rows[at + dir];
+        if (next) setBoardRow((boards.row = next.id));
+        return !!next;
+      };
+      return (
+        <Browse
+          apps={row.apps}
+          gridKey={`${sub}-${kinds}-${row.id}`}
+          layout="regal"
+          board
+          onBoard={turn}
+          onLayout={toggleWatchingShape}
+          layoutLabel="Als Reihen"
+          start={boards.picks[row.id]}
+          onPick={(appid) => void (boards.picks[row.id] = appid)}
+          onSort={toggleKinds}
+          sortLabel="Filme oder Serien"
+          onButtonDown={onButtonDown}
+          hints={{ [GamepadButton.SELECT]: "Bereich wechseln" }}
+          tabs={<>{tabs}<div className="hs-boards">{rows.map((r) => <span key={r.id} className={r === row ? "hs-on" : ""}>{r.title}</span>)}</div></>}
+          empty="Noch nichts angefangen."
+          home
+        />
+      );
+    }
     return (
       <Shelves
         area={shelves}
         rows={rows}
         kinds={kinds}
         onKinds={discover ? undefined : toggleKinds}
+        onLayout={discover ? undefined : toggleWatchingShape}
+        layoutLabel="Als Regal"
         onOpen={(row) => openRow(row, kinds)}
         onButtonDown={onButtonDown}
         hints={{ [GamepadButton.SELECT]: "Bereich wechseln" }}
@@ -185,7 +223,7 @@ export function Home() {
       front={frontFor(view, media ? "recent" : sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : isMixed(view) ? mixedLayout : gameLayout}
       onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : isMixed(view) ? toggleMixedLayout : toggleGameLayout}
-      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media || isMixed(view) ? undefined : LAYOUT_LABELS[nextGameLayout]}
+      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[isMixed(view) ? nextMixedLayout : nextGameLayout]}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}
@@ -197,6 +235,7 @@ export function Home() {
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" ? 1.35 : undefined}
       tabs={tabs}
+      board={recent}
       home
     />
   );

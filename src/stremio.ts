@@ -3,6 +3,7 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
+import { filmCase, seasonCase } from "./cases";
 import { FILM_ROUTE, Lookup, filmPlace, lookupTitle, minutes, ownedFilm, themeOf, watchingFilms } from "./filme";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
@@ -202,13 +203,16 @@ function open(t: StremioTitle) {
   Navigation.Navigate(STREMIO_ROUTE);
 }
 
+/** Dieselben Bilder gibt es auch auf einem Server, der sie für 3D-Grafik freigibt. */
+const drawable = (url: string) => url.replace("//images.metahub.space/", "//live.metahub.space/");
+
 /** `mixed`: steht neben Spielen und muss zeigen, was es ist. */
 function stremioApp(t: StremioTitle, front: boolean, mixed = false): App {
   const stand = standsOf(t.id)[0];
   const series = t.kind === "series";
   const own: Own = {
     covers: t.poster ? [t.poster] : [],
-    heroes: [t.backdrop, t.poster].filter((x): x is string => !!x),
+    heroes: [t.backdrop, t.poster].filter((x): x is string => !!x).map(drawable),
     logos: [],
     status: status(t),
     action: "Ansehen",
@@ -218,6 +222,13 @@ function stremioApp(t: StremioTitle, front: boolean, mixed = false): App {
     progress: !series && stand && !stand.seen && stand.duration ? stand.position / stand.duration : undefined,
     seen: !series && stand?.seen,
     info: async () => ({ ...EMPTY, text: t.overview ?? (await stremioDetails(t.kind, t.id)).overview ?? "", tags: t.genres }),
+    shelf: () => ({
+      ...(t.poster ? { small: [drawable(t.poster)], large: [drawable(t.poster).replace("/poster/small/", "/poster/medium/"), drawable(t.poster)] } : {}),
+      case: series ? seasonCase(t.title, t.year) : filmCase(t.title, t.year),
+      genre: t.genres[0],
+      facts: t.year ? [String(t.year)] : [],
+      rating: t.rating ? t.rating.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : undefined,
+    }),
     open: () => open(t),
     play: () => open(t),
   };

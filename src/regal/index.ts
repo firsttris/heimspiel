@@ -25,6 +25,11 @@ const HELD_PX = 400;
 const COVER_PX = 900;
 /** Platz neben der aufgeklappten Hülle. */
 const SIDE = 2.0;
+/** So eng rücken viele Titel auf einem Brett höchstens zusammen. */
+const CLOSEST = 0.5;
+const MURAL_PX = 2048;
+/** So lange verweilt man, bis Beschreibung und Szenenbild kommen. */
+const TELL_MS = 380;
 /** Auf der Bühne stehen alle Cover gleichzeitig. */
 const STAGE_COVER_PX = 700;
 /** Für die Rücken reicht ein kleines Cover, auch auf einem breiten Schuber. */
@@ -127,9 +132,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let selected = 0;
   /** Die Staffeln einer Serie statt des Schranks. */
   let stage: Stage | undefined;
-  let backdrop: string[] = [];
+  let backdrop: (i: number) => string[] = () => [];
+  /** Verschiedene Titel statt der Staffeln einer Serie. */
+  let board = false;
+  let telling = 0;
   let seasons: Item[] = [];
-  let mural: T.MeshBasicMaterial | undefined;
+  /** Die Rückwand; das neue Bild blendet über das alte. */
+  let murals: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[] = [];
   /** Das Szenenbild, auch für den Kopf des Hefts. */
   let still: Picture | undefined;
   let width = 12;
@@ -150,8 +159,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
 
   /* ---------- Bilder ---------- */
   const pictures = new Map<string, Promise<Picture | undefined>>();
-  const colors = new Map<number, Colors>();
-  const colorsFor = (it: Case3d) => colors.get(it.id) ?? PLAIN;
+  /** Nach Cover, denn die Nummern beginnen in jedem Regal von vorn. */
+  const colors = new Map<string, Colors>();
+  const coverOf = (it: Item) => it.small[0] ?? it.name;
+  const colorsFor = (it: Item) => colors.get(coverOf(it)) ?? PLAIN;
   /** Die Stores liefern riesige Cover. Aus der Datei entpackt und verkleinert sie der Browser nebenher, ohne dass die Fahrt stockt. */
   const shrink = async (i: HTMLImageElement, resizeWidth: number): Promise<Picture> => {
     try {
@@ -194,9 +205,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   async function small(it: Case3d) {
     const p = (needsLarge(it.n) && (await picture(it.large, COVER_PX))) || (await picture(it.small, SMALL_PX));
-    if (p && !colors.has(it.id)) {
+    if (p && !colors.has(coverOf(it))) {
       try {
-        colors.set(it.id, colorsOf(scratch, p));
+        colors.set(coverOf(it), colorsOf(scratch, p));
       } catch {
         // Ein Bild ohne Freigabe dürfte auch nicht auf die Hülle.
         return undefined;
@@ -367,7 +378,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function clear() {
     stage?.dispose();
     stage = undefined;
-    mural = undefined;
+    murals = [];
+    view.clearTimeout(telling);
     still = undefined;
     uniforms.dim.value = 0;
     held.forEach(drop);
@@ -672,29 +684,48 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       };
     });
     // Schon jetzt laden, dann klappt die erste Hülle ohne Haken auf.
-    for (const x of seasons) void inside(insideOf(x.case)).catch(() => undefined);
-    stage = createStage(shelf, boxes, width, plane, shadow, spring);
+    if (!board) for (const x of seasons) void inside(insideOf(x.case)).catch(() => undefined);
+    stage = createStage(shelf, boxes, width, plane, shadow, spring, board ? CLOSEST : 0);
     selected = clamp(at, 0, boxes.length - 1);
     Object.assign(cam, { x: 0, mx: 0, y: STAGE_MIDDLE, my: STAGE_MIDDLE, z: 2.2, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
-    void picture(backdrop).then((p) => {
-      if (!p || closed || shelf !== mine) return;
-      still = p;
-      stage?.refresh();
-      const g = context(2048, Math.round((2048 * (PITCH - BOARD)) / width));
-      poster(g, p);
-      mural = new T.MeshBasicMaterial({ map: colored(g), toneMapped: false });
-      const wall = new T.Mesh(plane, mural);
-      wall.scale.set(width, PITCH - BOARD, 1);
-      wall.position.set(0, (PITCH - BOARD) / 2, WALL + 0.02);
-      wall.renderOrder = 3.4;
-      mine.add(wall);
-      wake();
-    });
+    hang();
     wake();
     tell();
   }
-  /** Die Folgen stehen fest am rechten Rand, also ist nur wichtig, welche Staffel gewählt ist. */
-  const tell = () => onHeld({ id: selected, left: 0, right: 0 });
+  /** Hängt das Szenenbild zum Gewählten an die Rückwand. */
+  function hang() {
+    const mine = shelf;
+    const at = selected;
+    void picture(backdrop(at), MURAL_PX).then((p) => {
+      if (!p || closed || shelf !== mine || (board && selected !== at)) return;
+      still = p;
+      stage?.refresh();
+      const g = context(MURAL_PX, Math.round((MURAL_PX * (PITCH - BOARD)) / width));
+      poster(g, p);
+      const wall = new T.Mesh(plane, new T.MeshBasicMaterial({ map: colored(g), toneMapped: false, transparent: true, depthWrite: false, opacity: murals.length ? 0 : 1 }));
+      wall.scale.set(width, PITCH - BOARD, 1);
+      wall.position.set(0, (PITCH - BOARD) / 2, WALL + 0.02);
+      // Erst nach der Wand, die sonst darüber gezeichnet würde.
+      wall.renderOrder = 3.7;
+      murals.push(wall);
+      mine.add(wall);
+      wake();
+    });
+  }
+  /** Bei Staffeln steht alles Weitere fest am Rand, also ist nur wichtig, welche gewählt ist. Sonst kommt die Beschreibung, sobald man kurz verweilt. */
+  function tell() {
+    if (!board) return onHeld({ id: selected, left: 0, right: 0 });
+    onHeld(undefined);
+    view.clearTimeout(telling);
+    telling = view.setTimeout(() => {
+      if (!stage) return;
+      const { x, z } = stage.rest(selected);
+      const half = stage.boxes[selected].depth / 2 + 0.06;
+      const across = (by: number) => (point.set(x + by, STAGE_MIDDLE, z).project(camera).x * 0.5 + 0.5) * canvas.clientWidth;
+      onHeld({ id: selected, left: across(-half), right: across(half) });
+      if (murals.length) hang();
+    }, TELL_MS);
+  }
 
   /* ---------- Bewegung ---------- */
   const goalY = (i = selected) => rows[items[i].row].y + MIDDLE;
@@ -749,12 +780,25 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const open = on.open();
     spring(cam, "x", "vx", (1 - open) * (selected / Math.max(1, on.boxes.length - 1) - 0.5) * 0.35, 0.4, dt);
     uniforms.dim.value = 4.5 * open;
-    mural?.color.setScalar(1 - 0.68 * open);
+    let fading = false;
+    murals.forEach((m, i) => {
+      m.material.color.setScalar(1 - 0.68 * open);
+      if (!i) return;
+      m.material.opacity = Math.min(1, m.material.opacity + dt * 3);
+      fading ||= m.material.opacity < 1;
+    });
+    if (murals.length > 1 && !fading) {
+      for (const m of murals.splice(0, murals.length - 1)) {
+        m.removeFromParent();
+        m.material.map?.dispose();
+        m.material.dispose();
+      }
+    }
     uniforms.focus.value = STAGE_MIDDLE;
     camera.position.set(cam.x, STAGE_MIDDLE + 0.42, STAGE_VIEW / 2 / Math.tan((FOV * Math.PI) / 360) + cam.z);
     camera.lookAt(cam.x * 0.5, STAGE_MIDDLE, 0);
     camera.updateMatrixWorld();
-    return on.step(selected, dt) || Math.abs(cam.vz) > 0.002 || Math.abs(cam.vx) > 0.002;
+    return on.step(selected, dt) || fading || Math.abs(cam.vz) > 0.002 || Math.abs(cam.vx) > 0.002;
   }
   function step(dt: number): boolean {
     spring(cam, "my", "wy", goalY(), 0.25, dt);
@@ -906,7 +950,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     canvas,
     show(next, at, options = {}) {
       seasons = options.stage ? next : [];
-      backdrop = options.stage?.backdrop ?? [];
+      backdrop = options.stage?.backdrop ?? (() => []);
+      board = !!options.stage?.board;
       list = next;
       size();
       open(next, at);

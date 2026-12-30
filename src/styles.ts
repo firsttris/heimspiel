@@ -283,7 +283,8 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 /* Hinter diesen Knöpfen steht das Regal, darum sind sie deckend. */
 .hs-rbuttons .hs-btn:not(.hs-main) { background: #3a3a42; }
 .hs-rcard .hs-title { font-size: 3.6vh; line-height: 1.18; text-wrap: balance; }
-.hs-rcard .hs-meta { margin: 1vh 0 0; }
+.hs-rcard .hs-meta { margin: 1vh 0 0; white-space: normal; }
+.hs-rcard .hs-bar { margin-top: 1.4vh; height: 0.6vh; }
 .hs-rcard .hs-ratings { flex-wrap: wrap; gap: 0.7vh; margin-top: 1.4vh; font-size: 1.45vh; } .hs-rcard .hs-ratings span { background: #ffffff14; padding: 0.5vh 0.95vh; gap: 0.6vh; }
 .hs-rcard .hs-text { margin-top: 1.4vh; font-size: 1.85vh; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; max-width: none; }
 
@@ -378,5 +379,8 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-track .hs-noart { font-size: 1.7vh; }
 .hs-kinds { position: absolute; top: 7.6vh; right: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 1.6vh; font-size: 1.75vh; font-weight: 600; color: #b9b2ac; }
 .hs-kinds .hs-on { color: var(--hs-acc); }
+/* Die Bretter unter „Weiterschauen“, übereinander wie im Schrank */
+.hs-boards { position: absolute; top: 14vh; left: var(--hs-pad); z-index: 5; display: flex; flex-direction: column; gap: 0.6vh; font-size: 1.75vh; font-weight: 600; color: #b9b2ac; }
+.hs-boards .hs-on { color: #f4f1ee; font-size: 2.4vh; }
 .hs-stack.hs-focused .hs-chosen { transform: scale(1.06); z-index: 2; box-shadow: 0 0 0 0.35vh #0b0b0d, 0 0 0 0.75vh var(--hs-acc), 0 0 4vh 0.5vh #ff6a1f99; }
 `;

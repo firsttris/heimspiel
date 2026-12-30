@@ -1,4 +1,4 @@
-// Die Staffeln einer Serie: ein einzelnes Fach aus der Nähe, die Cover nach vorn wie die Empfehlungen in einer Videothek.
+// Die Staffeln einer Serie oder was man zuletzt offen hatte: ein einzelnes Fach aus der Nähe, die Cover nach vorn wie die Empfehlungen in einer Videothek.
 import * as T from "three";
 
 import type { Ctx, Picture } from "./print";
@@ -9,8 +9,8 @@ import { WALL, clamp } from "./shape";
 /** Höhe des Ausschnitts; das Fach ist 2,74 hoch. */
 export const STAGE_VIEW = 3.15;
 export const STAGE_MIDDLE = 1.17;
-/** Abstand, bei dem sich zwei Cover gerade nicht berühren. */
-const APART = 1.46;
+/** Luft zwischen zwei Covern. */
+const AIR = 0.14;
 
 export interface Box { group: T.Group; tall: number; depth: number; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
 interface Seat { box: Box; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; x: number; vx: number; z: number; vz: number; turn: number; vturn: number; tilt: number; vtilt: number; lift: number; vlift: number; glow: number; vglow: number; wait: number }
@@ -18,7 +18,7 @@ interface Seat { box: Box; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; 
 export const NEAR = 1.45;
 const LEAN = -0.07;
 interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; turning: number; playing: boolean }
-export interface Stage { step: (selected: number, dt: number) => boolean; unfold: (i: number, x: number, page?: Page) => void; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; dispose: () => void; boxes: Box[] }
+export interface Stage { step: (selected: number, dt: number) => boolean; unfold: (i: number, x: number, page?: Page) => void; /** Wo das gewählte Cover zur Ruhe kommt. */ rest: (selected: number) => { x: number; z: number }; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; dispose: () => void; boxes: Box[] }
 
 type Spring = <K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) => void;
 
@@ -38,12 +38,21 @@ export function poster(g: Ctx, picture: Picture) {
   g.fillRect(0, 0, w, h);
 }
 
-export function createStage(root: T.Group, boxes: Box[], width: number, plane: T.PlaneGeometry, shadow: T.Texture, spring: Spring): Stage {
+/** `least`: So eng dürfen sie höchstens zusammenrücken; was dann nicht hineinpasst, steht am Rand hintereinander. */
+export function createStage(root: T.Group, boxes: Box[], width: number, plane: T.PlaneGeometry, shadow: T.Texture, spring: Spring, least = 0): Stage {
   const first = -width / 2 + 0.95;
   const last = -first;
-  const gap = boxes.length > 1 ? Math.min(APART, (last - first) / (boxes.length - 1)) : 0;
-  const from = (first + last - gap * (boxes.length - 1)) / 2;
-  const crowded = gap < APART - 0.01;
+  const places = [0];
+  for (let i = 1; i < boxes.length; i++) places.push(places[i - 1] + (boxes[i - 1].depth + boxes[i].depth) / 2 + AIR);
+  const long = places[places.length - 1];
+  const tight = long ? clamp((last - first) / long, least, 1) : 1;
+  const crowded = tight < 0.99;
+  const spill = Math.max(0, (long * tight - (last - first)) / 2);
+  const along = (i: number) => (places[i] - long / 2) * tight;
+  const restOf = (i: number, selected: number) => along(i) - clamp(along(selected), -spill, spill);
+  const FRONT_Z = 0.62;
+  /** Breite Schachteln bleiben ganz im Bild; vorn wirkt das Fach schmaler. */
+  const edgeOf = (box: Box, chosen: boolean) => Math.min(last + 0.12, width / 2 - box.depth / 2 - (chosen ? 0.32 : 0.1));
   const seats = boxes.map((box, i): Seat => {
     const shade = new T.Mesh(plane, new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, opacity: 0.85 }));
     shade.rotation.x = -Math.PI / 2;
@@ -66,6 +75,10 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
   };
   return {
     boxes,
+    rest: (selected) => {
+      const edge = edgeOf(boxes[selected], true);
+      return { x: clamp(restOf(selected, selected), -edge, edge), z: FRONT_Z };
+    },
     open: () => opened?.p ?? 0,
     refresh: () => opened?.model.refresh(),
     unfold(i, x, page) {
@@ -102,10 +115,12 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         const d = i - selected;
         const side = Math.sign(d);
         // Neben der gewählten rücken die anderen zur Seite, damit sie frei steht.
-        const push = crowded ? side * (APART - gap) * 0.62 * Math.max(0, 1 - (Math.abs(d) - 1) * 0.3) : 0;
+        const push = crowded ? side * (s.box.depth + AIR) * (1 - tight) * 0.62 * Math.max(0, 1 - (Math.abs(d) - 1) * 0.3) : 0;
+        const free = restOf(i, selected) + push;
+        const edge = edgeOf(s.box, !d);
         const goal = {
-          x: clamp(from + i * gap + push, first - 0.12, last + 0.12),
-          z: d ? -0.42 - 0.1 * Math.min(Math.abs(d), 8) : 0.62,
+          x: clamp(free, -edge, edge),
+          z: d ? -0.42 - 0.1 * Math.min(Math.abs(d), 8) : FRONT_Z,
           turn: d ? side * (crowded ? -0.3 : -0.1) : 0.07,
           tilt: d ? -0.1 : -0.02,
           lift: 0,
@@ -120,6 +135,7 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
           if (Math.abs(s[k] - goal[k]) > 0.0008 || Math.abs(s[`v${k}`]) > 0.002) busy = true;
         }
         const { group, tall, lit } = s.box;
+        group.visible = s.shade.visible = Math.abs(free) < last + 1.6;
         group.position.set(s.x, (tall / 2) * Math.cos(s.tilt) + 0.004 + s.lift, s.z);
         group.rotation.set(s.tilt, s.turn - Math.PI / 2, 0, "XYZ");
         lit(s.glow);
