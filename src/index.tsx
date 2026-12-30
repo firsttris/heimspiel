@@ -21,6 +21,7 @@ import { MEDIATHEK_ROUTE, REIHE_ROUTE, startMediathek, stopMediathek } from "./m
 import { STREMIO_ROUTE, setupStremio, startStremio, stopStremio } from "./stremio";
 import { watchLaunchers } from "./steam";
 import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
+import { startYoutube, stopYoutube } from "./youtube";
 
 const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
@@ -180,6 +181,7 @@ export default definePlugin(() => {
   startTv();
   startMediathek();
   startStremio();
+  startYoutube();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
@@ -192,6 +194,7 @@ export default definePlugin(() => {
       stopTv();
       stopMediathek();
       stopStremio();
+      stopYoutube();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },

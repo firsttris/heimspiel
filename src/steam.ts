@@ -39,6 +39,7 @@ const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 
 const LAUFZEIT = /^laufzeit$/i;
 const ESDE = /^(es-de|emulationstation)/i;
+export const YOUTUBE = /^youtube$/i;
 
 export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "films" | "tv" | "media" | "favorites";
 /** Auswahl in den Reitern Stores, Filme & Serien, Live-TV und Mediathek. */
@@ -126,20 +127,22 @@ export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boole
   return sort === "recent" ? isPlayed : undefined;
 }
 
-/** Programme statt Spiele: A öffnet sie sofort. */
-export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && (LAUFZEIT.test(a.display_name) || ESDE.test(a.display_name));
+/** In der Reihenfolge, in der sie oben stehen. */
+const LAUNCHERS = [["laufzeit", LAUFZEIT], ["esde", ESDE], ["youtube", YOUTUBE]] as const;
+export type Launcher = (typeof LAUNCHERS)[number][0];
 
-/** Laufzeit und ES-DE selbst: Programme, die nicht zwischen den Spielen stehen, sondern oben neben den Reitern. */
-export function launchers(): { app: App; kind: "laufzeit" | "esde" }[] {
-  return collection("type-games")
-    .filter(isLauncher)
-    .map((app) => ({ app, kind: LAUFZEIT.test(app.display_name) ? ("laufzeit" as const) : ("esde" as const) }))
-    .sort((a, b) => b.kind.localeCompare(a.kind));
+/** Programme statt Spiele: A öffnet sie sofort. */
+export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && LAUNCHERS.some(([, name]) => name.test(a.display_name));
+
+/** Laufzeit, ES-DE und YouTube: Programme, die nicht zwischen den Spielen stehen, sondern oben neben den Reitern. */
+export function launchers(): { app: App; kind: Launcher }[] {
+  const apps = collection("type-games").filter(isLauncher);
+  return LAUNCHERS.flatMap(([kind, name]) => apps.filter((a) => name.test(a.display_name)).map((app) => ({ app, kind })));
 }
 
 /**
  * Steam legt beim Start die Seite des Eintrags obenauf. Danach soll man dort stehen, wo man gestartet hat:
- * nach Laufzeit oder ES-DE auf der Startseite, nach Filmen, Sendern und Konsolenspielen auf deren Seite.
+ * nach Laufzeit, ES-DE oder YouTube auf der Startseite, nach Filmen, Sendern und Konsolenspielen auf deren Seite.
  */
 export function watchLaunchers(): () => void {
   const sub = SteamClient.GameSessions.RegisterForAppLifetimeNotifications((n: { unAppID: number; bRunning: boolean }) => {

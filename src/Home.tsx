@@ -1,6 +1,6 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
-import { FaGamepad } from "react-icons/fa";
+import { FaGamepad, FaYoutube } from "react-icons/fa";
 
 import { Bar, bar } from "./Bar";
 import { Browse, step, useLayout } from "./Browse";
@@ -129,7 +129,7 @@ export function Home() {
       <Bar views={views} view={view} subs={subs} sub={sub} onShow={show} subsClass={view === "media" ? "hs-mfilters" : ""}>
         {launchers().map(({ app, kind }) => (
           <Focusable key={app.appid} className={`hs-app hs-${kind}`} focusClassName={FOCUSED} noFocusRing onActivate={() => play(app)} onOKActionDescription="Öffnen">
-            <i>{kind === "laufzeit" ? <FaGamepad /> : "ES"}</i>
+            <i>{kind === "laufzeit" ? <FaGamepad /> : kind === "youtube" ? <FaYoutube /> : "ES"}</i>
             <span>{app.display_name} öffnen</span>
           </Focusable>
         ))}

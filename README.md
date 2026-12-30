@@ -22,7 +22,9 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   Bewertungen und Titelmusik kommen von Namarr, falls eingerichtet, sonst von Stremio
 - Im Film: A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
-- Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die zwei Symbole neben den Reitern
+- Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
+- YouTube öffnet das dritte Symbol, sobald [VacuumTube](https://flathub.org/apps/rocks.shy.VacuumTube) da ist
+  (`flatpak install --user flathub rocks.shy.VacuumTube`)
 - L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt den Store oder zwischen Filmen und Serien
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Abschalten: Schnellmenü → Decky → Heimspiel

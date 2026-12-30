@@ -510,6 +510,9 @@ class Plugin:
     async def _call(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
 
+    async def youtube_installed(self) -> bool:
+        return os.path.isdir(os.path.join(HOME, ".local/share/flatpak/app/rocks.shy.VacuumTube"))
+
     async def available(self) -> bool:
         return os.path.exists(LAUFZEIT)
 
