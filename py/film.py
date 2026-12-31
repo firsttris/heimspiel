@@ -350,6 +350,9 @@ class Player:
             event = json.loads(line)
             if event.get("event") == "start-file":
                 self.loading = False
+            elif event.get("event") == "file-loaded" and self.job.get("private"):
+                # Zwischen zwei Folgen soll es offen bleiben.
+                self.send("set_property", "force-window", "yes")
             elif event.get("event") == "client-message" and event.get("args", [None])[0] in ("ende", "pause"):
                 self.press(event["args"][0])
             elif event.get("event") == "property-change" and event.get("data") is not None and not self.loading:
@@ -708,7 +711,9 @@ def command(job: dict) -> list[str]:
     # und auch nicht zu yt-dlp, das sie wieder auf der Kommandozeile bekäme.
     source = ["--idle=once", "--no-terminal", "--ytdl=no"] if job.get("private") else ["--", job["url"]]
     return [
-        *(job.get("player") or ["flatpak", "run", "--user", APP]), "--no-config", "--fs", "--no-osc", "--osd-level=0", "--no-input-default-bindings", "--force-window=immediate",
+        *(job.get("player") or ["flatpak", "run", "--user", APP]), "--no-config", "--fs", "--no-osc", "--osd-level=0", "--no-input-default-bindings",
+        # Das Fenster kommt erst mit dem Film, bis dahin steht das Ladebild. Ohne Datei ginge es bei „yes“ gleich auf.
+        f"--force-window={'no' if job.get('private') else 'yes'}",
         "--vo=gpu-next", "--gpu-api=vulkan", "--hwdec=auto-safe", "--target-colorspace-hint=auto", "--audio-channels=auto-safe",
         # Am Ende stehen bleiben, bis die nächste Folge da ist.
         *(["--keep-open=yes", "--keep-open-pause=no"] if job.get("series") else []),
