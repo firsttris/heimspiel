@@ -28,6 +28,9 @@ const TILT = 0.36;
 /** So lange dreht sie sich, danach steht alles still. */
 const TURN_S = 60;
 const DECAL_PX = 1300;
+/** Die Fahrt bis dicht vor eine Konsole; zurück beginnt sie erst ein Stück davor. */
+const DRIVE_S = 0.75;
+const BACK_FROM = 0.72;
 
 type Spring = <K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) => void;
 export interface Tools {
@@ -45,6 +48,8 @@ export interface Tools {
 export interface Cabinet {
   step: (selected: number, dt: number) => boolean;
   aim: () => void;
+  /** Fährt dicht vor die gewählte oder zurück; `from`: beginnt dort. */
+  drive: (near: boolean, from?: boolean) => void;
   beside: (i: number, dir: number) => number | undefined;
   hit: (ray: T.Raycaster) => number | undefined;
   /** Wo rechts neben der gewählten Platz ist, in Einheiten des Bildes von -1 bis 1; ohne Angabe ist sie noch unterwegs. */
@@ -278,6 +283,11 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     return { x: Math.max(-half + reach + 0.2, -half * 0.46), reach, half };
   };
   let ready = false;
+  /** Wie nah die Kamera ist, und wohin sie fährt. */
+  const near = { k: 0, to: 0 };
+  let chosen = seats[start];
+  const eye = new T.Vector3();
+  const target = new T.Vector3();
   function pose(s: Seat, time: number) {
     const p = clamp(s.p, 0, 1);
     const out = smoother(0.02, 0.72, p);
@@ -298,35 +308,42 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   const height = sun.position.y;
   let time = 0;
   function aim() {
-    camera.position.set(cam.x, cam.y + MIDDLE + HIGH, CABINET_VIEW / SLOPE);
-    camera.lookAt(cam.x * 0.6, cam.y + MIDDLE, 0);
+    const k = smooth(0, 1, near.k);
+    camera.position.set(cam.x, cam.y + MIDDLE + HIGH, CABINET_VIEW / SLOPE).lerp(eye.set(chosen.x * 0.94, cam.y + 1.3, 4.3), k);
+    camera.lookAt(target.set(cam.x * 0.6, cam.y + MIDDLE, 0).lerp(eye.set(chosen.x, cam.y + 0.72, DEEP), k));
     camera.updateMatrixWorld();
     sun.position.y = cam.y + height;
     sun.target.position.y = cam.y;
   }
   return {
     aim,
+    drive(on, from) {
+      near.to = +on;
+      if (from) near.k = BACK_FROM;
+    },
     step(selected, dt) {
       time += dt;
+      chosen = seats[selected];
+      near.k = near.to ? Math.min(1, near.k + dt / DRIVE_S) : Math.max(0, near.k - dt / DRIVE_S);
       const goal = -seats[selected].row * PITCH;
       spring(cam, "y", "vy", goal, 0.45, dt);
       spring(cam, "x", "vx", seats[selected].x * 0.045, 0.6, dt);
-      let busy = Math.abs(cam.y - goal) > 0.001 || Math.abs(cam.vx) > 0.001;
+      let busy = near.k !== near.to || Math.abs(cam.y - goal) > 0.001 || Math.abs(cam.vx) > 0.001;
       const held = seats[selected].p;
       seats.forEach((s, i) => {
         const mine = i === selected;
         // Erst macht die vorige Platz.
         const free = !seats.some((o) => o !== s && o.p > CLEAR + 0.1);
-        spring(s, "q", "vq", mine ? (free ? 1 : PEEK * 0.5) : 0, mine ? 0.32 : 0.2, dt);
+        spring(s, "q", "vq", mine && !near.to ? (free ? 1 : PEEK * 0.5) : 0, mine && !near.to ? 0.32 : 0.2, dt);
         spring(s, "p", "vp", s.q, mine ? 0.32 : 0.2, dt);
         s.rest = mine && s.p > 0.9 ? s.rest + dt : mine ? 0 : s.rest;
-        const bright = 0.62 + 0.53 * smooth(0.1, 0.9, s.p) - 0.2 * (mine ? 0 : smooth(0.3, 1, held)) - (s.row === seats[selected].row ? 0 : 0.16);
+        const bright = 0.62 + 0.53 * smooth(0.1, 0.9, s.p) - 0.2 * (mine ? 0 : smooth(0.3, 1, held)) - (s.row === seats[selected].row ? 0 : 0.16) + (mine ? 0.4 * near.k * (1 - smooth(0.1, 0.9, s.p)) : 0);
         spring(s, "bright", "vbright", bright, 0.25, dt);
         s.glow.value = s.bright;
         pose(s, time);
-        if (Math.abs(s.p - +mine) > 0.0008 || Math.abs(s.vp) > 0.002 || Math.abs(s.vbright) > 0.002 || (mine && s.rest < TURN_S)) busy = true;
+        if (Math.abs(s.p - (mine ? 1 - near.to : 0)) > 0.0008 || Math.abs(s.vp) > 0.002 || Math.abs(s.vbright) > 0.002 || (mine && !near.to && s.rest < TURN_S)) busy = true;
       });
-      ready = held > 0.82;
+      ready = held > 0.82 && near.k < 0.1;
       light.uniforms.focus.value = cam.y + 1;
       light.uniforms.dim.value = 3.6 * smooth(0.3, 1, held);
       aim();

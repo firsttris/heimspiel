@@ -84,6 +84,8 @@ export interface Own {
   scenes?: () => Promise<string[]>;
   open: () => void;
   play: () => void;
+  /** Lädt schon vorher, was beim Öffnen gebraucht wird. */
+  load?: () => Promise<unknown>;
 }
 
 const api = {
@@ -209,6 +211,7 @@ export function consoleApps(): App[] {
       scenes: async () => (await api.scenes(c.id)).map((r) => media("wide", r)),
       open: () => openConsole(c.id),
       play: () => openConsole(c.id),
+      load: () => loadRoms(c.id),
     }),
   );
 }

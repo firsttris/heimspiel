@@ -3,11 +3,16 @@ import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { FOCUSED } from "./common";
-import { engineFor, isStopped, listen, rest, stopRegal } from "./Regal";
+import { engineFor, isStopped, listen, release, stopRegal, way } from "./Regal";
 import { MAKERS } from "./konsolen";
 import type { Held, Regal as Engine, Setup } from "./regal/types";
 import { App, play, statusText } from "./steam";
 import { CSS } from "./styles";
+
+/** So lange fährt die Kamera auf die Konsole zu, bevor ihr Regal erscheint; auf dessen Liste wartet sie höchstens so lange. */
+const DRIVE_MS = 480;
+const LIST_MS = 1500;
+const pause = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
 
 interface Props {
   apps: App[];
@@ -29,14 +34,16 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
   const nav = useRef<any>(null);
   const host = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine>();
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(() => way.inside && !isStopped());
+  const leaving = useRef(false);
   const [held, setHeld] = useState<Held>();
   const at = useRef(Math.max(0, apps.findIndex((a) => a.appid === start)));
   const ids = apps.map((a) => a.appid).join();
 
   useLayoutEffect(() => {
-    const view = host.current?.ownerDocument.defaultView as Setup["view"] | null;
-    if (!view) return;
+    const place = host.current;
+    const view = place?.ownerDocument.defaultView as Setup["view"] | null;
+    if (!place || !view) return;
     let made: Engine | undefined;
     let alive = true;
     const fail = (e: unknown) => {
@@ -48,21 +55,20 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
     const lost = () => void (isStopped() || fail("Grafik verloren"));
     const resize = () => made?.resize();
     listen(setHeld);
+    way.inside = way.moving = false;
     engineFor(view).then((e) => {
       if (!alive) return;
       made = e;
       e.canvas.addEventListener("webglcontextlost", lost);
-      host.current?.prepend(e.canvas);
+      place.prepend(e.canvas);
       setEngine(e);
     }, fail);
     view.addEventListener("resize", resize);
     return () => {
       alive = false;
-      listen();
       view.removeEventListener("resize", resize);
       made?.canvas.removeEventListener("webglcontextlost", lost);
-      made?.canvas.remove();
-      rest();
+      release(setHeld, place, made?.canvas);
     };
   }, []);
   useEffect(() => {
@@ -85,7 +91,21 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
   }, []);
   useContent(() => nav.current?.TakeFocus?.());
 
+  const enter = async () => {
+    const app = apps[at.current];
+    if (!app || leaving.current) return;
+    leaving.current = true;
+    engine?.approach(true);
+    await Promise.all([pause(DRIVE_MS), Promise.race([app.own!.load?.().catch(() => undefined), pause(LIST_MS)])]);
+    way.inside = way.moving = true;
+    play(app);
+    // Sind wir dann noch hier, ging etwas schief.
+    await pause(3000);
+    way.moving = leaving.current = false;
+    if (host.current) engine?.approach(false);
+  };
   const go = (i: number | undefined) => {
+    if (leaving.current) return;
     if (i === undefined || !apps[i]) return;
     at.current = i;
     onPick(apps[i].appid);
@@ -112,7 +132,7 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
           className="hs-regal"
           focusClassName={FOCUSED}
           noFocusRing
-          onActivate={() => apps[at.current] && play(apps[at.current])}
+          onActivate={() => void enter()}
           onOKActionDescription="Öffnen"
           onGamepadDirection={onDirection}
           onGamepadFocus={() => void (bar.held = false)}

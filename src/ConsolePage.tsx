@@ -7,19 +7,23 @@ import { GamePage } from "./GamePage";
 import { LAYOUT_LABELS } from "./Items";
 import type { Info } from "./info";
 import { Rom, RomSort, allConsoles, isRomRunning, launchRom, loadRoms, place, romApp, romApps, romInfo, setRomFavorite, useKonsolen } from "./konsolen";
+import { way } from "./Regal";
 import { App, playtime } from "./steam";
 
 /** Je Konsole: Sortierung und zuletzt gewähltes Spiel, für die Rückkehr aus einem Spiel. */
 const memory = new Map<string, { sort: RomSort; appid?: number }>();
 const remembered = (id: string) => memory.get(id) ?? memory.set(id, { sort: "favorites" }).get(id)!;
 
+const FROM_CABINET = ["regal", "grid", "list"] as const;
 const isFront = (a: App) => !!a.own?.front;
 
 /** Die Spiele einer Konsole. */
 export function ConsolePage() {
   const [id, setId] = useState(place.console ?? "");
   const [sort, setSort] = useState<RomSort>(remembered(id).sort);
-  const [layout, toggleLayout, nextLayout] = useLayout("konsolenspiele", SHELVED);
+  // Aus der Vitrine fährt man in ein Regal; welche Ansicht man dort will, merkt es sich getrennt.
+  const [inside] = useState(way.inside);
+  const [layout, toggleLayout, nextLayout] = useLayout(inside ? "vitrinenspiele" : "konsolenspiele", inside ? FROM_CABINET : SHELVED);
   const { version, error } = useKonsolen();
   const apps = useMemo(() => romApps(id, sort), [id, sort, version]);
   const now = allConsoles().find((c) => c.id === id);
