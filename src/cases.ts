@@ -8,22 +8,31 @@ const BLURAY: Case = { plastic: "#153f88", mark: "BLU-RAY", word: "BLU-RAY", hei
 /** Die meisten DVD-Hüllen sind schwarz, manche grau und durchscheinend, wenige weiß, rot oder orange. */
 const PLASTICS = ["#17171a", "#17171a", "#17171a", "#17171a", "#17171a", "#8b9096", "#8b9096", "#8b9096", "#cfcfcc", "#a8161c", "#d9601a"];
 
-/** Filme: ältere meist auf DVD, neuere meist auf Blu-ray, Ultra HD immer in Schwarz. */
+/** Nach der Qualität der Datei: 4K, Blu-ray ab 720p, sonst DVD. Ohne Angabe bleibt sie offen. */
+const discOf = (quality?: string | null) => {
+  const lines = quality === "4K" ? 2160 : parseInt(quality ?? "");
+  return lines ? (lines >= 2160 ? "4K" : lines >= 720 ? "blu" : "dvd") : undefined;
+};
+const ULTRA = { ...BLURAY, plastic: "#141416", mark: "4K", word: "ULTRA HD" };
+/** Filme: Ist die Qualität nicht bekannt, stehen ältere meist auf DVD, neuere meist auf Blu-ray. */
 export function filmCase(name: string, year?: number | null, quality?: string): Case {
   const n = hash(name);
   const width = 0.19 + ((n >>> 4) % 4) * 0.011;
-  if (quality === "4K") return { ...BLURAY, plastic: "#141416", mark: "4K", word: "ULTRA HD", width };
-  const modern = (n >>> 8) % 10 < ((year ?? 0) >= 2007 ? 7 : 2);
+  const disc = discOf(quality);
+  if (disc === "4K") return { ...ULTRA, width };
+  const modern = disc ? disc === "blu" : (n >>> 8) % 10 < ((year ?? 0) >= 2007 ? 7 : 2);
   return modern ? { ...BLURAY, width } : { ...DVD, plastic: PLASTICS[(n >>> 12) % PLASTICS.length], width };
 }
 /** Serien: ein Schuber, umso dicker, je mehr Staffeln darin stecken; neuere öfter auf Blu-ray. */
-export function seriesCase(name: string, seasons: number, year?: number | null): Case {
+export function seriesCase(name: string, seasons: number, year?: number | null, quality?: string | null): Case {
   const n = hash(name);
   const width = Math.min(0.62, 0.25 + seasons * 0.04);
-  return (n >>> 8) % 10 < ((year ?? 0) >= 2010 ? 4 : 1) ? { ...BLURAY, width } : { ...DVD, plastic: PLASTICS[(n >>> 12) % PLASTICS.length], width };
+  const disc = discOf(quality);
+  if (disc === "4K") return { ...ULTRA, width };
+  return (disc ? disc === "blu" : (n >>> 8) % 10 < ((year ?? 0) >= 2010 ? 4 : 1)) ? { ...BLURAY, width } : { ...DVD, plastic: PLASTICS[(n >>> 12) % PLASTICS.length], width };
 }
 /** Eine einzelne Staffel, passend zum Schuber. */
-export const seasonCase = (name: string, year?: number | null): Case => ({ ...seriesCase(name, 1, year), width: 0.3 });
+export const seasonCase = (name: string, year?: number | null, quality?: string | null): Case => ({ ...seriesCase(name, 1, year, quality), width: 0.3 });
 
 /** Was im Regal steht, ohne das, was sich aus dem Titel selbst ergibt. */
 export type Shelved = Omit<Item, "id" | "name" | "group" | "small" | "large"> & Partial<Pick<Item, "small" | "large">>;

@@ -60,6 +60,7 @@ const SLOTS: Record<string, Slot> = {
   "3do": { at: [-0.02, 0.53, 0.38], wide: 1.18, deep: 1, laid: true, slide: 1.24, lamp: [0.72, 0.325, 1.06], color: AMBER },
   pc: { at: [0, 2.075, 0.4], wide: 1.18, deep: 1, laid: true, slide: 1.2, small: 0.95, lamp: [0.62, 2.39, 0.86], color: BLUE },
   bluray: { at: [-0.42, 0.35, 0.27], wide: 1.18, deep: 1, laid: true, slide: 1.2, lamp: [-1.32, 0.135, 0.92], color: BLUE },
+  dvd: { at: [-0.42, 0.35, 0.27], wide: 1.18, deep: 1, laid: true, slide: 1.2, lamp: [-1.32, 0.135, 0.92], color: GREEN },
   wii: { at: wii(0.082, 0.8, 0.98), small: 0.9, wide: 1.08, deep: 1.05, pose: WII.clone().multiply(new T.Quaternion().setFromAxisAngle(Y, Math.PI / 2)), way: new T.Vector3(0, 0, 1).applyQuaternion(WII), lamp: wii(-0.185, 1.385, 1.03), color: GREEN },
   wiiu: { at: [1.13, 0.355, 0.45], wide: 0.82, deep: 1.05, flat: true, lamp: [0.7, 0.2, 0.45], color: BLUE },
   ps3: { at: [1.02, 0.468, 1.31], wide: 0.98, deep: 1.05, flat: true, lamp: [1.48, 0.345, 1.29], color: BLUE },
