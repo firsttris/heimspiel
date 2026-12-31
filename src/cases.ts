@@ -43,7 +43,6 @@ export const gameCase = (name: string, from: Source | "steam"): Case => ({ ...GA
 const KEEP = { band: 0.1, foot: 0.03 };
 const JEWEL = { height: 1.52, width: 0.15, band: 0.025, foot: 0.025 };
 const CARD = { plastic: "#191715", card: true, holds: "module" as const, band: 0, foot: 0, side: 0.004 };
-const MODULE = { holds: "module" as const, width: 0.17, band: 0.2, foot: 0.1, side: 0.11 };
 const ARCADE = { ...KEEP, plastic: "#1a1a1d", mark: "ARCADE", word: "ARCADE", height: 1.84, width: 0.19 };
 const CONSOLES: Record<string, Omit<Case, "depth">> = {
   arcade: ARCADE, consolearcade: ARCADE, fba: ARCADE, fbneo: ARCADE, mame: ARCADE,
@@ -59,9 +58,9 @@ const CONSOLES: Record<string, Omit<Case, "depth">> = {
   gc: { ...KEEP, band: 0.035, plastic: "#17171a", mark: "GAMECUBE", height: 1.9, width: 0.16 },
   nds: { ...JEWEL, holds: "card", plastic: "#25262b", mark: "DS", height: 1.48, width: 0.18 },
   n3ds: { ...JEWEL, holds: "card", plastic: "#e2e4e6", mark: "3DS", height: 1.48, width: 0.16 },
-  gb: { ...MODULE, plastic: "#8d8d8b", word: "GAME BOY", height: 1.5 },
-  gbc: { ...MODULE, plastic: "#4c3a8c", word: "GAME BOY COLOR", height: 1.5 },
-  gba: { ...MODULE, plastic: "#33343b", word: "GAME BOY ADVANCE", height: 1.4 },
+  gb: { ...CARD, mark: "GAME BOY", height: 1.36, width: 0.21 },
+  gbc: { ...CARD, mark: "GB COLOR", height: 1.36, width: 0.21 },
+  gba: { ...CARD, mark: "GBA", height: 1.36, width: 0.21 },
   nes: { ...CARD, mark: "NES", height: 1.78, width: 0.24 },
   snes: { ...CARD, mark: "SNES", height: 1.2, width: 0.27 },
   n64: { ...CARD, mark: "N64", height: 1.2, width: 0.27 },
@@ -83,5 +82,5 @@ export function consoleCase(system: string, name: string, ratio: number, color =
   // Zur Switch 2 gibt es oft nur Querformate, ihre Hülle ist trotzdem hochkant.
   const shape = system === "switch2" ? 0.62 : ratio;
   const depth = (known.height - known.band - known.foot) * shape + 2 * (known.side ?? 0.025);
-  return { ...known, discless: true, depth: Math.min(DEEPEST, depth), width: known.width + ((hash(name) >>> 4) % 3) * 0.004 };
+  return { ...known, module: known.holds === "module" ? system : undefined, discless: true, depth: Math.min(DEEPEST, depth), width: known.width + ((hash(name) >>> 4) % 3) * 0.004 };
 }

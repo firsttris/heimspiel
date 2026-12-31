@@ -383,6 +383,45 @@ export function gameCard(g: Ctx, lit: Picture, gloss: Picture, picture?: Picture
   g.globalCompositeOperation = "source-over";
 }
 
+/** Der Aufkleber eines Moduls: das Cover, auf einer Diskette nur ein schmaler Streifen davon über dem Titel. */
+export function sticker(g: Ctx, kind: string, title: string, picture?: Picture) {
+  const { width: w, height: h } = g.canvas;
+  const disk = kind === "dos";
+  const high = disk ? h * 0.42 : h;
+  g.save();
+  g.clearRect(0, 0, w, h);
+  g.beginPath();
+  g.roundRect(0, 0, w, h, w * 0.025);
+  g.clip();
+  g.fillStyle = disk ? "#efece4" : "#2b2b31";
+  g.fillRect(0, 0, w, h);
+  if (picture) {
+    const s = Math.max(w / picture.width, high / picture.height);
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, w, high);
+    g.clip();
+    g.imageSmoothingQuality = "high";
+    g.drawImage(picture, (w - picture.width * s) / 2, (high - picture.height * s) * 0.24, picture.width * s, picture.height * s);
+    g.restore();
+  }
+  if (disk) {
+    g.fillStyle = "#1f4f9c";
+    g.fillRect(0, high, w, h * 0.02);
+    g.fillStyle = "#1d1c1a";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    let size = 120;
+    do g.font = `${(size -= 4)}px ${face("Bebas")}, 'Noto Sans'`;
+    while (size > 50 && g.measureText(title.toUpperCase()).width > w * 0.88);
+    g.fillText(title.toUpperCase(), w / 2, h * 0.63, w * 0.88);
+    g.font = `600 44px ${face("Barlow")}`;
+    g.fillStyle = "#6b665d";
+    g.fillText("DISK 1  ·  MS-DOS  ·  1.44 MB", w / 2, h * 0.84);
+  }
+  g.restore();
+}
+
 /** Halbmesser auf der Scheibe, vom ganzen: Loch, Beginn des Spiegelrings und des Drucks. */
 export const HOLE = 0.128;
 const MIRROR = 0.298;

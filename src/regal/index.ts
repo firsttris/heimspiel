@@ -3,12 +3,14 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { type Light, loadLight } from "./light";
-import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
+import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
 import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
-import { type Inside, type Kind, insideOf, unfold } from "./unfold";
+import { type Model, drawing, loadModel } from "./modelle";
+import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
 import type { Exhibit, Item, Options, Regal, Setup } from "./types";
-import { CABINET_VIEW, type Cabinet, createCabinet } from "./vitrine";
+import { unpack, unpacked } from "./unpack";
+import { CABINET_VIEW, type Cabinet, createCabinet, grainMap, plastic as plastic3d } from "./vitrine";
 
 /** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
 const framing = (view: number, rest: { high: number; middle: number; lift: number; follow: number; rim: number; spinePx: number }) => ({ ...rest, view, distance: view / SLOPE });
@@ -21,6 +23,10 @@ const TURN = -1.27;
 /** Bildpunkte je Einheit auf der gehaltenen Hülle. */
 const HELD_PX = 400;
 const COVER_PX = 900;
+/** So nah vor der Kamera bekommt ein Modul weniger Licht als eine Konsole in der Vitrine. */
+const CLOSE_UP = 0.66;
+/** Breite des Aufklebers auf einem Modul. */
+const LABEL_PX = 1024;
 /** Platz neben der aufgeklappten Hülle. */
 const SIDE = 2.0;
 /** So viel bleibt daneben und am Rand mindestens frei. */
@@ -625,9 +631,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const fibers = context(256, 256);
   grain(fibers);
   const insides = new Map<string, Promise<Inside>>();
+  const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
+  const loose = async () => {
+    const [lit, gloss] = await pair("heft-lose");
+    if (!lit || !gloss) throw new Error("Bilder des Hefts fehlen");
+    return [lit, gloss] as [Picture, Picture];
+  };
   const inside = (kind: Kind) => {
     const load = async (): Promise<Inside> => {
-      const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
       const [tray, lid, clip, paper, disc, card] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), pair("heft"), picture([`${base}/scheibe-glanz.webp`]), kind === "switch" ? pair("karte") : undefined]);
       if (![...tray, ...lid, ...clip, ...paper, ...(card ?? []), disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
       const g = context(900, 900);
@@ -639,6 +650,69 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     known.catch(() => insides.delete(kind));
     return known;
   };
+  /** Module: das Netz nur einmal laden, der Aufkleber ist jedes Mal ein anderer. */
+  const models = new Map<string, Promise<Model>>();
+  const model = (name: string) => {
+    const known = models.get(name) ?? loadModel(view, `${base}/modul-${name}.bin`);
+    models.set(name, known);
+    known.catch(() => models.delete(name));
+    return known;
+  };
+  let grained: T.Texture | undefined;
+  function module(name: string, cover: () => Picture | undefined, title: string): Cartridge {
+    const group = new T.Group();
+    const glow = { value: 1 };
+    const inks: T.MeshStandardMaterial[] = [];
+    const owned: { dispose: () => void }[] = [];
+    let gone = false;
+    let paint = () => {};
+    const ready = model(name).then((m) => {
+      if (gone || closed) return m.size;
+      const skin = plastic3d(light, (grained ??= grainMap()), m.half, glow, 0.3);
+      const solid = new T.Mesh(m.body, skin);
+      solid.scale.setScalar(m.half);
+      solid.renderOrder = 9;
+      owned.push(skin);
+      group.add(solid);
+      const jobs = m.prints.flatMap((p) => {
+        const wide = p.name === "label" ? LABEL_PX : 512;
+        const g = context(wide, Math.round(wide / p.ratio));
+        const map = colored(g);
+        map.anisotropy = 16;
+        const ink = new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.34, envMap: light.studio, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const o = new T.Mesh(p.shape, ink);
+        o.renderOrder = 10;
+        group.add(o);
+        inks.push(ink);
+        owned.push(map, ink);
+        const draw = p.name === "label" ? () => sticker(g, name, title, cover()) : () => drawing(name, p)?.draw(g, g.canvas.width, g.canvas.height);
+        return [() => { draw(); map.needsUpdate = true; }];
+      });
+      paint = () => jobs.forEach((f) => f());
+      paint();
+      wake();
+      return m.size;
+    });
+    ready.catch((e: unknown) => console.error("[heimspiel] Modul", e));
+    return {
+      group, ready,
+      lit(k) {
+        glow.value = k * CLOSE_UP;
+        for (const m of inks) m.color.setScalar(k);
+      },
+      refresh: () => paint(),
+      dispose() {
+        gone = true;
+        group.removeFromParent();
+        owned.forEach((x) => x.dispose());
+      },
+    };
+  }
+  /** Schon laden, was gleich aufgeht. */
+  function prepare(box: Item["case"]) {
+    void (box.card ? loose() : inside(insideOf(box))).catch(() => undefined);
+    if (box.module) void model(box.module).catch(() => undefined);
+  }
   /** Alles, woraus eine Hülle zum Anfassen besteht; das Cover zeigt nach rechts. */
   function makeCase(it: Pick<Case3d, "n" | "tall"> & Item, px: number) {
     const { width: w, depth: d, band, foot } = it.case;
@@ -730,6 +804,37 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       m.color.setScalar(0.95 + 0.05 * lit);
     }
   }
+  function unfolded(x: Item, tall: number, parts: Parts, cover: () => Picture | undefined) {
+    const kit = { plane, context, colored, inside, loose, module, wake, fibers: fibers.canvas };
+    return x.case.card ? unpack(kit, x, tall, parts.prints, parts.body, cover, () => still) : unfold(kit, x, tall, parts.prints[0], parts.body, parts.label, cover, () => still);
+  }
+  /** Beim ersten Mal übersetzt die Grafikkarte Pappe, Heft und Modul. Eine Hülle je Art macht das vorab, unsichtbar, und bleibt, damit es übersetzt bleibt. */
+  const warmed = new Map<string, () => void>();
+  let warming = 0;
+  function warm(it: Case3d) {
+    view.clearTimeout(warming);
+    const { case: c } = it;
+    const key = `${c.card ? "card" : insideOf(c)}|${c.module ?? ""}`;
+    if (warmed.has(key)) return;
+    warming = view.setTimeout(async () => {
+      warmed.set(key, () => undefined);
+      try {
+        await Promise.all([c.card ? loose() : inside(insideOf(c)), c.module && model(c.module)]);
+        if (closed) return;
+        const parts = makeCase(it, 256);
+        const made = unfolded(it, it.tall, parts, () => undefined);
+        warmed.set(key, () => {
+          made.dispose();
+          scrapCase(parts);
+        });
+        // Schale und Modul hängen sich erst ein, wenn ihre Dateien da sind.
+        await new Promise((done) => view.setTimeout(done, 60));
+        if (!closed) await renderer.compileAsync(made.group, camera, scene);
+      } catch {
+        warmed.delete(key);
+      }
+    }, 400);
+  }
   function openStage(at: number) {
     build([]);
     const mine = shelf;
@@ -749,13 +854,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         if (p && !closed && shelf === mine) stage?.refresh();
       });
       return {
-        group: parts.group, tall, lit, depth: x.case.depth, wide: x.case.width,
-        unfold: () => unfold({ plane, context, colored, inside, wake, fibers: fibers.canvas }, x, tall, parts.prints[0], parts.body, parts.label, () => whole, () => still),
+        group: parts.group, tall, lit, depth: x.case.depth, wide: x.case.width, across: x.case.card ? unpacked(x.case, tall).across : 2 * x.case.depth,
+        unfold: () => unfolded(x, tall, parts, () => whole),
         dispose: () => scrapCase(parts),
       };
     });
     // Schon jetzt laden, dann klappt die erste Hülle ohne Haken auf.
-    for (const x of seasons) void inside(insideOf(x.case)).catch(() => undefined);
+    for (const x of seasons) prepare(x.case);
     selected = clamp(at, 0, boxes.length - 1);
     stage = createStage(shelf, boxes, width, plane, shadow, spring, selected);
     Object.assign(cam, { x: 0, mx: 0, y: STAGE_MIDDLE, my: STAGE_MIDDLE, z: 2.2, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
@@ -941,7 +1046,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     reported = h.i;
     // Schon jetzt laden, dann klappt sie ohne Haken auf.
     const { case: box } = items[h.i];
-    if (box.holds !== "module") void inside(insideOf(box)).catch(() => undefined);
+    prepare(box);
+    warm(items[h.i]);
     const at = (x: number, z = pullOf(items[h.i])) => (point.set(x, cam.y, z).project(camera).x * 0.5 + 0.5) * canvas.clientWidth;
     const reach = (items[h.i].case.depth / 1.32) * 0.86;
     const last = items[items.length - 1];
@@ -1358,15 +1464,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     release: () => void (passing && items.length && pull()),
     unfold(page) {
       if (!stage) return;
-      const { depth } = stage.boxes[selected];
+      const { depth, across } = stage.boxes[selected];
       // Links die offene Hülle, rechts daneben, was es zur Folge zu sagen gibt; auf breiten Bildschirmen beides zur Mitte.
       // Breite Hüllen stehen etwas weiter hinten, damit daneben noch Platz ist.
-      const near = Math.min(NEAR, (STAGE_VIEW - (2 * depth + LEAST) / camera.aspect) / SLOPE);
+      const near = Math.min(NEAR, (STAGE_VIEW - (across + LEAST) / camera.aspect) / SLOPE);
       const wide = (STAGE_VIEW - near * SLOPE) * camera.aspect;
-      const left = Math.max(0.16, (wide - 2 * depth - SIDE) / 2);
-      stage.unfold(selected, left + 1.5 * depth - wide / 2, near, page, flight ? (flight.sleeve ? 0.42 : 0.1) : 0);
+      const left = Math.max(0.16, (wide - across - SIDE) / 2);
+      stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? 0.42 : 0.1) : 0);
       const px = canvas.clientWidth / wide;
-      onHeld(page ? { id: selected, left: left * px, right: (left + 2 * depth) * px } : { id: selected, left: 0, right: 0 });
+      onHeld(page ? { id: selected, left: left * px, right: (left + across) * px } : { id: selected, left: 0, right: 0 });
       wake();
     },
     beside(i, dir) {
@@ -1406,12 +1512,16 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       closeShowroom();
       view.clearTimeout(settle);
       clear();
+      view.clearTimeout(warming);
+      warmed.forEach((f) => f());
       free.forEach(scrap);
       light.dispose();
       shadow.dispose();
       plane.dispose();
       box.dispose();
       rounded.dispose();
+      grained?.dispose();
+      for (const m of models.values()) void m.then(({ body, prints }) => [body, ...prints.map((p) => p.shape)].forEach((x) => x.dispose()), () => undefined);
       pictures.clear();
       renderer.dispose();
       // Der Speicher der Grafikkarte gehört danach wieder dem Spiel.

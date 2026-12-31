@@ -58,6 +58,6 @@ async function gameInside(app: App): Promise<Inside> {
 /** Was beim Aufklappen erscheint; ohne Angabe öffnet sich gleich die Seite. */
 export function insideOf(app: App): (() => Promise<Inside>) | undefined {
   if (app.own?.inside) return app.own.inside;
-  if (app.own?.direct || !isShelved(app) || shelfOf(app)?.case.holds === "module") return undefined;
+  if (app.own?.direct || !isShelved(app)) return undefined;
   return () => gameInside(app);
 }

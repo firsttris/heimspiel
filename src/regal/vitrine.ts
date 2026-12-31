@@ -74,7 +74,7 @@ interface Seat {
 }
 
 /** Feine Narbung, wie sie gegossener Kunststoff hat. */
-function grainMap(): T.DataTexture {
+export function grainMap(): T.DataTexture {
   const n = 256;
   const raw = Float32Array.from({ length: n * n }, () => Math.random());
   const at = (x: number, y: number) => raw[((y + n) % n) * n + ((x + n) % n)];
@@ -99,16 +99,16 @@ function grainMap(): T.DataTexture {
   return t;
 }
 
-/** Farbe, Rauheit und Schatten stehen in den Eckpunkten. */
-function plastic(light: Light, grain: T.Texture, half: number, glow: T.IUniform<number>): T.MeshStandardMaterial {
+/** Farbe, Rauheit und Schatten stehen in den Eckpunkten; `bumps`: wie stark die Narbung ist, aus der Nähe weniger. */
+export function plastic(light: Light, grain: T.Texture, half: number, glow: T.IUniform<number>, bumps = 1): T.MeshStandardMaterial {
   const m = new T.MeshStandardMaterial({ envMap: light.studio, envMapIntensity: 1.5 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { grain: { value: grain }, glow, half_: { value: half } });
+    Object.assign(s.uniforms, { grain: { value: grain }, glow, half_: { value: half }, bumps: { value: bumps } });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 tint, skin; uniform float half_; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTint = tint; vSkin = skin.xy; vAt = position * half_; vFace = normal;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D grain; uniform float glow; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D grain; uniform float glow, bumps; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
       .replace("#include <color_fragment>", "diffuseColor.rgb = pow(vTint.rgb, vec3(2.2));")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vSkin.x;")
       .replace("#include <normal_fragment_maps>", `
@@ -116,7 +116,7 @@ function plastic(light: Light, grain: T.Texture, half: number, glow: T.IUniform<
         vec3 q = vAt / .5;
         vec2 gx = texture2D(grain, q.zy).xy - .5, gy = texture2D(grain, q.xz).xy - .5, gz = texture2D(grain, q.xy).xy - .5;
         vec3 bump = vec3(0., gx.y, gx.x) * side.x + vec3(gy.x, 0., gy.y) * side.y + vec3(gz.x, gz.y, 0.) * side.z;
-        normal = normalize(normal + mat3(viewMatrix) * bump * .55 * vSkin.y);`)
+        normal = normalize(normal + mat3(viewMatrix) * bump * .55 * bumps * vSkin.y);`)
       .replace("#include <aomap_fragment>", `
         float shut = vTint.a * vTint.a * (1.6 - .6 * vTint.a);
         reflectedLight.indirectDiffuse *= shut;

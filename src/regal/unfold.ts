@@ -2,6 +2,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
+import type { Model } from "./modelle";
 import { type Ctx, type Picture, HOLE, PRINT, booklet, disc, gameCard, molded } from "./print";
 import type { Item, Page } from "./types";
 
@@ -16,24 +17,45 @@ export interface Kit {
   colored: (g: Ctx) => T.CanvasTexture;
   /** Die gerechneten Bilder vom Inneren einer Hülle, je Licht und Glanz. */
   inside: (kind: Kind) => Promise<Inside>;
+  /** Papier eines Hefts, das nicht in Klammern steckt. */
+  loose: () => Promise<Pair>;
+  /** Ein Modul, fertig beklebt; `picture` liefert das Cover. */
+  module: (name: string, picture: () => Picture | undefined, title: string) => Cartridge;
   /** Körnung des Papiers. */
   fibers: HTMLCanvasElement;
   wake: () => void;
 }
+export interface Cartridge {
+  group: T.Group;
+  /** Kommt, sobald das Modell geladen ist. */
+  ready: Promise<Model["size"]>;
+  /** 0 dunkel, 1 im vollen Licht. */
+  lit: (k: number) => void;
+  /** Das Cover ist erst jetzt angekommen. */
+  refresh: () => void;
+  dispose: () => void;
+}
 /** Höhe zu Breite der gerechneten Schalen. */
 const SHAPES = { cd: 1, dvd: 1.439, blu: 1.479, spiel: 1.546 };
-export type Kind = keyof typeof SHAPES | "switch";
+export type Kind = keyof typeof SHAPES | "switch" | "modul";
 /** Die Schale, die der Form am nächsten kommt. */
 export function insideOf(c: Item["case"]): Kind {
   if (c.holds === "card") return "switch";
+  if (c.holds === "module" && !c.card) return "modul";
   const off = (k: Kind) => Math.abs(SHAPES[k as keyof typeof SHAPES] - c.height / c.depth);
   return (Object.keys(SHAPES) as Kind[]).reduce((a, b) => (off(b) < off(a) ? b : a));
 }
 /** Wo die Spielkarte in der gerechneten Schale steckt, siehe tools/regal/schale.py. */
 const SLOT = { w: 0.38 / 1.32, h: 0.56 / 2.117, y: 0.42 / 2.117 };
+/** Wo das Modul in seiner Schale liegt. */
+const BED = { w: 1.13 / 1.32, y: 0.06 / 1.9 };
 export interface Unfolded {
   /** Die Scheibenhälfte steht in der Mitte der Gruppe, x zeigt nach rechts, z nach vorn. */
   group: T.Group;
+  /** Breite, die alles zusammen braucht. */
+  across: number;
+  /** Dauer des Aufklappens im Verhältnis zu einer gewöhnlichen Hülle. */
+  pace?: [open: number, close: number];
   /** 0 zu, 1 offen. */
   set: (open: number) => void;
   write: (page: Page) => void;
@@ -77,6 +99,7 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   const top = kit.context(1024, bed.canvas.height);
   const clip = kit.context(200, 300);
   const small = item.case.holds === "card";
+  const cartridge = item.case.holds === "module" && item.case.module ? kit.module(item.case.module, picture, item.name) : undefined;
   const round = small ? kit.context(512, Math.round((512 * 0.56) / 0.38)) : kit.context(900, 900);
   const shine = small ? kit.context(1, 1) : kit.context(900, 900);
   const wide = d * 0.9;
@@ -88,7 +111,8 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   }
   let card: Pair | undefined;
   const print = () => {
-    if (!small) disc(round, item, picture());
+    if (cartridge) cartridge.refresh();
+    else if (!small) disc(round, item, picture());
     else if (card) gameCard(round, card[0], card[1], picture());
   };
   print();
@@ -99,12 +123,12 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   const materials = [trayed, lidded, clipped, printed, glared, paper];
   void kit.inside(insideOf(item.case)).then((p) => {
     if (gone) return;
-    molded(bed, item.case.plastic, p.tray[0], p.tray[1], !small);
+    molded(bed, item.case.plastic, p.tray[0], p.tray[1], !small && !cartridge);
     molded(top, item.case.plastic, p.lid[0], p.lid[1]);
     molded(clip, item.case.plastic, p.clip[0], p.clip[1]);
     card = p.card;
     if (small) print();
-    else shine.drawImage(p.glare, 0, 0);
+    else if (!cartridge) shine.drawImage(p.glare, 0, 0);
     textures.slice(0, 5).forEach((t) => (t.needsUpdate = true));
     relief = p.paper;
     if (last) write(last);
@@ -122,15 +146,22 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   }
   // Die Scheibe: unten der Druck, der sich dreht, darüber der Glanz, der stehen bleibt.
   const r = (0.6 * d) / 1.32;
-  const rings = small ? [] : [new T.RingGeometry(r * PRINT, r * 0.985, 128), new T.RingGeometry(r * HOLE, r, 128)];
-  const [plate] = small ? [flat(group, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)] : rings.map((ring, i) => {
+  const rings = small || cartridge ? [] : [new T.RingGeometry(r * PRINT, r * 0.985, 128), new T.RingGeometry(r * HOLE, r, 128)];
+  const [plate]: (T.Mesh | undefined)[] = small ? [flat(group, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)] : rings.map((ring, i) => {
     const o = new T.Mesh(ring, i ? glared : printed);
     o.position.z = 0.014 + i * 0.002;
     o.renderOrder = 8 + i;
     group.add(o);
     return o;
   });
-  if (small) plate.position.y = SLOT.y * tall;
+  if (small && plate) plate.position.y = SLOT.y * tall;
+  /** Das Modul liegt im Schacht, zur Hälfte versenkt. */
+  const lay = (out: number) => cartridge?.group.position.set(0, BED.y * tall + 0.1 * out, 0.045 + 0.3 * out);
+  if (cartridge) {
+    lay(0);
+    group.add(cartridge.group);
+    void cartridge.ready.then(([wide]) => cartridge.group.scale.setScalar((BED.w * d * 0.985) / wide), () => undefined);
+  }
   let turned = 0;
 
   const write = (page: Page) => {
@@ -141,9 +172,11 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
 
   return {
     group,
+    across: 2 * d,
     set(open) {
       lid.rotation.y = -WIDE_OPEN * open;
-      if (!small) plate.rotation.z = 1.3 * (1 - open) - turned;
+      cartridge?.lit(0.3 + 0.7 * open);
+      if (plate && !small) plate.rotation.z = 1.3 * (1 - open) - turned;
       // Zu liegt innen alles im Dunkeln.
       for (const m of materials) m.color.setScalar((0.3 + 0.7 * open) * (m === paper ? 0.93 : 1));
     },
@@ -155,11 +188,13 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
     },
     spin(by, out) {
       turned += by;
-      if (small) plate.position.set(0, SLOT.y * tall + 0.2 * out * tall, 0.012 + 0.22 * out);
+      lay(out);
+      if (small && plate) plate.position.set(0, SLOT.y * tall + 0.2 * out * tall, 0.012 + 0.22 * out);
     },
     dispose() {
       gone = true;
       group.removeFromParent();
+      cartridge?.dispose();
       [shell, ...rings, ...materials, ...textures].forEach((x) => x.dispose());
     },
   };

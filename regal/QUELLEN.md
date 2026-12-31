@@ -7,6 +7,7 @@
   gerechnet, `blender -b -P tools/regal/schale.py -- 64 regal schale dvd` und so weiter
 - **Konsolen** (`konsole-*.bin`): selbst modelliert und mit Blender gerechnet, `blender -b -P tools/regal/konsole.py -- regal snes` und so
   weiter. Die Schriftzüge der Hersteller liegen nicht bei, sie kommen auf dem Gerät aus dem Theme von ES-DE
+- **Module** (`modul-*.bin`): ebenso, `blender -b -P tools/regal/konsole.py -- regal modul/n64`; auf dem Aufkleber erscheint das Cover vom Gerät
 - **Schriften** (`schriften/`): Anton, Barlow Condensed, Bebas Neue, Cinzel, Fredoka, Montserrat, Orbitron, Oswald, Playfair Display
   und Special Elite, von [Google Fonts](https://fonts.google.com). Alle stehen unter der SIL Open Font License, Special Elite unter der Apache License 2.0
 - **3D-Bibliothek**: [Three.js](https://threejs.org), MIT, wird beim Bauen eingebunden
