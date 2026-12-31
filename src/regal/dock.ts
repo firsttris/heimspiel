@@ -24,6 +24,8 @@ interface Slot {
   way?: T.Vector3;
   /** Kleiner als sonst, damit alles im Bild bleibt. */
   small?: number;
+  /** Höher als sonst, wenn die Lade tief sitzt. */
+  lift?: number;
   lamp?: Three;
   color?: string;
 }
@@ -58,9 +60,11 @@ const SLOTS: Record<string, Slot> = {
   segacd: { at: [1.05, 0.435, -0.17], wide: 0.94, deep: 1, laid: true, lamp: [0.6, 0.33, 0.99], color: RED },
   ps2: { at: [0.375, 0.545, 0.2], wide: 1.18, deep: 1, laid: true, slide: 1.24, lamp: [1.32, 0.661, 0.92], color: GREEN },
   "3do": { at: [-0.02, 0.53, 0.38], wide: 1.18, deep: 1, laid: true, slide: 1.24, lamp: [0.72, 0.325, 1.06], color: AMBER },
-  pc: { at: [0, 2.075, 0.4], wide: 1.18, deep: 1, laid: true, slide: 1.2, small: 0.95, lamp: [0.62, 2.39, 0.86], color: BLUE },
-  bluray: { at: [-0.42, 0.35, 0.27], wide: 1.18, deep: 1, laid: true, slide: 1.2, lamp: [-1.32, 0.135, 0.92], color: BLUE },
-  dvd: { at: [-0.42, 0.35, 0.27], wide: 1.18, deep: 1, laid: true, slide: 1.2, lamp: [-1.32, 0.135, 0.92], color: GREEN },
+  // Diese vier sind durchgerechnet, siehe tools/regal/geraete; die Scheibe liegt in ihrer Lade.
+  pc: { at: [0, 2.09, 0.43], wide: 1.18, deep: 1, laid: true, slide: 1.2, small: 0.95, lamp: [0, 1.745, 1.12], color: BLUE },
+  dvd: { at: [0, 0.59, 0.48], wide: 1.18, deep: 1, laid: true, slide: 1.22, lamp: [-1.52, 0.55, 1.16], color: RED },
+  bluray: { at: [-0.62, 0.365, 0.38], wide: 1.18, deep: 1, laid: true, slide: 1.22, lift: 0.09, lamp: [1.69, 0.375, 1.06], color: BLUE },
+  uhd: { at: [0, 0.59, 0.53], wide: 1.18, deep: 1, laid: true, slide: 1.22, lamp: [-1.42, 0.6, 1.24], color: AMBER },
   wii: { at: wii(0.082, 0.8, 0.98), small: 0.9, wide: 1.08, deep: 1.05, pose: WII.clone().multiply(new T.Quaternion().setFromAxisAngle(Y, Math.PI / 2)), way: new T.Vector3(0, 0, 1).applyQuaternion(WII), lamp: wii(-0.185, 1.385, 1.03), color: GREEN },
   wiiu: { at: [1.13, 0.355, 0.45], wide: 0.82, deep: 1.05, flat: true, lamp: [0.7, 0.2, 0.45], color: BLUE },
   ps3: { at: [1.02, 0.468, 1.31], wide: 0.98, deep: 1.05, flat: true, lamp: [1.48, 0.345, 1.29], color: BLUE },
@@ -75,7 +79,7 @@ export interface Device { group: T.Group; ready: Promise<Three>; lit: (k: number
 export interface Dock { /** `t`: Sekunden seit dem Start. */ step: (t: number) => void; /** Bis alles steht, in Sekunden. */ long: number; dispose: () => void }
 
 /** `middle`: wo die Konsole steht, `room`: wie breit es dort ist; `mediaOf` wird aus seiner jetzigen Lage geholt. */
-export function createDock(root: T.Group, player: string, device: Device, mediaOf: () => Media | undefined, tall: number, middle: number, room: number, spark: T.Texture): Dock {
+export function createDock(root: T.Group, player: string, device: Device, mediaOf: () => Media | undefined, tall: number, middle: number, room: number, spark: T.Texture, shadow: T.Texture): Dock {
   const slot = SLOTS[player];
   const { group } = device;
   let size: Three | undefined;
@@ -86,6 +90,10 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
   if (slot.lamp) lamp.position.set(...slot.lamp);
   lamp.scale.setScalar(0.34);
   group.add(lamp);
+  // Ein weicher Schatten auf dem, was hinter dem Gerät liegt
+  const shade = new T.Sprite(new T.SpriteMaterial({ map: shadow, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+  shade.renderOrder = 8.5;
+  root.add(shade);
   root.add(group);
 
   const [way, over, into] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
@@ -101,6 +109,7 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
     long: DOCK_MS[player] / 1000 + 0.45,
     step(t) {
       const m = mediaOf();
+      shade.visible = false;
       if (m) {
         m.object.scale.setScalar(m.scale);
         m.object.visible = true;
@@ -117,8 +126,12 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       group.scale.setScalar(k);
       // Was von vorn hineinkommt, soll auch von vorn zu sehen sein.
       group.rotation.set(tilt, -0.5 + (slide || slot.flat ? 0.66 : slot.pose ? 0.5 : 0.22) * come, 0);
-      group.position.set(middle, Math.max(-tall / 2, -0.78) + 0.03 + Math.sin(tilt) * (d / 2 + reach) * k - 2.6 * (1 - come), 0.85 + (d * k) / 2);
+      group.position.set(middle, Math.max(-tall / 2, -0.78) + 0.03 + Math.sin(tilt) * (d / 2 + reach) * k + (slot.lift ?? 0) - 2.6 * (1 - come), 0.85 + (d * k) / 2);
       group.updateMatrix();
+      shade.visible = true;
+      shade.position.set(middle, group.position.y + (h * k) / 2 - 0.12, 0.8);
+      shade.scale.set((w + d * 0.4) * k * 1.5, (h + d * 0.5) * k * 1.7, 1);
+      shade.material.opacity = 0.85 * come;
       device.lit(0.55 + 0.45 * come);
       // Erst über die Öffnung, dann hinein.
       const high = m.high * shrink;
@@ -127,9 +140,10 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       way.set(0, Math.cos(slot.lean ?? 0), -Math.sin(slot.lean ?? 0));
       if (slot.flat) way.set(0, 0, 1);
       if (slot.way) way.copy(slot.way);
-      along.set(0, 0, slide * out).add(over.set(...slot.at));
+      // Der Weg führt von Anfang an dorthin, wo die Lade offen stehen wird.
+      along.set(0, 0, slide).add(over.set(...slot.at));
       over.copy(along).addScaledVector(way, slot.laid ? 0.5 : high * 0.5 + (slot.lean ? 0.12 : 0.28)).applyMatrix4(group.matrix);
-      into.copy(along).addScaledVector(way, slot.laid ? 0 : high * (0.5 - slot.deep)).applyMatrix4(group.matrix);
+      into.copy(along.setZ(slot.at[2] + slide * out)).addScaledVector(way, slot.laid ? 0 : high * (0.5 - slot.deep)).applyMatrix4(group.matrix);
       if (slot.pose) tip.copy(slot.pose);
       else tip.setFromAxisAngle(X, slot.flat || slot.laid ? -Math.PI / 2 : -(slot.lean ?? 0));
       // Die Kontakte gehen voran.
@@ -137,8 +151,12 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       turned.copy(group.quaternion).multiply(tip);
       const fly = smoother(0.1, 0.95, t);
       const push = smoother(1.02, 1.36, t);
-      media.position.lerp(over, fly).lerp(into, push);
-      media.position.z += 0.35 * Math.sin(Math.PI * fly);
+      const { z } = media.position;
+      media.position.lerp(over, fly);
+      // Erst nach vorn, dann hinüber: So streift nichts die Front des Geräts.
+      const ahead = smoother(0.05, slot.laid ? 0.6 : 0.95, t);
+      media.position.z = z + (over.z - z) * ahead + (slide ? 0.5 : 0.35) * Math.sin(Math.PI * ahead);
+      media.position.lerp(into, push);
       media.quaternion.slerp(turned, fly);
       media.scale.setScalar(m.scale + (shrink * k - m.scale) * fly);
       // Was ganz verschwindet, soll nirgends durchscheinen.
@@ -150,6 +168,8 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
     dispose() {
       group.removeFromParent();
       lamp.material.dispose();
+      shade.removeFromParent();
+      shade.material.dispose();
       device.dispose();
     },
   };

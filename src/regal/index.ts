@@ -4,7 +4,8 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
-import { createDock } from "./dock";
+import { createDock, type Device } from "./dock";
+import { loadPhoto } from "./geraet";
 import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
@@ -14,6 +15,8 @@ import { unpack, unpacked } from "./unpack";
 import { CABINET_VIEW, type Cabinet, createCabinet, grainMap, plastic as plastic3d } from "./vitrine";
 
 /** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
+/** Die Geräte aus tools/regal/geraet.py. */
+const PHOTOS = new Set(["dvd", "bluray", "uhd", "pc"]);
 const framing = (view: number, rest: { high: number; middle: number; lift: number; follow: number; rim: number; spinePx: number }) => ({ ...rest, view, distance: view / SLOPE });
 /** Vor dem ganzen Schrank oder nah vor einem einzelnen Brett. */
 const FAR = framing(6.1, { high: 1.75, middle: 1.06, lift: 1.66, follow: 0.1, rim: 1.15, spinePx: 300 });
@@ -657,7 +660,38 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let grained: T.Texture | undefined;
   const module = (name: string, cover: () => Picture | undefined, title: string) =>
     solid(`modul-${name}`, 0.3, LABEL_PX, (p, g) => (p.name === "label" ? () => sticker(g, name, title, cover()) : () => drawing(name, p)?.draw(g, g.canvas.width, g.canvas.height)));
-  const device = (name: string, logo?: string) => {
+  /** Player und Rechner sind durchgerechnete Bilder auf einer Form. */
+  const photo = (name: string): Device => {
+    const group = new T.Group();
+    const glow = { value: 1 };
+    const loading = loadPhoto(view, base, name, glow);
+    let slide = 0;
+    let drawer: T.Object3D | undefined;
+    let gone = false;
+    const ready = loading.then((p) => {
+      if (gone || closed) {
+        p.dispose();
+        return p.size;
+      }
+      ({ slide, drawer } = p);
+      group.add(p.body, p.drawer);
+      wake();
+      return p.size;
+    });
+    ready.catch((e: unknown) => console.error("[heimspiel] Gerät", e));
+    return {
+      group, ready,
+      lit: (k) => void (glow.value = k),
+      open: (k) => void (drawer && (drawer.position.z = slide * k)),
+      dispose() {
+        gone = true;
+        group.removeFromParent();
+        if (drawer) void loading.then((p) => p.dispose());
+      },
+    };
+  };
+  const device = (name: string, logo?: string): Device => {
+    if (PHOTOS.has(name)) return photo(name);
     let picked: Picture | undefined;
     const made = solid(`konsole-${name}`, 0.5, 512, (p, g) => () => {
       const ink = drawing(name, p);
@@ -838,7 +872,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const made = x.case.card ? unpack(kit, x, tall, parts.prints, parts.body, cover) : unfold(kit, x, tall, parts.prints[0], parts.body, parts.label, cover, () => still);
     const player = playerOf(x);
     if (!player || !made.media) return made;
-    const dock = createDock(made.group, player, device(player, x.player?.logo), made.media, tall, x.case.card ? 0.08 - 0.21 * x.case.depth : -0.35 * x.case.depth, made.across, spark());
+    const dock = createDock(made.group, player, device(player, x.player?.logo), made.media, tall, x.case.card ? 0.08 - 0.21 * x.case.depth : -0.35 * x.case.depth, made.across, spark(), shadow);
     const { dispose } = made;
     return Object.assign(made, { dock, dispose: () => (dock.dispose(), dispose()) });
   }
