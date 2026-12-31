@@ -71,9 +71,24 @@ export interface Page {
   /** Die Folge startet gerade, die Scheibe dreht sich. */
   playing?: boolean;
 }
+/** Eine Konsole in der Vitrine. */
+export interface Exhibit {
+  /** Name des Modells: regal/konsole-<model>.bin. Ohne Modell steht ein Schild mit dem Bild da. */
+  model?: string;
+  picture?: string[];
+  color?: string;
+  /** Steht auf dem Schild, wenn das Bild es nicht sagt. */
+  label?: string;
+  /** Hersteller; ein Messingschild zeigt, wo er beginnt. */
+  group?: string;
+  /** Adresse des Schriftzugs, der auf dem Gehäuse steht. */
+  logo?: string;
+}
 export interface Regal {
   readonly canvas: HTMLCanvasElement;
   show(items: Item[], at: number, options?: Options): void;
+  /** Die Vitrine mit den Konsolen statt des Regals. */
+  exhibit(list: Exhibit[], at: number): Promise<void>;
   /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
   carries(items: Item[], at: number, inside: boolean): boolean;
   /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */

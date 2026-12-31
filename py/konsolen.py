@@ -410,11 +410,11 @@ class Konsolen:
                 return want + ext
         return None
 
-    def art(self, theme: str) -> str | None:
+    def art(self, theme: str, kind: str = "systemart", ending: str = "webp") -> str | None:
         if not re.fullmatch(r"[\w-]+", theme):
             return None
         self._settings = self._settings or self.settings()
-        path = os.path.join(self._settings["theme"], "system/systemart", f"{theme}.webp")
+        path = os.path.join(self._settings["theme"], "system", kind, f"{theme}.{ending}")
         return path if os.path.isfile(path) else None
 
     def set_favorite(self, system: str, path: str, on: bool):

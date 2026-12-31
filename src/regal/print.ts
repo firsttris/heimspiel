@@ -310,14 +310,17 @@ export function word(g: Ctx, c: Case) {
 }
 
 /** Messingschild am Brett. */
-export function plate(g: Ctx, text: string) {
+/** `k`: so viel feiner als für die kleinen Buchstabenschilder. */
+export function plate(g: Ctx, text: string, k = 1) {
+  const w = g.canvas.width / k;
+  g.scale(k, k);
   const f = g.createLinearGradient(0, 4, 0, 44);
   f.addColorStop(0, "#f2d49a");
   f.addColorStop(0.5, "#cfa35c");
   f.addColorStop(1, "#a87a38");
   g.fillStyle = f;
   g.beginPath();
-  g.roundRect(4, 4, 88, 40, 5);
+  g.roundRect(4, 4, w - 8, 40, 5);
   g.fill();
   g.strokeStyle = "#fff6";
   g.lineWidth = 1.5;
@@ -326,7 +329,7 @@ export function plate(g: Ctx, text: string) {
   g.font = `700 31px ${face("Cinzel")}, 'Noto Sans'`;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillText(text, 48, 26, 80);
+  g.fillText(text, w / 2, 26, w - 16);
 }
 
 /** Gerechnetes Licht und Glanz auf einem Kunststoff beliebiger Farbe, siehe tools/regal/schale.py. `round`: Die Mitte mit der runden Mulde bleibt unverzerrt, nur oben und unten wird gestreckt. */

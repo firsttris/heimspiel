@@ -14,11 +14,12 @@ import { field } from "./search";
 import { Guide } from "./Guide";
 import { Shelves } from "./Shelves";
 import { STREMIO_SUBS, WATCHING_SUB, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
+import { Vitrine } from "./Vitrine";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
-const SHAPES = ["wheel", "grid"] as const;
+const SHAPES = ["wheel", "vitrine", "grid"] as const;
 /** „Weiterschauen“: Reihen untereinander oder ein Brett nach dem anderen. */
 const WATCHING_SHAPES = ["rows", "regal"] as const;
 const TV_SHAPES = ["guide", "grid"] as const;
@@ -166,6 +167,7 @@ export function Home() {
   // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
   const early = isMixed(view) && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
+  if (consoles && shape === "vitrine") return <Vitrine apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onFail={toggleShape} onButtonDown={onButtonDown} tabs={tabs} />;
   if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
   if (shelves) {
     const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(ownKinds)));
