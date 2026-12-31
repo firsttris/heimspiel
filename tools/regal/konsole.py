@@ -1,317 +1,32 @@
 """Baut die Konsolen der Vitrine und schreibt regal/konsole-<name>.bin.
 
-blender -b -P tools/regal/konsole.py -- <Ordner> snes|n64|ps2 [Raster] [Vorschau.png]
+blender -b -P tools/regal/konsole.py -- <Ordner> <Name> [Raster] [Vorschau.png]
 
-Jedes Gehäuse ist als Abstandsfunktion beschrieben: So sind alle Kanten rund wie bei gegossenem Kunststoff und die
-Normalen genau. Eine Einheit sind 10 cm, x nach rechts, y nach oben, z nach vorn. Die Schatten in Fugen und Schächten
-rechnet Cycles je Eckpunkt. Für Aufdrucke gibt es nur leere Felder, die sich an die Oberfläche schmiegen; was darauf
-steht, malt erst das Gerät (src/regal/modelle.ts).
+Jede Konsole steht in tools/regal/konsolen/<Name>.py, ihr Gehäuse ist als Abstandsfunktion beschrieben: So sind alle
+Kanten rund wie bei gegossenem Kunststoff und die Normalen genau. Eine Einheit sind 10 cm, x nach rechts, y nach oben,
+z nach vorn. `parts` liefert je Teil Name, Funktion, Farbe, Rauheit und Narbung. Die Schatten in Fugen und Schächten
+rechnet Cycles je Eckpunkt. Für Aufdrucke gibt es nur leere Felder (`PRINTS`), die sich an die Oberfläche schmiegen; was
+darauf steht, malt erst das Gerät (src/regal/modelle.ts).
 """
-import bpy, sys, os, json, gzip, struct, time, numpy as np, openvdb as vdb
+import bpy, sys, os, json, gzip, struct, time, importlib.util, numpy as np, openvdb as vdb
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(sys.path[0], "konsolen"))
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, WHAT = os.path.abspath(args[0]), args[1]
 STEP = float(args[2]) if len(args) > 2 else 0.005
 SHOT = args[3] if len(args) > 3 else None
+# Über den Pfad statt den Namen, denn „gc“ gehört Python selbst.
+here = os.path.dirname(os.path.abspath(__file__))
+source = importlib.util.spec_from_file_location("konsole_" + WHAT, os.path.join(here, "konsolen", WHAT + ".py"))
+console = importlib.util.module_from_spec(source)
+source.loader.exec_module(console)
+PRINTS = getattr(console, "PRINTS", [])
+# Der Raum, in dem gesucht wird, und wie viele Dreiecke ein Teil höchstens bekommt.
+BOUNDS = getattr(console, "BOUNDS", ((-1.62, 1.62), (-0.08, 0.86), (-1.32, 1.32)))
+FACES = getattr(console, "FACES", 36000)
 
-# ---------- Formen ----------
-hyp = np.hypot
-def ss(a, b, x):
-    t = np.clip((x - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-def both(a, b, r=0.0):
-    """Schnitt mit runder Kante."""
-    if not r:
-        return np.maximum(a, b)
-    return np.minimum(np.maximum(a, b), -r) + hyp(np.maximum(a + r, 0), np.maximum(b + r, 0))
-def cut(a, b, r=0.0):
-    return both(a, -b, r)
-def join(a, b, r=0.0):
-    """Vereinigung mit Hohlkehle."""
-    return -both(-a, -b, r)
-def rect(x, y, w, h, r=0.0):
-    """Rechteck mit halber Breite w und halber Höhe h."""
-    qx, qy = np.abs(x) - w + r, np.abs(y) - h + r
-    return hyp(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
-def slab(v, a, b):
-    return np.maximum(a - v, v - b)
-def box(p, x, y, z, r=0.0, corner=None):
-    """Kasten von..bis; corner: Radius der Ecken von oben gesehen."""
-    mid, half = lambda q: (q[0] + q[1]) / 2, lambda q: (q[1] - q[0]) / 2
-    return both(rect(p[0] - mid(x), p[2] - mid(z), half(x), half(z), max(r, corner or r)), slab(p[1], *y), r)
-def groove(d, q, w, deep):
-    """Fuge entlang q = 0."""
-    return cut(d, both(np.abs(q) - w, -d - deep), 0.002)
-
-# ---------- Konsolen: je Teil Name, Funktion, Farbe, Rauheit, Narbung ----------
-def snes():
-    light, dark, black, knob = "#c6c5ca", "#85878d", "#3a3b40", "#74777f"
-    plate = "#d3d0c9"
-    # Höhe der Oberseite: Mitte erhaben, vorn abfallend.
-    def roof(x, z):
-        return 0.685 - 0.10 * ss(0.44, 1.21, z) ** 1.1 - 0.012 * (x / 0.8) ** 2
-    def shoulder(z):
-        return 0.638 - 0.075 * ss(0.44, 1.21, z)
-    def shell(p):
-        x, y, z = p
-        plan = rect(x, z, 1.0, 1.21, 0.13)
-        low = both(both(plan + 0.02 + 0.03 * ss(0.3, 0.0, y), -y, 0.03), y - 0.37, 0.012)
-        high = both(plan, slab(y, 0.33, 9) , 0.02)
-        high = both(high, y - shoulder(z), 0.07)
-        d = join(low, high, 0.0)
-        mid = both(both(rect(x, z, 0.80, 1.185, 0.05), y - roof(x, z), 0.028), 0.4 - y)
-        d = join(d, mid, 0.012)
-        d = groove(d, np.where(y > 0.5, np.abs(x) - 0.806, 1), 0.007, 0.012)
-        # Mulde für das dunkle Feld und die Schilder vorn
-        top = y - roof(x, z)
-        d = cut(d, both(rect(x, z + 0.20, 0.785, 0.625, 0.11), -top - 0.10), 0.004)
-        d = cut(d, both(rect(x, y - 0.235, 0.765, 0.112, 0.11), 1.09 - z), 0.006)
-        # Betriebslampe
-        d = cut(d, both(rect(x - 0.53, z - 0.92, 0.05, 0.016, 0.016), -top - 0.02), 0.004)
-        # Lüftung an den Seiten und hinten
-        rib = np.abs(np.mod(z + 0.02, 0.055) - 0.0275) - 0.011
-        d = cut(d, both(both(rib, rect(z + 0.55, y - 0.2, 0.42, 0.075, 0.01)), 0.93 - np.abs(x)), 0.004)
-        back = np.minimum(rect(x - 0.45, y - 0.3, 0.26, 0.10, 0.02), hyp(x + 0.35, y - 0.3) - 0.07)
-        return cut(d, both(back, z + 1.15), 0.006)
-    def feet(p):
-        x, y, z = p
-        return both(hyp(np.abs(x) - 0.78, np.abs(z) - 0.95) - 0.09, slab(y, -0.02, 0.05), 0.008)
-    def field(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        d = both(both(rect(x, z + 0.20, 0.778, 0.618, 0.105), top - 0.012, 0.014), -top - 0.11)
-        slot = rect(x, z + 0.30, 0.61, 0.088, 0.05)
-        d = cut(d, both(slot, -top - 0.03), 0.014)
-        for cx, w in ((-0.55, 0.16), (0.55, 0.16)):
-            d = cut(d, both(rect(x - cx, z - 0.21, w + 0.012, 0.15, 0.035), -top - 0.10), 0.004)
-        d = cut(d, both(rect(x, z - 0.20, 0.292, 0.142, 0.05), -top - 0.04), 0.008)
-        return d
-    def flap(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        d = both(both(rect(x, z + 0.30, 0.60, 0.082, 0.045), top + 0.012 + 0.10 * np.abs(z + 0.30), 0.006), -top - 0.08)
-        for k in (-1, 1):
-            d = cut(d, both(rect(x - k * 0.52, z + 0.30, 0.006, 0.05), -top - 0.03), 0.003)
-        return d
-    def frames(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        q = rect(np.abs(x) - 0.55, z - 0.21, 0.168, 0.146, 0.034)
-        return both(both(cut(q, q + 0.017), top - 0.017, 0.005), -top - 0.06)
-    def pits(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        left = both(rect(x + 0.55, z - 0.21, 0.152, 0.13, 0.02), slab(top, -0.09, -0.035))
-        right = both(rect(x - 0.55, z - 0.21, 0.152, 0.13, 0.02), slab(top, -0.09, 0.004), 0.008)
-        right = cut(right, both(hyp(x - 0.55, (z - 0.21)) - 0.42, 0.045 - (top + 0.05 + 0.25 * (z - 0.21) ** 2)), 0.0)
-        return np.minimum(left, right)
-    def slider(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        d = both(rect(x + 0.55, z - 0.16, 0.138, 0.062, 0.02), slab(top, -0.09, 0.012), 0.012)
-        ridge = hyp(top - 0.022, z - 0.17) - 0.026
-        return join(d, both(ridge, np.abs(x + 0.55) - 0.132, 0.012), 0.012)
-    def eject(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        lift = 0.055 - 0.02 * ss(0.1, 0.34, z) - 0.05 * (x / 0.55) ** 2 * 0.3
-        return both(both(rect(x, z - 0.20, 0.28, 0.13, 0.045), top - lift, 0.03), -top - 0.08)
-    def ports(p):
-        x, y, z = p
-        d = both(rect(x, y - 0.235, 0.755, 0.102, 0.10), slab(z, 1.12, 1.182), 0.006)
-        for cx in (-0.33, 0.33):
-            d = cut(d, both(rect(x - cx, y - 0.235, 0.205, 0.056, 0.03), 1.13 - z), 0.006)
-        return groove(d, np.abs(np.abs(x) - 0.64) * 0 + hyp(np.abs(x) - 0.655, y - 0.235) - 0.055, 0.005, 0.006)
-    def plugs(p):
-        x, y, z = p
-        d = np.full_like(x, 9.0)
-        for cx in (-0.33, 0.33):
-            for a, b in ((-0.18, 0.045), (0.06, 0.18)):
-                d = np.minimum(d, both(rect(x - cx - (a + b) / 2, y - 0.235, (b - a) / 2, 0.036, 0.016), slab(z, 1.10, 1.165), 0.004))
-            for i in range(7):
-                at = -0.146 + i * 0.0515 + (0.016 if i > 3 else 0)
-                d = cut(d, both(hyp(x - cx - at, y - 0.235) - 0.014, 1.12 - z), 0.002)
-        return d
-    def lamp(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        return both(rect(x - 0.53, z - 0.92, 0.046, 0.012, 0.012), slab(top, -0.05, -0.006), 0.003)
-    return [("shell", shell, light, 0.5, 1), ("feet", feet, "#4a4a4e", 0.8, 0), ("field", field, dark, 0.52, 1), ("flap", flap, "#5d6067", 0.45, 1),
-            ("frames", frames, light, 0.45, 0), ("pits", pits, black, 0.45, 1), ("slider", slider, "#55585f", 0.4, 0), ("eject", eject, knob, 0.42, 1),
-            ("ports", ports, plate, 0.45, 0), ("plugs", plugs, "#9c9da3", 0.5, 0), ("lamp", lamp, "#7a2320", 0.2, 0)]
-
-def n64():
-    grey, light, black = "#3b3b40", "#b0b2b6", "#060607"
-    def lip(x):
-        return 0.46 + 0.145 * np.exp(-((x / 0.40) ** 2)) + 0.02 * ss(0.6, 1.1, np.abs(x))
-    def hill(x, z):
-        back = 0.61 + 0.12 * ss(-0.95, 0.12, z)
-        t = ss(0.02, 0.86, z)
-        return back + (lip(x) - back) * t
-    def edge(x, z):
-        """Rand der flachen Mulde um Schacht und Lüftung."""
-        side = np.abs(x) - (0.66 - 0.10 * (z + 0.35))
-        arc = z - (0.06 - 0.20 * (x / 0.62) ** 2)
-        return both(side, arc, 0.22)
-    def roof(x, z):
-        return hill(x, z) - 0.055 * ss(0.035, -0.035, edge(x, z)) * (0.55 + 0.45 * ss(-0.95, -0.1, z))
-    def vents(x, z):
-        rib = np.abs(np.mod(x - 0.30 * (z + 0.1) + 0.034, 0.068) - 0.034) - 0.0185
-        return both(both(rib, both(z - (0.005 - 0.17 * (x / 0.6) ** 2), -0.175 - z)), np.abs(x) - 0.585, 0.006)
-    def shell(p):
-        x, y, z = p
-        # Unterhalb der Haube tritt die Front etwas zurück.
-        plan = rect(x, z + 0.07, 1.13 - 0.02 * ss(0.5, 0, y), 0.86, 0.24) + 0.022 * ss(lip(x) - 0.045, lip(x) - 0.075, y) * ss(0.45, 0.6, z)
-        top = y - roof(x, z)
-        d = both(both(plan, top * 0.93, 0.045), 0.05 - y, 0.03)
-        fx, fz = np.abs(x) - 1.065, z - 0.70
-        foot = both(rect(fx, fz, 0.235, 0.275, 0.19), slab(y, 0.03, 0.375 - 0.10 * ss(0.0, 0.3, hyp(np.maximum(fx, 0), np.maximum(fz, 0)))), 0.05)
-        d = join(d, foot, 0.03)
-        d = groove(d, y - 0.235, 0.007, 0.011)
-        d = cut(d, both(rect(x, z + 0.40, 0.63, 0.115, 0.03), -top - 0.075), 0.022)
-        d = cut(d, both(vents(x, z), -top - 0.09), 0.004)
-        lid = rect(x, z - 0.36, 0.37 + 0.06 * (z - 0.36), 0.20, 0.07)
-        d = groove(d, np.where(y > 0.4, lid, 1), 0.006, 0.012)
-        d = cut(d, both(rect(x, z - 0.205, 0.075, 0.026, 0.012), -top - 0.03), 0.006)
-        for i in range(4):
-            d = cut(d, both(hyp(x + 0.10 - i * 0.066, z - 0.275) - 0.006, -top - 0.01), 0.002)
-        for k in (-1, 1):
-            u, v = x - k * 0.74, z - 0.35
-            d = cut(d, both(rect(u, v, 0.105, 0.19, 0.10), -top - 0.05), 0.012)
-        # Gitter an den Seiten
-        rib = np.abs(np.mod(z, 0.06) - 0.03) - 0.014
-        d = cut(d, both(both(rib, rect(z + 0.35, y - 0.20, 0.38, 0.09, 0.0)), 1.04 - np.abs(x)), 0.004)
-        for cx in (-0.70, -0.415, 0.415, 0.70):
-            d = cut(d, both(hyp(x - cx, y - 0.265) - 0.128, 0.70 - z), 0.008)
-        d = cut(d, both(badge2(x, y) - 0.006, 0.73 - z), 0.006)
-        # Rückseite: großer Schacht fürs Netzteil
-        d = cut(d, both(rect(x - 0.25, y - 0.26, 0.55, 0.16, 0.02), z + 0.80), 0.01)
-        return cut(d, both(rect(x + 0.72, y - 0.22, 0.24, 0.12, 0.02), z + 0.86), 0.01)
-    def badge2(x, y):
-        v = y - 0.395
-        return rect(x / (1 + 0.42 * v), v, 0.262, 0.132, 0.035)
-    def pads(p):
-        x, y, z = p
-        return both(np.where(z > 0, rect(np.abs(x) - 1.065, z - 0.70, 0.19, 0.23, 0.16), rect(np.abs(x) - 0.88, z + 0.70, 0.16, 0.14, 0.12)), slab(y, 0.0, 0.06), 0.01)
-    def badge(p):
-        x, y, z = p
-        return both(badge2(x, y), slab(z, 0.70, 0.779), 0.007)
-    def flaps(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        d = both(rect(x, z + 0.385, 0.612, 0.088, 0.02), slab(top, -0.12, -0.034 - 0.10 * np.abs(z + 0.385)), 0.008)
-        d = groove(d, z + 0.385, 0.006, 0.02)
-        return groove(d, np.abs(x) - 0.41, 0.004, 0.006)
-    def rings(p):
-        x, y, z = p
-        d = np.full_like(x, 9.0)
-        for cx in (-0.70, -0.415, 0.415, 0.70):
-            u, v = x - cx, y - 0.265
-            r = hyp(u, v)
-            e = both(r - 0.122, slab(z, 0.68, 0.815), 0.018)
-            hole = both(r - 0.090, -v - 0.052, 0.012)
-            e = cut(e, both(hole, 0.765 - z), 0.006)
-            isle = both(both(r - 0.074, -v - 0.036, 0.012), slab(z, 0.70, 0.806), 0.006)
-            isle = cut(isle, both(rect(u, v - 0.002, 0.056, 0.024, 0.024), 0.765 - z), 0.004)
-            d = np.minimum(d, np.minimum(e, isle))
-        return d
-    def pins(p):
-        x, y, z = p
-        d = np.full_like(x, 9.0)
-        for cx in (-0.70, -0.415, 0.415, 0.70):
-            for i in (-1, 0, 1):
-                d = np.minimum(d, both(hyp(x - cx - i * 0.034, y - 0.267) - 0.0115, slab(z, 0.75, 0.80), 0.003))
-        return d
-    def knobs(p):
-        x, y, z = p
-        top = y - roof(x, z)
-        u, v = np.abs(x) - 0.74, z - 0.35
-        well = both(rect(u, v, 0.108, 0.193, 0.10), slab(top, -0.09, -0.045))
-        reset = both(both(rect(u, v - 0.0, 0.096, 0.181, 0.092), slab(top, -0.09, 0.016), 0.02), -x)
-        power = both(both(rect(u, v - 0.035, 0.094, 0.142, 0.09), slab(top, -0.09, 0.010), 0.016), x)
-        ridge = both(hyp(top - 0.012, (v + 0.055) * 0.7) - 0.030, rect(u, v, 0.092, 0.177, 0.09), 0.01)
-        power = join(power, both(ridge, x), 0.012)
-        return np.minimum(well, np.minimum(reset, power))
-    def lamp(p):
-        x, y, z = p
-        return both(rect(x, y - 0.165, 0.062, 0.018, 0.018), slab(z, 0.70, 0.772), 0.005)
-    return [("shell", shell, grey, 0.5, 1), ("pads", pads, "#111113", 0.8, 0), ("badge", badge, black, 0.09, 0), ("flaps", flaps, light, 0.5, 1),
-            ("rings", rings, light, 0.42, 0), ("pins", pins, "#1b1b1d", 0.4, 0), ("knobs", knobs, "#34343a", 0.38, 0), ("lamp", lamp, "#3a0c0a", 0.2, 0)]
-
-def ps2():
-    black = "#29292d"
-    FIN, PITCH, LOW = 0.047, 0.0868, 0.298
-    fin = lambda i: LOW + i * PITCH                  # Unterkante der i-ten Rippe, 5 ist der Deckel
-    def shell(p):
-        x, y, z = p
-        core = both(rect(x, z + 0.03, 1.43, 0.86, 0.01), slab(y, LOW + 0.01, 0.76))
-        i = np.clip(np.floor((y - LOW + (PITCH - FIN) / 2) / PITCH), 0, 5)
-        plan = rect(x, z, 1.505, 0.91, 0.012)
-        d = np.minimum(core, both(plan, np.abs(y - LOW - i * PITCH - FIN / 2) - FIN / 2, 0.006))
-        # Laufwerk: Fugen an beiden Enden, Schächte für Speicherkarten und Controller
-        for a, b, at in ((2, 3, 1.02), (2, 3, -0.27)):
-            d = cut(d, both(both(np.abs(x - at) - 0.006, 0.80 - z), slab(y, fin(a) - 0.02, fin(b) + FIN + 0.02)), 0.002)
-        for x0, x1 in ((-1.36, -0.93), (-0.80, -0.37)):
-            d = cut(d, both(both(slab(x, x0, x1), 0.80 - z), slab(y, fin(3) - 0.012, fin(4) - 0.006)), 0.004)
-            d = cut(d, both(both(slab(x, x0, x1), 0.80 - z), slab(y, fin(1) - 0.022, fin(2) - 0.008)), 0.004)
-        for a, b in ((4, 4), (0, 1)):
-            d = cut(d, both(both(slab(x, 1.215, 1.425), 0.78 - z), slab(y, fin(a) - 0.03, fin(b) + FIN + 0.012)), 0.003)
-        return d
-    def lower(p):
-        x, y, z = p
-        d = both(rect(x + 0.19, z + 0.055, 1.27, 0.80, 0.015), slab(y, 0.02, 0.32), 0.008)
-        v = np.abs(np.mod(y - 0.055, 0.050) - 0.025) - 0.017
-        u = np.abs(np.mod(x, 0.115) - 0.0575) - 0.0515
-        d = cut(d, both(both(np.maximum(u, v), rect(x - 0.10, y - 0.155, 0.86, 0.1, 0.0)), 0.69 - z), 0.003)
-        d = cut(d, both(rect(x + 1.19, y - 0.155, 0.222, 0.115, 0.01), 0.738 - z), 0.003)
-        # Rückseite: Lüfter und Buchsen
-        d = cut(d, both(both(np.abs(np.mod(x, 0.05) - 0.025) - 0.013, rect(x + 0.6, y - 0.17, 0.5, 0.1, 0.02)), z + 0.80), 0.003)
-        return cut(d, both(rect(x - 0.55, y - 0.17, 0.4, 0.08, 0.02), z + 0.80), 0.004)
-    def tail(p):
-        """Hinten schließt der Aufbau glatt ab."""
-        x, y, z = p
-        return both(both(np.abs(x) - 1.42, slab(y, LOW, 0.75)), slab(z, -0.905, -0.5), 0.01)
-    def cards(p):
-        x, y, z = p
-        d = np.full_like(x, 9.0)
-        for x0, x1 in ((-1.352, -0.938), (-0.792, -0.378)):
-            d = np.minimum(d, both(both(slab(x, x0, x1), slab(z, 0.7, 0.875)), slab(y, fin(3) - 0.006, fin(4) - 0.012), 0.005))
-            e = both(both(slab(x, x0, x1), slab(z, 0.7, 0.88)), slab(y, fin(1) - 0.016, fin(2) - 0.014), 0.006)
-            for i in range(9):
-                at = x0 + 0.045 + i * 0.0385 + (i // 3) * 0.008
-                e = cut(e, both(hyp(x - at, y - (fin(1) + fin(2) - 0.03) / 2) - 0.0125, 0.82 - z), 0.002)
-            d = np.minimum(d, e)
-        return d
-    def keys(p):
-        return np.minimum(both(both(slab(p[0], 1.222, 1.418), slab(p[2], 0.7, 0.915), 0.008), slab(p[1], fin(4) - 0.022, fin(4) + FIN + 0.008), 0.008), both(both(slab(p[0], 1.222, 1.418), slab(p[2], 0.7, 0.915), 0.008), slab(p[1], fin(0) - 0.004, fin(1) + FIN + 0.004), 0.008))
-    def sockets(p):
-        x, y, z = p
-        d = both(rect(x + 1.19, y - 0.155, 0.218, 0.111, 0.008), slab(z, 0.70, 0.742), 0.003)
-        for cx, w, h in ((-1.30, 0.062, 0.028), (-1.14, 0.062, 0.028), (-1.02, 0.026, 0.020)):
-            d = cut(d, both(rect(x - cx, y - 0.14, w, h, 0.004), 0.71 - z), 0.002)
-        return d
-    def holes(p):
-        x, y, z = p
-        d = np.full_like(x, 9.0)
-        for cx, w, h in ((-1.30, 0.075, 0.036), (-1.14, 0.075, 0.036), (-1.02, 0.036, 0.028)):
-            q = rect(x - cx, y - 0.14, w, h, 0.004)
-            d = np.minimum(d, both(q, slab(z, 0.68, 0.716)))
-            if w > 0.05:
-                d = np.minimum(d, both(rect(x - cx, y - 0.132, 0.045, 0.008), slab(z, 0.70, 0.736), 0.002))
-        return d
-    def feet(p):
-        x, y, z = p
-        return both(rect(np.abs(x + 0.19) - 1.1, np.abs(z + 0.05) - 0.62, 0.09, 0.05, 0.05), slab(y, 0, 0.04), 0.008)
-    return [("shell", shell, black, 0.42, 1), ("lower", lower, "#242428", 0.5, 1), ("tail", tail, black, 0.45, 1), ("cards", cards, "#1b1b1e", 0.35, 0),
-            ("keys", keys, "#202024", 0.28, 0), ("sockets", sockets, "#26379c", 0.4, 0), ("holes", holes, "#08080a", 0.5, 0), ("feet", feet, "#0c0c0d", 0.8, 0)]
-
-# Felder für Aufdrucke: Name, von wo (y oben, z vorn), Mitte, Breite, Höhe, Drehung in Vierteln
-PRINTS = {
-    "snes": [("logo", "y", (-0.43, 0.72), 0.60, 0.150, 0), ("dots", "y", (0.57, -0.62), 0.28, 0.18, 0), ("power", "y", (-0.55, 0.285), 0.21, 0.05, 0),
-             ("reset", "y", (0.55, 0.285), 0.21, 0.05, 0), ("eject", "y", (0.0, 0.20), 0.2, 0.05, 0), ("one", "z", (-0.655, 0.235), 0.07, 0.07, 0), ("two", "z", (0.655, 0.235), 0.07, 0.07, 0)],
-    "n64": [("logo", "z", (0.0, 0.405), 0.43, 0.062, 0)],
-    "ps2": [("logo", "y", (0.08, 0.0), 1.24, 0.213, 1), ("power", "z", (1.32, 0.661), 0.055, 0.055, 1), ("eject", "z", (1.32, 0.365), 0.085, 0.085, 1)],
-}
+# Aufdrucke: Name, von wo (y oben, z vorn), Mitte, Breite, Höhe, Drehung in Vierteln, dazu Text und Farbe (nur Farbe: der Schriftzug vom Gerät)
 def patch(solid, axis, at, w, h, turn, n=28):
     # Schickt aus jedem Punkt des Feldes einen Strahl auf das Gehäuse.
     m = max(4, round(n * h / w))
@@ -319,7 +34,7 @@ def patch(solid, axis, at, w, h, turn, n=28):
     a, b = (u - 0.5) * w, (v - 0.5) * h
     if turn:                                           # Die Schrift liest sich hochkant, oben ist rechts.
         a, b = b, -a
-    p = np.stack([at[0] + a, np.full_like(a, 1.0), at[1] - b] if axis == "y" else [at[0] + a, at[1] + b, np.full_like(a, 1.4)], -1)
+    p = np.stack([at[0] + a, np.full_like(a, BOUNDS[1][1] + 0.1), at[1] - b] if axis == "y" else [at[0] + a, at[1] + b, np.full_like(a, BOUNDS[2][1] + 0.1)], -1)
     k = 1 if axis == "y" else 2
     for _ in range(90):
         p[:, k] -= 0.6 * solid(p.T)
@@ -330,7 +45,6 @@ def patch(solid, axis, at, w, h, turn, n=28):
     return p + g * 0.0016, g, np.stack([u, v], -1), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
 
 # ---------- Netz ----------
-BOUNDS = ((-1.62, 1.62), (-0.08, 0.86), (-1.32, 1.32))
 def mesh(f, h, fine=0.08):
     """Rechnet nur Würfel nahe der Oberfläche genau aus."""
     B = 8
@@ -383,8 +97,64 @@ def thin(v, t, ratio):
     bpy.data.objects.remove(o)
     return a.reshape(-1, 3).astype(np.float64), b.reshape(-1, 3).astype(np.int64)
 
+def crisp(f, v, t, n):
+    """Große flache Dreiecke reichen bis an runde Kanten; ohne das hier zöge sich deren Glanz als Streifen über die Fläche."""
+    p = v[t]
+    long = np.max([np.linalg.norm(p[:, k] - p[:, k - 1], axis=1) for k in range(3)], axis=0) > 0.06
+    i = np.flatnonzero(long)
+    if not len(i):
+        return v, t, n
+    p = p[i]
+    face = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    face /= np.linalg.norm(face, axis=1, keepdims=True)
+    face *= np.sign(np.einsum("ij,ikj->i", face, n[t[i]]))[:, None]
+    inside = (p + 0.12 * (p.mean(1, keepdims=True) - p)).reshape(-1, 3)
+    m = slope(f, inside, STEP * 0.35)
+    m = (m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)).reshape(-1, 3, 3)
+    flat = np.einsum("ij,ikj->ik", face, m) > 0.9998
+    off = np.einsum("ikj,ikj->ik", m, n[t[i]]) < 0.9994
+    a, k = np.nonzero(flat & off)
+    if not len(a):
+        return v, t, n
+    old, new = t[i[a], k], m[a, k]
+    _, first, back = np.unique(np.concatenate([old[:, None], np.round(new * 60)], 1), axis=0, return_index=True, return_inverse=True)
+    t = t.copy()
+    t[i[a], k] = len(v) + back.ravel()
+    return np.concatenate([v, v[old[first]]]), t, np.concatenate([n, new[first]])
+
+def split(v, t, n, others, far=0.15, close=0.02):
+    """Teilt lange Kanten. Der Schatten steht nur in den Ecken und liefe sonst über die ganze Fläche.
+
+    Besonders fein, wo eine Fläche hinter einem anderen Teil verschwindet."""
+    for _ in range(9):
+        e = np.sort(np.stack([t, np.roll(t, -1, 1)], -1), -1)
+        size = np.linalg.norm(v[e[..., 0]] - v[e[..., 1]], axis=-1)
+        hidden = np.min([f(v.T) for f in others], axis=0) < 0
+        long = (size > far) | ((size > close) & (hidden[e[..., 0]] != hidden[e[..., 1]]))
+        if not long.any():
+            break
+        pair, back = np.unique(e[long], axis=0, return_inverse=True)
+        mid = np.full(t.shape, -1)
+        mid[long] = len(v) + back.ravel()
+        a = n[pair].sum(1)
+        v = np.concatenate([v, v[pair].mean(1)])
+        n = np.concatenate([n, a / np.linalg.norm(a, axis=1, keepdims=True)])
+        out = [t[~long.any(1)]]
+        for k in range(3):                             # Jede Ecke einmal nach vorn drehen, dann reichen drei Fälle.
+            a, b, c = np.roll(t, -k, 1).T
+            x, y, z = np.roll(mid, -k, 1).T
+            one = (x >= 0) & (y < 0) & (z < 0)
+            two = (x >= 0) & (y >= 0) & (z < 0)
+            for m, corners in ((one, ((a, x, c), (x, b, c))), (two, ((x, b, y), (a, x, y), (a, y, c)))):
+                out += [np.stack([q[m] for q in tri], -1) for tri in corners]
+        m = long.all(1)
+        (a, b, c), (x, y, z) = t[m].T, mid[m].T
+        out += [np.stack(tri, -1) for tri in ((a, x, z), (x, b, y), (z, y, c), (x, y, z))]
+        t = np.concatenate(out)
+    return v, t, n
+
 t0 = time.time()
-parts = {"snes": snes, "n64": n64, "ps2": ps2}[WHAT]()
+parts = console.parts()
 P, N, C, S, T_ = [], [], [], [], []
 count = 0
 def srgb(c):
@@ -392,7 +162,7 @@ def srgb(c):
 for name, f, color, rough, grain in parts:
     v, t = mesh(f, STEP)
     v = fit(f, v, STEP)
-    v, t = thin(v, t, max(0.2, min(1, 36000 / len(t))))
+    v, t = thin(v, t, max(0.2, min(1, FACES / len(t))))
     v = fit(f, v, STEP * 0.3)
     n = slope(f, v, STEP * 0.35)
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
@@ -402,6 +172,7 @@ for name, f, color, rough, grain in parts:
     t, face = t[keep], face[keep]
     if (np.einsum("ij,ij->i", face, n[t[:, 0]]) < 0).mean() > 0.5:
         t = t[:, ::-1]
+    v, t, n = split(*crisp(f, v, t, n), [g for _, g, *_ in parts if g is not f])
     P.append(v); N.append(n); T_.append(t + count)
     C.append(np.tile(srgb(color), (len(v), 1))); S.append(np.tile([round(rough * 255), grain * 255], (len(v), 1)))
     count += len(v)
@@ -458,10 +229,10 @@ half = float(np.abs(P).max())
 size = [float(P[:, k].max() - P[:, k].min()) for k in range(3)]
 solid = lambda p: np.min([f(p) for _, f, *_ in parts], axis=0)
 prints, blobs = [], []
-for name, axis, at, pw, ph, turn in PRINTS[WHAT]:
+for name, axis, at, pw, ph, turn, *ink in PRINTS:
     p, n, uv, t = patch(solid, axis, at, pw, ph, turn)
     blobs.append(np.concatenate([p, n, uv], 1).astype("<f4").tobytes() + t.astype("<u4").tobytes())
-    prints.append({"name": name, "points": len(p), "faces": len(t), "ratio": pw / ph})
+    prints.append({"name": name, "points": len(p), "faces": len(t), "ratio": pw / ph, **(ink[0] if ink else {})})
 head = json.dumps({"points": len(P), "faces": len(T_), "half": half, "size": size, "prints": prints}).encode()
 head += b" " * (-len(head) % 4)
 raw = [struct.pack("<I", len(head)), head,
@@ -505,8 +276,21 @@ if SHOT:
     s.render.resolution_x, s.render.resolution_y = 1100, 760
     s.cycles.samples, s.cycles.use_denoising = 40, True
     s.view_settings.view_transform = "Standard"
-    for k, at in (("a", (-3.4, -6.6, 5.0)), ("b", (1.2, -8, 2.2))):
+    # Aufdrucke nur andeuten: Hier geht es um ihren Platz.
+    for (name, *_, ink), b in ((x, y) for x, y in zip(PRINTS, blobs) if len(x) > 6):
+        n = prints[[x["name"] for x in prints].index(name)]
+        v = np.frombuffer(b, "<f4", n["points"] * 8).reshape(-1, 8)
+        m = bpy.data.meshes.new(name)
+        m.from_pydata(np.stack([v[:, 0], -v[:, 2], v[:, 1]], -1), [], np.frombuffer(b, "<u4", offset=n["points"] * 32).reshape(-1, 3).tolist())
+        k = bpy.data.materials.new(name)
+        k.use_nodes = True
+        rgb = [((x / 255 + 0.055) / 1.055) ** 2.4 for x in srgb(ink["color"])]
+        next(x for x in k.node_tree.nodes if x.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (*rgb, 1)
+        m.materials.append(k)
+        s.collection.objects.link(bpy.data.objects.new(name, m))
+    far = 0.12 + half / 1.75
+    for k, at in (("a", (-3.4 * far, -6.6 * far, 5.0 * far)), ("b", (1.2 * far, -8 * far, 2.2 * far))):
         co.location = at
-        co.rotation_euler = (Vector((0, 0, 0.3)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        co.rotation_euler = (Vector((0, 0, size[1] / 2)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
         s.render.filepath = SHOT.replace(".png", f"-{k}.png")
         bpy.ops.render.render(write_still=True)

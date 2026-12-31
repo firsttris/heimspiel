@@ -4,8 +4,10 @@ import * as T from "three";
 import type { Ctx, Picture } from "./print";
 
 /** `half`: So viel ist ein voller Ausschlag der Eckpunkte; `prints`: leere Felder für Aufdrucke. */
-interface Head { points: number; faces: number; half: number; size: [number, number, number]; prints: { name: string; points: number; faces: number; ratio: number }[] }
-export interface Model { body: T.BufferGeometry; half: number; size: [number, number, number]; prints: { name: string; shape: T.BufferGeometry; ratio: number }[] }
+interface Head { points: number; faces: number; half: number; size: [number, number, number]; prints: (Ink & { points: number; faces: number })[] }
+/** Was ein Feld zeigt: `text`, ein Zeichen vom Controller oder, nur mit `color`, den Schriftzug vom Gerät. */
+interface Ink { name: string; ratio: number; text?: string; color?: string; symbol?: string }
+export interface Model { body: T.BufferGeometry; half: number; size: [number, number, number]; prints: (Ink & { shape: T.BufferGeometry })[] }
 
 export async function loadModel(view: Window & typeof globalThis, url: string): Promise<Model> {
   const answer = await view.fetch(url);
@@ -27,7 +29,7 @@ export async function loadModel(view: Window & typeof globalThis, url: string): 
   body.setAttribute("skin", new T.BufferAttribute(next(Uint8Array, 1, n), 4, true));
   body.setIndex(new T.BufferAttribute(next(Uint32Array, 4, head.faces * 3), 1));
   // Die Eckpunkte stehen als Bruchteile da; Three.js rechnet die Hülle selbst falsch aus vier Werten.
-  body.boundingSphere = new T.Sphere(new T.Vector3(0, 0.2, 0), 1.5);
+  body.boundingSphere = new T.Sphere(new T.Vector3(0, head.size[1] / 2 / head.half, 0), 1.5);
   const prints = head.prints.map((p) => {
     const mixed = new T.InterleavedBuffer(next(Float32Array, 4, p.points * 8), 8);
     const shape = new T.BufferGeometry();
@@ -35,7 +37,7 @@ export async function loadModel(view: Window & typeof globalThis, url: string): 
     shape.setAttribute("normal", new T.InterleavedBufferAttribute(mixed, 3, 3));
     shape.setAttribute("uv", new T.InterleavedBufferAttribute(mixed, 2, 6));
     shape.setIndex(new T.BufferAttribute(next(Uint32Array, 4, p.faces * 3), 1));
-    return { name: p.name, shape, ratio: p.ratio };
+    return { ...p, shape };
   });
   return { body, half: head.half, size: head.size, prints };
 }
@@ -47,7 +49,7 @@ const word = (text: string, color: string, font = "italic 600", size = 0.86): Dr
   g.textBaseline = "middle";
   g.letterSpacing = `${h * 0.08}px`;
   g.fillStyle = color;
-  g.fillText(text, w / 2, h * 0.54);
+  g.fillText(text, w / 2, h * 0.54, w);
 };
 /** Der Schriftzug kommt aus dem ES-DE-Theme des Geräts und wird nur umgefärbt; ohne Theme bleibt das Feld leer. */
 const logo = (color: (g: Ctx, w: number, h: number) => string | CanvasGradient): Draw => (g, w, h, picture) => {
@@ -89,7 +91,28 @@ const eject: Draw = (g, w, h) => {
   g.rect(w * 0.2, h * 0.7, w * 0.6, h * 0.12);
   g.stroke();
 };
-export const DRAWN: Record<string, Record<string, Draw>> = {
+const symbol = (what: string, color: string): Draw => (g, w, h) => {
+  g.strokeStyle = color;
+  g.lineWidth = w * 0.1;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  g.beginPath();
+  if (what === "circle") g.arc(w / 2, h / 2, w * 0.36, 0, 7);
+  else if (what === "square") g.rect(w * 0.18, h * 0.18, w * 0.64, h * 0.64);
+  else if (what === "triangle") {
+    g.moveTo(w * 0.5, h * 0.12);
+    g.lineTo(w * 0.88, h * 0.78);
+    g.lineTo(w * 0.12, h * 0.78);
+    g.closePath();
+  } else {
+    g.moveTo(w * 0.18, h * 0.18);
+    g.lineTo(w * 0.82, h * 0.82);
+    g.moveTo(w * 0.82, h * 0.18);
+    g.lineTo(w * 0.18, h * 0.82);
+  }
+  g.stroke();
+};
+const DRAWN: Record<string, Record<string, Draw>> = {
   snes: {
     logo: logo(() => "#3b3d46"), dots, power: word("POWER", "#d5d6da"), reset: word("RESET", "#d5d6da"), eject: word("EJECT", "#a9acb4"),
     one: word("1", "#8b8983", "600"), two: word("2", "#8b8983", "600"),
@@ -105,3 +128,13 @@ export const DRAWN: Record<string, Record<string, Draw>> = {
     power, eject,
   },
 };
+/** Wie ein Feld bemalt wird; `needs`: erst mit dem Schriftzug vom Gerät. `label` steht statt seiner auf den Automaten einer eigenen Sammlung. */
+export function drawing(model: string, p: Ink, label?: string): { draw: Draw; needs: boolean } | undefined {
+  const own = DRAWN[model]?.[p.name];
+  if (own) return { draw: own, needs: p.name === "logo" };
+  const color = p.color ?? "#fff";
+  if (p.symbol) return { draw: symbol(p.symbol, color), needs: false };
+  if (p.text) return { draw: word(p.text, color, "600"), needs: false };
+  if (!p.color) return undefined;
+  return label ? { draw: word(label.toUpperCase(), color, "italic 600", 0.7), needs: false } : { draw: logo(() => color), needs: true };
+}

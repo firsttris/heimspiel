@@ -189,8 +189,12 @@ export const isRomRunning = (r: Rom) => isJobRunning(romKey(r));
 
 /** In dieser Reihenfolge stehen sie in der Vitrine, danach der Rest. */
 export const MAKERS = ["Nintendo", "Sega", "Sony"];
-/** Konsolen, für die es schon ein Modell gibt (tools/regal/konsole.py). */
-const MODELS: Record<string, string> = { snes: "snes", snesna: "snes", sfc: "snes", n64: "n64", ps2: "ps2" };
+/** Konsolen mit eigenem Modell (tools/regal/konsolen); dahinter ES-DEs andere Kürzel für dasselbe Gerät. */
+const MODELS = Object.fromEntries(
+  ["3do", "dos pc", "dreamcast", "fbneo fba", "gamegear", "gb", "gba", "gbc", "gc", "genesis megadrive megadrivejp", "mame arcade consolearcade", "mastersystem mark3", "n3ds", "n64", "nds", "nes famicom", "ps2", "ps3", "psp", "psx",
+    "saturn saturnjp", "sega32x sega32xjp sega32xna", "segacd megacd megacdjp", "snes snesna sfc", "switch", "switch2", "wii", "wiiu"]
+    .map((x) => x.split(" ")).flatMap((all) => all.map((id) => [id, all[0]])),
+) as Record<string, string | undefined>;
 export function consoleApps(): App[] {
   return consoles.map((c) =>
     pseudo(`konsole:${c.id}`, c.label, {
@@ -204,7 +208,7 @@ export function consoleApps(): App[] {
       badge: c.group ? c.label : undefined,
       direct: true,
       exhibit: {
-        model: MODELS[c.id], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
+        model: MODELS[c.group && c.art ? c.art : c.id], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
         picture: c.art ? [`${base}/art/${c.art}`] : [], color: c.color, label: c.group || !c.art ? c.label : undefined, group: MAKERS.find((m) => m === c.maker) ?? "Weitere",
       },
       year: Number(c.year) || undefined,
