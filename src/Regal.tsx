@@ -10,6 +10,7 @@ import { type Rating, useFilme } from "./filme";
 import { insideOf } from "./innen";
 import { mediaBase, useKonsolen } from "./konsolen";
 import { useMusic } from "./musik";
+import { DOCKED, DOCK_MS } from "./regal/shape";
 import type { Held, Item, Line, Regal as Engine, Setup } from "./regal/types";
 import { Screen, infoFor } from "./Side";
 import { App, coverUrls, heroUrls, isPlayable, openDetails, play, shelfOf, statusText } from "./steam";
@@ -277,7 +278,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     if (b.look !== undefined) return show(b.look);
     if (!b.starts) return void Promise.resolve(b.run?.()).then(() => setFresh((n) => n + 1));
     setPlaying(true);
-    await new Promise((done) => window.setTimeout(done, SPIN_MS));
+    const { case: box, player } = inner!.list[place.at].item;
+    const docked = !!box.module && !!player?.model && DOCKED.includes(player.model);
+    await new Promise((done) => window.setTimeout(done, docked ? DOCK_MS : SPIN_MS));
     await b.run?.();
     window.setTimeout(() => setPlaying(false), 5000);
   };
@@ -342,6 +345,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const card: Card | undefined = app && { title: app.display_name, status: statusText(app), progress: app.own?.progress, text: app.own?.text ?? (text?.appid === app.appid ? text.info.text : undefined), info: text?.appid === app.appid ? text.info : undefined };
   const width = stage.current?.clientWidth ?? 0;
   useMusic(open ? inner.music : undefined, playing);
+  // In Pappschachteln liegt kein Heft; seine Angaben stehen dann hier.
+  const boxed = open ? inner.list[place.at] : undefined;
+  const facts = boxed?.item.case.card ? boxed.facts?.() : undefined;
   const about = open ? inner.list[place.at].about(episode) : undefined;
   const solo = open && !inner.list[place.at].lines().length;
   const chosen = button ?? (solo ? 0 : undefined);
@@ -373,7 +379,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
       {!regal && !arriving && <div className="hs-empty hs-pulse">Das Regal wird aufgebaut …</div>}
       {about && held && held.right > 0 && (
-        <div className="hs-rside" style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
+        <div className={`hs-rside ${facts ? "hs-roomy" : ""}`} style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
           <div className="hs-rpic" key={about.info ? "info" : about.pictures[0]}>
             {about.info && (about.info.trailers.length || about.info.shots.length) && !seen && !playing ? <Screen info={about.info} /> : <Art urls={about.pictures} />}
           </div>
@@ -390,6 +396,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
             <div className="hs-ratings">{about.info.devices.map((d) => <span key={d.name} className={`hs-${d.grade}`}><b>{d.verdict}</b>{d.name}</span>)}</div>
           )}
           {about.text && <div className="hs-text">{about.text}</div>}
+          {!!facts?.length && <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
           <div className="hs-rbuttons">
             {about.buttons.map((b, i) => (
               <div key={i} className={`hs-btn ${i ? "" : "hs-main"} ${i === chosen ? FOCUSED : ""}`} onClick={() => void launch(b)}>

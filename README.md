@@ -29,7 +29,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Untertitel gehen passend zum Ton von allein an: zu englischem Ton englische, zu deutschem nur für fremdsprachige Stellen. Fehlen englische, holt sie Namarr; bei Stremio kommen sie aus den Addons, die zur Fassung passenden zuerst. Was man selbst wählt oder ausschaltet, gilt auch beim Weiterschauen.
 - Solange etwas läuft, bleiben Bildschirmschoner und Ruhezustand aus; bei Pause gelten sie wieder
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
-- Spiele, Filme und Serien auch als **Regal**: ein Schrank in 3D mit einer Hülle für jeden Titel, bei Filmen DVD oder Blu-ray, bei Spielen je Store in einer eigenen Farbe, bei Konsolen in ihrer echten Form (Klapphülle, CD-Hülle, Pappschachtel mit Modul und Heft zum Auspacken), auf dem Rücken Jahr,
+- Spiele, Filme und Serien auch als **Regal**: ein Schrank in 3D mit einer Hülle für jeden Titel, bei Filmen DVD oder Blu-ray, bei Spielen je Store in einer eigenen Farbe, bei Konsolen in ihrer echten Form (Klapphülle, CD-Hülle, Pappschachtel mit Modul zum Auspacken, das beim Start in seine Konsole wandert), auf dem Rücken Jahr,
   Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn (bei vielen Staffeln mit dem Rücken), dahinter das Szenenbild. Filme und Spiele klappen gleich
   in der Hand auf, ohne Schnitt. Rechts liegt die Scheibe (bei Switch, DS und Vita die Spielkarte), links steckt das Heft mit den Folgen oder der Beschreibung, daneben stehen Bewertungen, Trailer und Bilder
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)

@@ -12,14 +12,16 @@ export const STAGE_MIDDLE = 1.17;
 /** Luft zwischen zwei Covern. */
 const AIR = 0.14;
 
-export interface Box { group: T.Group; tall: number; depth: number; /** Breite des Rückens. */ wide: number; /** Aufgeklappt mit allem, was daneben liegt. */ across: number; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
+export interface Box { group: T.Group; tall: number; depth: number; /** Breite des Rückens. */ wide: number; /** Aufgeklappt mit allem, was daneben liegt. */ across: number; /** Eine Pappschachtel. */ card?: boolean; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
 interface Seat { box: Box; /** Wie weit sie aus der Reihe heraus ist. */ p: number; vp: number; q: number; vq: number; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; x: number; vx: number; z: number; vz: number; turn: number; vturn: number; tilt: number; vtilt: number; lift: number; vlift: number; glow: number; vglow: number }
 /** Aufgeklappt kommt die Hülle so nah, dass das Heft vom Sofa aus zu lesen ist. */
 export const NEAR = 1.45;
 const LEAN = -0.07;
 /** So schnell dreht sich die Scheibe höchstens. */
 const SPEED = 9;
-interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; wait: number; z: number; turning: number; playing: boolean }
+/** Danach bewegt sich beim Einlegen nichts mehr. */
+const DOCKED_S = 2.2;
+interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; wait: number; z: number; turning: number; playing: boolean; /** Seit wann es startet; danach läuft es zurück. */ docking: number }
 export interface Stage { step: (selected: number, dt: number) => boolean; /** `wait`: erst nach so vielen Sekunden. */ unfold: (i: number, x: number, z: number, page?: Page, wait?: number) => void; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; /** Die Hüllen kommen angeflogen, statt schon dazustehen. */ arrive: () => void; /** 1: Alle sind in der Luft und werfen keinen Schatten auf das Brett. */ aloft: (k: number) => void; dispose: () => void; boxes: Box[] }
 
 type Spring = <K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) => void;
@@ -112,7 +114,7 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         const model = boxes[i].unfold();
         model.group.rotation.y = Math.PI / 2;
         boxes[i].group.add(model.group);
-        opened = { i, x, model, p: 0, vp: 0, wanted: true, wait, z, turning: 0, playing: false };
+        opened = { i, x, model, p: 0, vp: 0, wanted: true, wait, z, turning: 0, playing: false, docking: 0 };
         swap(opened, true);
         model.set(0);
       }
@@ -133,8 +135,12 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         else spring(o, "p", "vp", goal, o.wanted ? 0.3 : 0.15, dt);
         // Die Scheibe läuft an, wenn eine Folge startet.
         o.turning += ((o.playing ? SPEED : 0) - o.turning) * Math.min(1, dt * 2);
-        o.model.spin(o.turning * dt, o.turning / SPEED);
+        const { dock } = o.model;
+        o.docking = o.playing ? Math.min(DOCKED_S, o.docking + dt) : Math.max(0, Math.min(1.5, o.docking) - 1.6 * dt);
+        o.model.spin(o.turning * dt, dock ? 0 : o.turning / SPEED);
         o.model.set(clamp(o.p, 0, 1));
+        dock?.step(o.docking);
+        if (dock && o.docking > 0 && o.docking < DOCKED_S) busy = true;
         if (Math.abs(o.p - (o.wanted ? 1 : 0)) > 0.0008 || Math.abs(o.vp) > 0.002 || o.turning > 0.01) busy = true;
         else if (!o.wanted) scrap();
       }

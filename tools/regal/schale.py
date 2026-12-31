@@ -1,6 +1,6 @@
 """Rechnet das Innere einer aufgeklappten Hülle: Schale mit Mulde und Dorn, Deckel, Halteklammern und den Glanz der Scheibe.
 
-blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe|karte dvd|blu|spiel|cd|switch|modul|lose
+blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe|karte dvd|blu|spiel|cd|switch|modul
 64: Strahlen je Bildpunkt. Eine Einheit sind 10 cm. Schale und Deckel bekommen je zwei Bilder: Licht (mal Farbe
 des Kunststoffs) und Glanz (kommt dazu), damit ein Bild für alle Farben reicht.
 """
@@ -200,8 +200,7 @@ if WHAT in ("schale", "deckel"):
         shoot(f"{WHAT}-{KIND}-{kind}")
 elif WHAT == "heft":
     # Mehrere Seiten übereinander, rechts der Knick; links halten es die Klammern.
-    LOOSE = "lose" in args
-    PW, PH, CY = 1.188, 1.777 if not LOOSE else 1.65, 0.27 * 1.9
+    PW, PH, CY = 1.188, 1.777, 0.27 * 1.9
     rng = np.random.default_rng(4)
     waves = [(rng.uniform(1.5, 5), rng.uniform(1.5, 5), rng.uniform(0, 6.3), rng.uniform(0.3, 1)) for _ in range(9)]
     def heft(x, y):
@@ -209,7 +208,7 @@ elif WHAT == "heft":
         z = 0.03 + 0.022 * np.sin(np.clip(left / PW, 0, 1) * np.pi) ** 0.8    # bauscht sich
         z -= 0.075 * (1 - ss(0, 0.2, right)) ** 1.7                           # fällt in den Knick
         z += 0.0034 * sum(a * np.sin(u * x * 2.2 + v * y * 1.6 + p) for u, v, p, a in waves)
-        for cy in () if LOOSE else (CY, -CY):                                 # eingedrückt
+        for cy in (CY, -CY):                                 # eingedrückt
             z -= 0.02 * np.exp(-((left / 0.17) ** 2 + ((y - cy) / 0.2) ** 2))
         z += 0.075 * ss(0, 0.34, 0.34 - (left + bottom) * 0.72)                  # Ecke steht hoch
         z += 0.018 * ss(0, 0.22, 0.22 - (left + top) * 0.75)
@@ -217,8 +216,8 @@ elif WHAT == "heft":
             z -= 0.011 * ss(0, 0.002, 0.0065 * k - left) + 0.011 * ss(0, 0.002, 0.0055 * k - bottom)
         return z
     o = field(PW, PH, 0.0023, heft)
-    # Die Klammern sieht man hier nicht, nur ihren Schatten. In einer Pappschachtel liegt das Heft lose.
-    for cy in () if LOOSE else (CY, -CY):
+    # Die Klammern sieht man hier nicht, nur ihren Schatten.
+    for cy in (CY, -CY):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1, location=(-PW / 2 - 0.02, cy, 0.062))
         c = bpy.context.object
         c.scale = (0.125, 0.125, 0.016)
@@ -241,7 +240,7 @@ elif WHAT == "heft":
             s.view_settings.exposure = 0
         o.data.materials.clear()
         o.data.materials.append(m)
-        shoot(f"heft-lose-{kind}" if LOOSE else f"heft-{kind}")
+        shoot(f"heft-{kind}")
 elif WHAT == "karte":
     # Oben das vertiefte Feld für den Aufkleber, unten der Griff mit Rillen.
     def karte(x, y):

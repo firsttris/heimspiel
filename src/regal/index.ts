@@ -4,7 +4,8 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
-import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing } from "./shape";
+import { createDock } from "./dock";
+import { BOARD, CLEAR, DOCKED, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
@@ -632,11 +633,6 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   grain(fibers);
   const insides = new Map<string, Promise<Inside>>();
   const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
-  const loose = async () => {
-    const [lit, gloss] = await pair("heft-lose");
-    if (!lit || !gloss) throw new Error("Bilder des Hefts fehlen");
-    return [lit, gloss] as [Picture, Picture];
-  };
   const inside = (kind: Kind) => {
     const load = async (): Promise<Inside> => {
       const [tray, lid, clip, paper, disc, card] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), pair("heft"), picture([`${base}/scheibe-glanz.webp`]), kind === "switch" ? pair("karte") : undefined]);
@@ -653,29 +649,43 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** Module: das Netz nur einmal laden, der Aufkleber ist jedes Mal ein anderer. */
   const models = new Map<string, Promise<Model>>();
   const model = (name: string) => {
-    const known = models.get(name) ?? loadModel(view, `${base}/modul-${name}.bin`);
+    const known = models.get(name) ?? loadModel(view, `${base}/${name}.bin`);
     models.set(name, known);
     known.catch(() => models.delete(name));
     return known;
   };
   let grained: T.Texture | undefined;
-  function module(name: string, cover: () => Picture | undefined, title: string): Cartridge {
+  const module = (name: string, cover: () => Picture | undefined, title: string) =>
+    solid(`modul-${name}`, 0.3, LABEL_PX, (p, g) => (p.name === "label" ? () => sticker(g, name, title, cover()) : () => drawing(name, p)?.draw(g, g.canvas.width, g.canvas.height)));
+  const device = (name: string, logo?: string) => {
+    let picked: Picture | undefined;
+    const made = solid(`konsole-${name}`, 0.5, 512, (p, g) => () => {
+      const ink = drawing(name, p);
+      if (ink && (!ink.needs || picked)) ink.draw(g, g.canvas.width, g.canvas.height, picked);
+    });
+    if (logo) void picture([logo]).then((p) => {
+      picked = p;
+      made.refresh();
+    });
+    return made;
+  };
+  function solid(file: string, bumps: number, px: number, painter: (p: Model["prints"][number], g: Ctx) => () => void): Cartridge {
     const group = new T.Group();
     const glow = { value: 1 };
     const inks: T.MeshStandardMaterial[] = [];
     const owned: { dispose: () => void }[] = [];
     let gone = false;
     let paint = () => {};
-    const ready = model(name).then((m) => {
+    const ready = model(file).then((m) => {
       if (gone || closed) return m.size;
-      const skin = plastic3d(light, (grained ??= grainMap()), m.half, glow, 0.3);
-      const solid = new T.Mesh(m.body, skin);
-      solid.scale.setScalar(m.half);
-      solid.renderOrder = 9;
+      const skin = plastic3d(light, (grained ??= grainMap()), m.half, glow, bumps);
+      const body = new T.Mesh(m.body, skin);
+      body.scale.setScalar(m.half);
+      body.renderOrder = 9;
       owned.push(skin);
-      group.add(solid);
+      group.add(body);
       const jobs = m.prints.flatMap((p) => {
-        const wide = p.name === "label" ? LABEL_PX : 512;
+        const wide = p.name === "label" || p.name === "logo" ? px : 256;
         const g = context(wide, Math.round(wide / p.ratio));
         const map = colored(g);
         map.anisotropy = 16;
@@ -685,7 +695,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         group.add(o);
         inks.push(ink);
         owned.push(map, ink);
-        const draw = p.name === "label" ? () => sticker(g, name, title, cover()) : () => drawing(name, p)?.draw(g, g.canvas.width, g.canvas.height);
+        const draw = painter(p, g);
         return [() => { draw(); map.needsUpdate = true; }];
       });
       paint = () => jobs.forEach((f) => f());
@@ -710,8 +720,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   /** Schon laden, was gleich aufgeht. */
   function prepare(box: Item["case"]) {
-    void (box.card ? loose() : inside(insideOf(box))).catch(() => undefined);
-    if (box.module) void model(box.module).catch(() => undefined);
+    if (!box.card) void inside(insideOf(box)).catch(() => undefined);
+    if (box.module) void model(`modul-${box.module}`).catch(() => undefined);
   }
   /** Alles, woraus eine Hülle zum Anfassen besteht; das Cover zeigt nach rechts. */
   function makeCase(it: Pick<Case3d, "n" | "tall"> & Item, px: number) {
@@ -805,9 +815,25 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
   }
   function unfolded(x: Item, tall: number, parts: Parts, cover: () => Picture | undefined) {
-    const kit = { plane, context, colored, inside, loose, module, wake, fibers: fibers.canvas };
-    return x.case.card ? unpack(kit, x, tall, parts.prints, parts.body, cover, () => still) : unfold(kit, x, tall, parts.prints[0], parts.body, parts.label, cover, () => still);
+    const kit = { plane, context, colored, inside, module, wake, fibers: fibers.canvas };
+    const made = x.case.card ? unpack(kit, x, tall, parts.prints, parts.body, cover) : unfold(kit, x, tall, parts.prints[0], parts.body, parts.label, cover, () => still);
+    const { model: player, logo } = x.player ?? {};
+    if (!player || !made.media || !x.case.module || !DOCKED.includes(player)) return made;
+    const dock = createDock(made.group, player, device(player, logo), made.media, tall, x.case.card ? 0.08 - 0.21 * x.case.depth : -0.35 * x.case.depth, made.across, spark());
+    const { dispose } = made;
+    return Object.assign(made, { dock, dispose: () => (dock.dispose(), dispose()) });
   }
+  /** Der Schein einer Lampe. */
+  let sparkle: T.Texture | undefined;
+  const spark = () => {
+    if (sparkle) return sparkle;
+    const g = context(128, 128);
+    const f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [at, a] of [[0, 1], [0.07, 0.95], [0.16, 0.4], [0.45, 0.09], [1, 0]]) f.addColorStop(at, `rgba(255,255,255,${a})`);
+    g.fillStyle = f;
+    g.fillRect(0, 0, 128, 128);
+    return (sparkle = new T.CanvasTexture(g.canvas));
+  };
   /** Beim ersten Mal übersetzt die Grafikkarte Pappe, Heft und Modul. Eine Hülle je Art macht das vorab, unsichtbar, und bleibt, damit es übersetzt bleibt. */
   const warmed = new Map<string, () => void>();
   let warming = 0;
@@ -819,7 +845,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     warming = view.setTimeout(async () => {
       warmed.set(key, () => undefined);
       try {
-        await Promise.all([c.card ? loose() : inside(insideOf(c)), c.module && model(c.module)]);
+        await Promise.all([!c.card && inside(insideOf(c)), c.module && model(`modul-${c.module}`)]);
         if (closed) return;
         const parts = makeCase(it, 256);
         const made = unfolded(it, it.tall, parts, () => undefined);
@@ -854,7 +880,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         if (p && !closed && shelf === mine) stage?.refresh();
       });
       return {
-        group: parts.group, tall, lit, depth: x.case.depth, wide: x.case.width, across: x.case.card ? unpacked(x.case, tall).across : 2 * x.case.depth,
+        group: parts.group, tall, lit, depth: x.case.depth, wide: x.case.width, card: x.case.card, across: x.case.card ? unpacked(x.case) : 2 * x.case.depth,
         unfold: () => unfolded(x, tall, parts, () => whole),
         dispose: () => scrapCase(parts),
       };
@@ -1464,12 +1490,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     release: () => void (passing && items.length && pull()),
     unfold(page) {
       if (!stage) return;
-      const { depth, across } = stage.boxes[selected];
+      const { depth, across, card } = stage.boxes[selected];
+      // Neben einer Pappschachtel steht alles, was sonst im Heft steht.
+      const [least, side] = card ? [LEAST + 0.55, SIDE + 0.5] : [LEAST, SIDE];
       // Links die offene Hülle, rechts daneben, was es zur Folge zu sagen gibt; auf breiten Bildschirmen beides zur Mitte.
       // Breite Hüllen stehen etwas weiter hinten, damit daneben noch Platz ist.
-      const near = Math.min(NEAR, (STAGE_VIEW - (across + LEAST) / camera.aspect) / SLOPE);
+      const near = Math.min(NEAR, (STAGE_VIEW - (across + least) / camera.aspect) / SLOPE);
       const wide = (STAGE_VIEW - near * SLOPE) * camera.aspect;
-      const left = Math.max(0.16, (wide - across - SIDE) / 2);
+      const left = Math.max(card ? 0.34 : 0.16, (wide - across - side) / 2);
       stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? 0.42 : 0.1) : 0);
       const px = canvas.clientWidth / wide;
       onHeld(page ? { id: selected, left: left * px, right: (left + across) * px } : { id: selected, left: 0, right: 0 });
@@ -1521,6 +1549,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       box.dispose();
       rounded.dispose();
       grained?.dispose();
+      sparkle?.dispose();
       for (const m of models.values()) void m.then(({ body, prints }) => [body, ...prints.map((p) => p.shape)].forEach((x) => x.dispose()), () => undefined);
       pictures.clear();
       renderer.dispose();
