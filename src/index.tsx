@@ -8,6 +8,7 @@ import { DetailPage } from "./Detail";
 import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
 import { MediathekPage } from "./MediathekPage";
+import { startMenue, stopMenue } from "./Menue";
 import { ReihePage } from "./ReihePage";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
@@ -48,6 +49,8 @@ function setActive(on: boolean) {
   active = on;
   unwatch?.();
   unwatch = on ? watchLaunchers() : undefined;
+  if (on) startMenue();
+  else stopMenue();
   for (const [path, patch] of PATCHES) on ? routerHook.addPatch(path, patch) : routerHook.removePatch(path, patch);
 }
 
