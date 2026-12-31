@@ -474,7 +474,8 @@ export function booklet(g: Ctx, { title, label, lines, at, text, facts }: Page, 
   g.fillRect(0, 0, w, h);
   const [left, right] = [w * 0.125, w * 0.94];
   // Oben ein Streifen aus dem Szenenbild, darauf der Titel
-  const strip = Math.min(330, Math.round(h * 0.24));
+  const large = !lines.length && !text;
+  const strip = large ? h - 60 - (facts?.length ?? 0) * BIG_ROW : Math.min(330, Math.round(h * 0.24));
   g.fillStyle = "#23211f";
   g.fillRect(0, 0, w, strip);
   if (picture) {
@@ -514,7 +515,8 @@ export function booklet(g: Ctx, { title, label, lines, at, text, facts }: Page, 
     while (end > 1 && g.measureText(`${text.slice(0, end)} …`).width > room) end--;
     return `${text.slice(0, end).trimEnd()} …`;
   };
-  if (!lines.length) prose(g, text ?? "", facts ?? [], left, right, strip + 40, h - 70, cut);
+  if (large) details(g, facts ?? [], left, right, strip + 30, cut);
+  else if (!lines.length) prose(g, text ?? "", facts ?? [], left, right, strip + 40, h - 70, cut);
   lines.slice(from, from + LINES).forEach((line, k) => {
     const y = top + row * (k + 0.5);
     const on = from + k === at;
@@ -571,7 +573,25 @@ export function booklet(g: Ctx, { title, label, lines, at, text, facts }: Page, 
   g.globalCompositeOperation = "source-over";
 }
 
-/** Beschreibung, so groß es geht, und unten die Angaben. */
+const BIG_ROW = 124;
+/** Nur Angaben, groß untereinander. */
+function details(g: Ctx, facts: [string, string][], left: number, right: number, top: number, cut: (text: string, room: number) => string) {
+  facts.forEach(([name, value], i) => {
+    const y = top + i * BIG_ROW;
+    g.textAlign = "left";
+    g.fillStyle = "#8d8377";
+    g.font = `600 38px ${face("Barlow")}, 'Noto Sans'`;
+    g.fillText(name, left, y + 36);
+    g.fillStyle = "#2a2623";
+    g.font = `700 56px ${face("Barlow")}, 'Noto Sans'`;
+    g.fillText(cut(value, right - left), left, y + 90);
+    if (!i) return;
+    g.fillStyle = "#8d837750";
+    g.fillRect(left, y - 8, right - left, 3);
+  });
+}
+
+/** Langer Text, so groß es geht, und unten die Angaben. */
 function prose(g: Ctx, text: string, facts: [string, string][], left: number, right: number, top: number, bottom: number, cut: (text: string, room: number) => string) {
   const ROW = 58;
   const floor = bottom - facts.length * ROW - (facts.length ? 34 : 0);

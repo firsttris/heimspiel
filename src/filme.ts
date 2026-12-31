@@ -364,7 +364,6 @@ const filmInside = (t: Title, d: Details, open: () => void): Inside => ({
     title: t.title,
     label: [t.year, t.runtime && minutes(t.runtime)].filter(Boolean).join("  ·  "),
     lines: () => [],
-    text: () => d.overview || "Zu diesem Film gibt es keine Beschreibung.",
     facts: () => {
       const file = fileOf(d.files ?? [], standsOf(t.id)[0]);
       return [...(t.genres.length ? [["Genre", t.genres.slice(0, 3).join(", ")] as [string, string]] : []), ...(file ? fileFacts(file) : [])];
@@ -379,7 +378,7 @@ const filmInside = (t: Title, d: Details, open: () => void): Inside => ({
         seen: stand?.watched,
         toggleSeen: files.length ? () => void markSeen(files[0].id, !stand?.watched) : undefined,
         status: [filmStatus(t), stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`].filter(Boolean).join("  ·  "),
-        text: "",
+        text: d.overview ?? "",
         pictures: backdrops(t),
         ratings: ratingsOf(d.ratings),
         buttons: [...buttonsFor(t, d, files, stand, t.title), { label: "Alle Angaben", run: open }],

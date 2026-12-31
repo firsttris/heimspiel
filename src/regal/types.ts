@@ -64,7 +64,7 @@ export interface Page {
   title: string;
   label: string;
   lines: Line[];
-  /** Steht im Heft, wenn es keine Folgen gibt: Beschreibung und darunter eine kleine Tabelle. */
+  /** Steht im Heft, wenn es keine Folgen gibt: langer Text und darunter die Angaben. Ohne Text füllt das Bild den Platz. */
   text?: string;
   facts?: [string, string][];
   at: number;

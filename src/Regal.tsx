@@ -26,7 +26,7 @@ export interface Inside { backdrop: string[]; music?: () => Promise<string>; lis
 export interface Knopf { label: string; starts?: boolean; run?: () => Promise<unknown> | void; look?: number }
 /** Was neben der aufgeklappten Hülle steht: über eine Folge, einen Film oder ein Spiel. */
 export interface About { title: string; episode: string; seen?: boolean; toggleSeen?: () => void; status: string; text: string; pictures: string[]; ratings: Rating[]; info?: Info; media?: Media[]; buttons: Knopf[] }
-/** Eine Hülle zum Aufklappen: eine Staffel, ein Film oder ein Spiel. Ohne Folgen steht `text` im Heft. */
+/** Eine Hülle zum Aufklappen: eine Staffel, ein Film oder ein Spiel. Ohne Folgen steht `text` im Heft, ohne Text ein großes Bild; darunter `facts`. */
 export interface Inner { item: Omit<Item, "id" | "group">; title: string; label: string; lines: () => Line[]; text?: () => string; facts?: () => [string, string][]; first: () => number; about: (i: number) => About; open: () => void }
 
 let engine: { view: Window; made: Promise<Engine>; ended: number } | undefined;
@@ -83,6 +83,8 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const nav = useRef<any>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [regal, setRegal] = useState<Engine>();
+  const shownFor = useRef("");
+  const [round, setRound] = useState(0);
   const [inner, setInner] = useState<Inside & { appid: number }>();
   const [episode, setEpisode] = useState<number>();
   const [playing, setPlaying] = useState(false);
@@ -110,6 +112,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       (e) => {
         if (!alive) return;
         made = e;
+        e.canvas.addEventListener("webglcontextlost", lost);
         host.prepend(e.canvas);
         setRegal(e);
       },
@@ -120,15 +123,26 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       },
     );
     const resize = () => made?.resize();
+    // Die Grafikkarte kann alles verlieren, etwa wenn ein Treiber neu startet: dann einmal neu aufbauen, beim zweiten Mal aufgeben.
+    const lost = () => {
+      if (!alive) return;
+      console.warn("[heimspiel] Regal: Grafik verloren");
+      stopRegal();
+      if (round) return onFail();
+      shownFor.current = "";
+      setRegal(undefined);
+      setRound(1);
+    };
     view.addEventListener("resize", resize);
     return () => {
       alive = false;
       report = () => undefined;
       view.removeEventListener("resize", resize);
+      made?.canvas.removeEventListener("webglcontextlost", lost);
       made?.canvas.remove();
       rest();
     };
-  }, []);
+  }, [round]);
 
   // Zurück von der Seite einer Serie: wieder dort hineinsehen, wo man war.
   useEffect(() => {
@@ -138,7 +152,6 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   }, []);
 
   const ids = apps.map((a) => a.appid).join();
-  const shownFor = useRef("");
   const filling = useRef(0);
   useEffect(() => {
     if (!regal || !apps.length) return;
@@ -325,7 +338,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       onActivate={activate}
       onOKActionDescription={seen ? "Verkleinern" : open ? (about?.buttons[button ?? 0]?.label ?? "Abspielen") : inner ? "Aufklappen" : "Ansehen"}
       onSecondaryButton={about ? about.toggleSeen : inner ? () => inner.list[place.at].open() : second}
-      onSecondaryActionDescription={about ? (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Zur Detailseite" : startable(here) ? "Direkt starten" : undefined}
+      onSecondaryActionDescription={about ? about.toggleSeen && (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Zur Detailseite" : startable(here) ? "Direkt starten" : undefined}
       onOptionsButton={inner ? undefined : onSort}
       onOptionsActionDescription={inner ? undefined : onSort && (sortLabel ?? "Sortieren")}
       onMenuButton={onLayout}
