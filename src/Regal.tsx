@@ -70,7 +70,7 @@ interface Props {
   onFail: () => void;
   passive?: boolean;
   home?: boolean;
-  /** Ein einzelnes Brett, die Cover nach vorn. */
+  /** Ein einzelnes Brett aus der Nähe. */
   board?: boolean;
   /** Hoch und runter, wenn es dort im Regal nicht weitergeht; `true`, wenn es ein Brett weiter ging. */
   onBoard?: (dir: number) => boolean;

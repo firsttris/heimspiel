@@ -42,7 +42,7 @@ export interface Item {
   /** Steht groß auf dem Cover, etwa „Staffel 2“. */
   label?: string;
 }
-/** Wo die gehaltene Hülle steht, in Bildpunkten; daneben ist Platz für die Beschreibung. */
+/** Wo die gehaltene Hülle steht, in Bildpunkten, mit einer kurzen Reihe daneben auch diese; daneben ist Platz für die Beschreibung. */
 export interface Held {
   id: number;
   left: number;
@@ -50,8 +50,8 @@ export interface Held {
 }
 export interface Options {
   /**
-   * Ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild zum gewählten.
-   * `board`: verschiedene Titel statt der Staffeln einer Serie; neben dem gewählten steht die Beschreibung.
+   * Ein einzelnes Fach aus der Nähe, an der Rückwand das Szenenbild zum gewählten: die Staffeln einer Serie, die Cover nach vorn.
+   * `board`: verschiedene Titel wie im Regal, mit dem Rücken nach vorn; was nicht passt, steht auf dem Brett darunter.
    */
   stage?: { backdrop: (i: number) => string[]; board?: boolean };
   /** Ohne Schnitt: Die Hülle in der Hand bleibt, wo sie ist, und nur dahinter wechselt das Bild. `in` in eine Hülle hinein, `back` zurück dorthin, wo man herkam. Vorher `carries` fragen. */
