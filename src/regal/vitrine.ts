@@ -3,7 +3,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import type { Light } from "./light";
-import { DRAWN, type Model, loadModel } from "./modelle";
+import { type Model, drawing, loadModel } from "./modelle";
 import { type Ctx, type Picture, plate } from "./print";
 import { CLEAR, FRONT, PEEK, PITCH, SLOPE, clamp, smooth, smoother } from "./shape";
 import type { Exhibit } from "./types";
@@ -15,6 +15,8 @@ const HIGH = 1.5;
 /** Auf dem Brett kleiner als in echt, damit genug nebeneinander passt; vorn wieder größer. */
 const SCALE = 0.66;
 const HOLD = 0.96;
+/** Breiter wird vorn keine, sonst stößt sie links an den Rand. */
+const REACH = 1.52;
 const GAP = 0.26;
 /** Mitte der Standfläche. */
 const DEEP = -0.45;
@@ -101,10 +103,10 @@ function grainMap(): T.DataTexture {
 function plastic(light: Light, grain: T.Texture, half: number, glow: T.IUniform<number>): T.MeshStandardMaterial {
   const m = new T.MeshStandardMaterial({ envMap: light.studio, envMapIntensity: 1.5 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { grain: { value: grain }, glow });
+    Object.assign(s.uniforms, { grain: { value: grain }, glow, half_: { value: half } });
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 tint, skin; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvTint = tint; vSkin = skin.xy; vAt = position * ${half.toFixed(4)}; vFace = normal;`);
+      .replace("#include <common>", "#include <common>\nattribute vec4 tint, skin; uniform float half_; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTint = tint; vSkin = skin.xy; vAt = position * half_; vFace = normal;");
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform sampler2D grain; uniform float glow; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
       .replace("#include <color_fragment>", "diffuseColor.rgb = pow(vTint.rgb, vec3(2.2));")
@@ -121,9 +123,15 @@ function plastic(light: Light, grain: T.Texture, half: number, glow: T.IUniform<
         reflectedLight.indirectSpecular *= shut * vTint.a;
         reflectedLight.directDiffuse *= mix(.35, 1., smoothstep(.0, .6, vTint.a));
         reflectedLight.directSpecular *= smoothstep(.1, .8, vTint.a);`)
-      .replace("#include <opaque_fragment>", "outgoingLight *= glow;\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", `
+        // Die Lichtleisten an den Seiten zeichnen die Umrisse nach, sonst verschwinden schwarze Konsolen vor dem Holz.
+        float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.5);
+        outgoingLight += vec3(1., .72, .45) * edge * .24 * vTint.a * (.35 + .65 * abs(normal.x));
+        outgoingLight *= glow;
+        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `konsole ${half}`;
+  // Für alle dasselbe Programm: Je Konsole eines zu übersetzen hielte das Bild beim Öffnen an.
+  m.customProgramCacheKey = () => "konsole";
   return m;
 }
 
@@ -137,17 +145,22 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   let closed = false;
 
   /* ---------- Aufstellen: Reihen, in denen der freie Platz gleich verteilt ist ---------- */
-  const rows: number[][] = [];
-  let used = Infinity;
-  sizes.forEach((size, i) => {
-    const w = size[0] * SCALE + GAP;
-    if (used + w > width) {
-      rows.push([]);
-      used = GAP;
+  const wide = sizes.map((size) => size[0] * SCALE + GAP);
+  // So wenige Bretter wie möglich, und darauf der freie Platz gleichmäßig: `best[i]` stellt alles ab der i-ten auf.
+  const best: { count: number; waste: number; end: number }[] = [];
+  best[list.length] = { count: 0, waste: 0, end: list.length };
+  for (let i = list.length - 1; i >= 0; i--) {
+    let used = GAP;
+    for (let end = i + 1; end <= list.length; end++) {
+      used += wide[end - 1];
+      if (used > width && end > i + 1) break;
+      const count = best[end].count + 1;
+      const waste = best[end].waste + (width - used) ** 2;
+      if (!best[i] || count < best[i].count || (count === best[i].count && waste < best[i].waste)) best[i] = { count, waste, end };
     }
-    used += w;
-    rows[rows.length - 1].push(i);
-  });
+  }
+  const rows: number[][] = [];
+  for (let i = 0; i < list.length; i = best[i].end) rows.push(Array.from({ length: best[i].end - i }, (_, k) => i + k));
 
   /** Macht ein Material mit der Konsole zusammen heller und dunkler. */
   const dimmed = (m: T.MeshStandardMaterial, glow: T.IUniform<number>) => {
@@ -200,24 +213,25 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   };
   const print = (m: Model, x: Exhibit, model: string, group: T.Object3D, glow: T.IUniform<number>) => {
     for (const p of m.prints) {
-      const draw = DRAWN[model]?.[p.name];
-      if (!draw) continue;
-      const g = context(p.name === "logo" ? DECAL_PX : 256, Math.round((p.name === "logo" ? DECAL_PX : 256) / p.ratio));
+      const ink = drawing(model, p, x.label);
+      if (!ink) continue;
+      const wide = p.name === "logo" ? DECAL_PX : clamp(Math.round(96 * p.ratio), 96, 1024);
+      const g = context(wide, Math.round(wide / p.ratio));
       const map = keep(new T.CanvasTexture(g.canvas));
       map.colorSpace = T.SRGBColorSpace;
       map.anisotropy = 16;
-      const ink = dimmed(new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.4, envMap: light.studio, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glow);
-      const o = new T.Mesh(keep(p.shape), ink);
+      const paper = dimmed(new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.4, envMap: light.studio, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glow);
+      const o = new T.Mesh(keep(p.shape), paper);
       o.receiveShadow = true;
       o.renderOrder = 7;
       group.add(o);
       const paint = (logo?: Picture) => {
         if (closed) return;
-        draw(g, g.canvas.width, g.canvas.height, logo);
+        ink.draw(g, g.canvas.width, g.canvas.height, logo);
         map.needsUpdate = true;
         wake();
       };
-      if (p.name !== "logo") paint();
+      if (!ink.needs) paint();
       else if (x.logo) void picture([x.logo]).then(paint);
     }
   };
@@ -279,8 +293,10 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   /** Vorn steht sie links, daneben ist Platz für den Text. */
   const place = (s: Seat) => {
     const half = ((CABINET_VIEW / SLOPE - NEAR) * SLOPE * camera.aspect) / 2;
-    const reach = (Math.hypot(s.size[0], s.size[2] * 0.6) / 2) * HOLD;
-    return { x: Math.max(-half + reach + 0.2, -half * 0.46), reach, half };
+    const wide = Math.hypot(s.size[0], s.size[2] * 0.6) / 2;
+    const hold = Math.min(HOLD, REACH / wide);
+    const reach = wide * hold;
+    return { x: Math.max(-half + reach + 0.2, -half * 0.46), reach, half, hold };
   };
   let ready = false;
   /** Wie nah die Kamera ist, und wohin sie fährt. */
@@ -295,11 +311,12 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     const show = smoother(0.25, 1, p);
     const spin = smooth(0, 3, s.rest) * (1 - smooth(TURN_S - 6, TURN_S, s.rest));
     const { group, shade } = s;
+    const front = place(s);
     const y = floor(s);
-    const lift = (LIFT - (s.size[1] / 2) * HOLD) * out;
-    group.position.set(s.x + (place(s).x - s.x) * over, y + lift + Math.sin(time * 0.9) * 0.015 * spin, DEEP + (NEAR - DEEP) * out);
+    const lift = (LIFT - (s.size[1] / 2) * front.hold) * out;
+    group.position.set(s.x + (front.x - s.x) * over, y + lift + Math.sin(time * 0.9) * 0.015 * spin, DEEP + (NEAR - DEEP) * out);
     group.rotation.set(s.tilt * show, s.yaw * (1 - show) + (-0.42 + 0.72 * Math.sin(s.rest * 0.32) * spin) * show, 0);
-    group.scale.setScalar(SCALE + (HOLD - SCALE) * out);
+    group.scale.setScalar(SCALE + (front.hold - SCALE) * out);
     shade.position.set(group.position.x, y + 0.001, group.position.z + 0.03);
     shade.scale.set((s.size[0] + 0.8) * SCALE, (s.size[2] + 0.8) * SCALE, 1);
     shade.material.opacity = 0.95 * (1 - smooth(0, 0.35, lift));
@@ -360,7 +377,7 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     free() {
       const s = seats.reduce((a, b) => (b.p > a.p ? b : a));
       const { x, reach, half } = place(s);
-      return ready ? (x + reach) / half : undefined;
+      return ready ? (x + reach + 0.14) / half : undefined;
     },
     dispose() {
       closed = true;
