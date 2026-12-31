@@ -31,7 +31,7 @@ export interface Inner { item: Omit<Item, "id" | "group">; title: string; label:
 
 let engine: { view: Window; made: Promise<Engine>; ended: number } | undefined;
 let report: (held?: Held) => void = () => undefined;
-function engineFor(view: Setup["view"]): Promise<Engine> {
+export function engineFor(view: Setup["view"]): Promise<Engine> {
   window.clearTimeout(engine?.ended);
   if (engine && engine.view !== view) stopRegal();
   engine ??= {
@@ -51,7 +51,11 @@ export function stopRegal() {
   window.clearTimeout(old?.ended);
   old?.made.then((e) => e.dispose(), () => undefined);
 }
-const rest = () => void (engine && (engine.ended = window.setTimeout(stopRegal, KEEP_MS)));
+/** Ob das Regal mit Absicht abgebaut ist. */
+export const isStopped = () => !engine;
+/** Wohin gemeldet wird, wo die gewählte steht. */
+export const listen = (to?: (held: Held | undefined) => void) => void (report = to ?? (() => undefined));
+export const rest = () => void (engine && (engine.ended = window.setTimeout(stopRegal, KEEP_MS)));
 
 /** Wo man zuletzt in eine Serie hineingesehen hat; bleibt erhalten, wenn man von ihrer Seite zurückkommt. */
 const place: { appid?: number; at: number; /** Gewählte Folge, wenn die Hülle aufgeklappt ist. */ episode?: number } = { at: 0 };
@@ -125,7 +129,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     const resize = () => made?.resize();
     // Die Grafikkarte kann alles verlieren, etwa wenn ein Treiber neu startet: dann einmal neu aufbauen, beim zweiten Mal aufgeben.
     const lost = () => {
-      if (!alive) return;
+      if (!alive || isStopped()) return;
       console.warn("[heimspiel] Regal: Grafik verloren");
       stopRegal();
       if (round) return onFail();

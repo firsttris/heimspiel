@@ -4,13 +4,12 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
-import { BOARD, CLEAR, FRONT, LIT_HEIGHT, PEEK, PITCH, WALL, clamp, emerge, hash, smooth, smoother, swing } from "./shape";
+import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Inside, type Kind, insideOf, unfold } from "./unfold";
-import type { Item, Options, Regal, Setup } from "./types";
+import type { Exhibit, Item, Options, Regal, Setup } from "./types";
+import { CABINET_VIEW, type Cabinet, createCabinet } from "./vitrine";
 
-const FOV = 26;
-const SLOPE = 2 * Math.tan((FOV * Math.PI) / 360);
 /** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
 const framing = (view: number, rest: { high: number; middle: number; lift: number; follow: number; rim: number; spinePx: number }) => ({ ...rest, view, distance: view / SLOPE });
 /** Vor dem ganzen Schrank oder nah vor einem einzelnen Brett. */
@@ -116,7 +115,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   scene.background = new T.Color("#060608");
   const sun = new T.DirectionalLight("#fff0de", 1.9);
   sun.position.set(-2.2, 3.6, 7);
-  scene.add(sun, sun.target, new T.AmbientLight("#ffffff", 1.75));
+  const ambient = new T.AmbientLight("#ffffff", 1.75);
+  /** Die Leuchtleiste der Vitrine: streift die Kanten von hinten oben. */
+  const rim = new T.DirectionalLight("#ffd9b0", 0.9);
+  rim.position.set(1.5, 5, -2.2);
+  rim.visible = false;
+  scene.add(sun, sun.target, ambient, rim);
 
   const plane = new T.PlaneGeometry(1, 1);
   const box = new T.BoxGeometry(1, 1, 1);
@@ -134,6 +138,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let list: Item[] = [];
   /** Die Staffeln einer Serie statt des Schranks. */
   let stage: Stage | undefined;
+  /** Die Konsolen statt des Schranks. */
+  let cabinet: Cabinet | undefined;
+  let exhibits: Exhibit[] = [];
   let backdrop: (i: number) => string[] = () => [];
   /** Nah vor einem einzelnen Brett, mit dem Szenenbild an der Rückwand. */
   let board = false;
@@ -326,7 +333,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     position.needsUpdate = true;
   }
 
-  function build(list: Item[]) {
+  /** `floors`: So viele Bretter stehen mindestens da, auch leer. */
+  function build(list: Item[], floors = 0) {
     clear();
     arrange(list);
     shelf = new T.Group();
@@ -346,7 +354,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     uniforms.HW.value = width / 2;
 
     const top = PITCH * 3;
-    const low = -(rows.length + 2) * PITCH;
+    const count = Math.max(rows.length, floors);
+    const low = -(count + 2) * PITCH;
     const wall = new T.Mesh(plane, light.wall);
     wall.scale.set(width + 0.1, top - low, 1);
     wall.position.set(0, (top + low) / 2, WALL);
@@ -360,7 +369,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       side.renderOrder = 3.5;
       shelf.add(side);
     }
-    const boards = new T.InstancedMesh(box, light.board, rows.length + 5);
+    const boards = new T.InstancedMesh(box, light.board, count + 5);
     for (let r = 0; r < boards.count; r++) boards.setMatrixAt(r, place4.makeScale(width, BOARD, FRONT - WALL).setPosition(0, -(r - 2) * PITCH - BOARD / 2, (FRONT + WALL) / 2));
     boards.frustumCulled = false;
     boards.renderOrder = 0.5;
@@ -399,6 +408,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     returning = false;
     stage?.dispose();
     stage = undefined;
+    cabinet?.dispose();
+    cabinet = undefined;
+    lamps(false);
     murals = [];
     view.clearTimeout(telling);
     still = undefined;
@@ -417,6 +429,41 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     });
     shelf.traverse((o) => o instanceof T.InstancedMesh && o.dispose());
     uniforms.ends.value?.dispose();
+  }
+
+  /** In der Vitrine kommt das Licht aus dem Raum und von einer Lampe, die Schatten wirft. */
+  function lamps(on: boolean) {
+    renderer.shadowMap.enabled = sun.castShadow = on;
+    rim.visible = on;
+    ambient.intensity = on ? 1.1 : 1.75;
+    sun.intensity = on ? 2.3 : 1.9;
+    sun.color.set(on ? "#fff8f0" : "#fff0de");
+    sun.target.position.y = 0;
+    sun.position.set(on ? -3 : -2.2, on ? 4.6 : 3.6, on ? 7.5 : 7);
+    if (!on) return;
+    sun.shadow.mapSize.setScalar(2048);
+    sun.shadow.normalBias = 0.012;
+    sun.shadow.radius = 5;
+    Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 4, bottom: -4, near: 0.5, far: 20 }).updateProjectionMatrix();
+  }
+  async function openCabinet(at: number) {
+    build([], Math.ceil(exhibits.length / 3) + 1);
+    lamps(true);
+    const mine = shelf;
+    selected = clamp(at, 0, exhibits.length - 1);
+    const made = await createCabinet(shelf, exhibits, width, camera, { view, base, light, sun, plane, spring, context, picture, wake }, selected);
+    if (closed || shelf !== mine) return made.dispose();
+    cabinet = made;
+    wake();
+  }
+  let shown = -1;
+  /** Meldet, wo neben der gewählten Konsole Platz ist. */
+  function announce(on: Cabinet) {
+    const free = on.free();
+    const now = free === undefined ? -1 : selected;
+    if (now === shown) return;
+    shown = now;
+    onHeld(free === undefined ? undefined : { id: selected, left: 0, right: (free * 0.5 + 0.5) * canvas.clientWidth });
   }
 
   /* ---------- Rücken eines Bretts: ein Bild und ein Netz für alle zusammen ---------- */
@@ -914,11 +961,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     view.requestAnimationFrame(tick);
   }
   function tick(t: number) {
-    if (closed || !(items.length || stage) || !canvas.isConnected) return void (running = false);
+    if (closed || !(items.length || stage || cabinet) || !canvas.isConnected) return void (running = false);
     const dt = last ? Math.min(0.034, (t - last) / 1000) : 0.016;
     last = t;
-    const working = !stage && (Math.abs(cam.vy) < FAST || slots.length < 2 * ROWS_AHEAD) ? stream() : false;
-    let busy = stage ? stepStage(stage, dt) : step(dt);
+    const working = !stage && !cabinet && (Math.abs(cam.vy) < FAST || slots.length < 2 * ROWS_AHEAD) ? stream() : false;
+    let busy = cabinet ? cabinet.step(selected, dt) : stage ? stepStage(stage, dt) : step(dt);
+    if (cabinet) announce(cabinet);
     if (stepFlight(dt)) busy = true;
     paint();
     calm = working || busy ? 0 : calm + 1;
@@ -1146,7 +1194,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
 
   /** Breite des Regals oder des Fachs für diesen Bildschirm. */
   function measure() {
-    width = seasons.length ? STAGE_VIEW * camera.aspect * 0.985 - 0.35 : Math.max(2, frame().view * camera.aspect * 0.985 - frame().rim);
+    width = exhibits.length ? CABINET_VIEW * camera.aspect * 0.985 - 0.9 : seasons.length ? STAGE_VIEW * camera.aspect * 0.985 - 0.35 : Math.max(2, frame().view * camera.aspect * 0.985 - frame().rim);
   }
   function size() {
     const [w, h] = [canvas.clientWidth || view.innerWidth, canvas.clientHeight || view.innerHeight];
@@ -1168,6 +1216,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   function choose(i: number, down = false) {
     if (returning) land();
+    if (cabinet) {
+      selected = clamp(i, 0, exhibits.length - 1);
+      return wake();
+    }
     if (stage) {
       selected = clamp(i, 0, stage.boxes.length - 1);
       tell();
@@ -1217,6 +1269,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         return wake();
       }
       forget();
+      exhibits = [];
       board = !!options.stage?.board;
       seasons = options.stage && !board ? next : [];
       backdrop = options.stage?.backdrop ?? (() => []);
@@ -1224,7 +1277,16 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       size();
       open(next, at);
     },
+    async exhibit(next, at) {
+      forget();
+      [list, seasons, board, exhibits] = [[], [], false, next];
+      shown = -1;
+      onHeld(undefined);
+      size();
+      await openCabinet(at);
+    },
     carries(next, at, inside) {
+      if (cabinet) return false;
       if (returning) land();
       if (!inside) return !!stage && !!parked && parked.selected === at && parked.list.map((x) => x.name).join("|") === next.map((x) => x.name).join("|");
       if (parked || stage) return false;
@@ -1247,6 +1309,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       wake();
     },
     beside(i, dir) {
+      if (cabinet) return cabinet.beside(i, dir);
       const it = items[i];
       const row = it && rows[it.row + dir];
       if (!row) return undefined;
@@ -1256,6 +1319,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     },
     hit(x, y) {
       ray.setFromCamera(new T.Vector2((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2), camera);
+      if (cabinet) return cabinet.hit(ray);
       if (stage) {
         const boxes = stage.boxes.map((b) => b.group);
         const found = ray.intersectObjects(boxes)[0]?.object.parent;
@@ -1268,6 +1332,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     resize() {
       const old = [canvas.width, canvas.height].join();
       size();
+      if (cabinet && old !== [canvas.width, canvas.height].join()) {
+        shown = -1;
+        return void openCabinet(selected);
+      }
       if (old === [canvas.width, canvas.height].join() || !list.length) return wake();
       forget();
       open(list, selected);

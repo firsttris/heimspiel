@@ -69,6 +69,8 @@ class Medien:
             return self.shelf("/".join(parts[2:]))
         if kind == "art":
             return self.konsolen.art(system)
+        if kind == "schrift":
+            return self.konsolen.art(system, "logos", "svg")
         if kind == "musik":
             return self.music(system) if re.fullmatch(r"\d+|(?:movie|series)-tt\d+", system) else None
         if kind in ("bild", "kachel"):
@@ -89,7 +91,7 @@ class Medien:
     def shelf(name: str) -> str | None:
         """Das Regal: Programm, Holz, Licht und Schriften liegen neben dieser Datei."""
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "regal", name)
-        return path if re.fullmatch(r"(?:schriften/)?[a-z-]+\.(?:js|json|bin|webp|woff2)", name) and os.path.isfile(path) else None
+        return path if re.fullmatch(r"(?:schriften/)?[a-z0-9-]+\.(?:js|json|bin|webp|woff2)", name) and os.path.isfile(path) else None
 
     def prepare(self, system: str, stems: list[str]):
         """Legt die kleinen Cover einer Konsole im Hintergrund an, damit auch weite Sprünge sofort Bilder zeigen."""

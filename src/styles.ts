@@ -254,7 +254,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-stream.hs-focused { background: var(--hs-acc); box-shadow: 0 0 0 0.35vh #fff; transform: scale(1.03); }
 .hs-stream.hs-focused b, .hs-stream.hs-focused span { color: #140800; }
 /* Auf dem Deck wird die Reiterzeile sonst breiter als der Bildschirm. */
-@media (max-aspect-ratio: 17/10) { .hs-tab { padding: 0.9vh 1.5vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
+@media (max-aspect-ratio: 2/1) { .hs-tab { padding: 0.9vh 1.5vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
 
 /* ---------- Regal ---------- */
 .hs-asregal { background: #060608; }
@@ -263,7 +263,9 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-stage3d { position: absolute; inset: 0; opacity: 1; transition: opacity 180ms ease; }
 .hs-stage3d.hs-gone { opacity: 0; }
 .hs-stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hs-vitrine::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 13vh; background: linear-gradient(#0b0b0df5 45%, #0b0b0dc0 68%, transparent); }
 .hs-stage3d::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 95% at 50% 48%, transparent 55%, #000a); }
+.hs-rcard.hs-vcard { top: 27vh; } .hs-rcard.hs-vcard .hs-text { -webkit-line-clamp: 4; }
 .hs-rcard { position: absolute; top: 50%; width: 62vh; max-width: 46vw; padding: 3vh 3.2vh; border-radius: 1.6vh; z-index: 3; transform: translateY(-50%);
   background: linear-gradient(135deg, #0b0b0ff2, #0b0b0fd0); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rcard 420ms cubic-bezier(0.16, 0.84, 0.3, 1); }
 @keyframes hs-rcard { from { opacity: 0; transform: translateY(-46%); } }

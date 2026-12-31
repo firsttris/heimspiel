@@ -34,7 +34,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   in der Hand auf, ohne Schnitt. Rechts liegt die Scheibe (bei Switch, DS und Vita die Spielkarte), links steckt das Heft mit den Folgen oder der Beschreibung, daneben stehen Bewertungen, Trailer und Bilder
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
 - **Zuletzt** und **Weiterschauen** auch als **Brett**: dasselbe Regal aus der Nähe, an der Rückwand hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
-- Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
+- Konsolen als Karussell, **Vitrine** (ein Schrank in 3D, nach Hersteller sortiert, die gewählte Konsole kommt nach vorn) oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
 - YouTube öffnet das dritte Symbol, sobald [VacuumTube](https://flathub.org/apps/rocks.shy.VacuumTube) da ist
   (`flatpak install --user flathub rocks.shy.VacuumTube`)
 - L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt den Store oder zwischen Filmen und Serien

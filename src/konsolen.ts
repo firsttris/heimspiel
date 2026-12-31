@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { Inside } from "./Regal";
 import type { Info } from "./info";
+import type { Exhibit } from "./regal/types";
 import { type Shelved, consoleCase } from "./cases";
 import { type Job, isJobRunning, startJob } from "./start";
 import { type App, lastPlayed } from "./steam";
@@ -75,6 +76,10 @@ export interface Own {
   shelf?: () => Shelved;
   /** Was in der Hülle steckt, etwa die Staffeln einer Serie. Spiele haben es von allein, siehe innen.ts. */
   inside?: () => Promise<Inside>;
+  /** Modell für die Vitrine. */
+  exhibit?: Exhibit;
+  /** Erscheinungsjahr einer Konsole. */
+  year?: number;
   /** Hintergrundbilder einer Konsole. */
   scenes?: () => Promise<string[]>;
   open: () => void;
@@ -180,6 +185,10 @@ export const ROM_ROUTE = "/heimspiel/konsolenspiel";
 
 export const isRomRunning = (r: Rom) => isJobRunning(romKey(r));
 
+/** In dieser Reihenfolge stehen sie in der Vitrine, danach der Rest. */
+export const MAKERS = ["Nintendo", "Sega", "Sony"];
+/** Konsolen, für die es schon ein Modell gibt (tools/regal/konsole.py). */
+const MODELS: Record<string, string> = { snes: "snes", snesna: "snes", sfc: "snes", n64: "n64", ps2: "ps2" };
 export function consoleApps(): App[] {
   return consoles.map((c) =>
     pseudo(`konsole:${c.id}`, c.label, {
@@ -192,6 +201,11 @@ export function consoleApps(): App[] {
       color: c.color ?? "#5a5560",
       badge: c.group ? c.label : undefined,
       direct: true,
+      exhibit: {
+        model: MODELS[c.id], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
+        picture: c.art ? [`${base}/art/${c.art}`] : [], color: c.color, label: c.group || !c.art ? c.label : undefined, group: MAKERS.find((m) => m === c.maker) ?? "Weitere",
+      },
+      year: Number(c.year) || undefined,
       scenes: async () => (await api.scenes(c.id)).map((r) => media("wide", r)),
       open: () => openConsole(c.id),
       play: () => openConsole(c.id),

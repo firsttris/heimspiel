@@ -9,6 +9,10 @@ export const LIT_DEPTH = 1.32;
 /** So weit vom Rand ist das Licht gerechnet, danach bleibt es gleich. */
 export const LIT_REACH = 4;
 
+/** Blickwinkel der Kamera und wie hoch das Bild damit je Einheit Abstand ist. */
+export const FOV = 26;
+export const SLOPE = 2 * Math.tan((FOV * Math.PI) / 360);
+
 export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);

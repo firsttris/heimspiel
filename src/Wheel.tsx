@@ -115,7 +115,7 @@ export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loadi
             onGamepadDirection={onDirection}
             {...upward}
             onMenuButton={onLayout}
-            onMenuActionDescription="Als Raster"
+            onMenuActionDescription="Als Vitrine"
             {...({ navRef: nav } as any)}
           >
             {places.map((d) => {
