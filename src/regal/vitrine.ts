@@ -18,6 +18,9 @@ const HOLD = 0.96;
 /** Breiter wird vorn keine, sonst stößt sie links an den Rand. */
 const REACH = 1.52;
 const GAP = 0.26;
+/** Abstand zum Controller auf dem Brett; vorn schwebt er unter der Beschreibung, hier ist dann seine Oberkante. */
+const PAD_GAP = 0.08;
+const PAD_TOP = 0.46;
 /** Mitte der Standfläche. */
 const DEEP = -0.45;
 /** Kantenlänge eines Schilds und wie weit es sich zurücklehnt. */
@@ -58,9 +61,12 @@ export interface Cabinet {
   free: () => number | undefined;
   dispose: () => void;
 }
+type Shade = T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
 interface Seat {
   group: T.Group;
-  shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+  shade: Shade;
+  /** Der Controller daneben; `x` ist sein Platz auf dem Brett. */
+  pad?: { group: T.Group; shade: Shade; size: Model["size"]; x: number };
   glow: T.IUniform<number>;
   size: [number, number, number];
   /** Wie weit sie sich vorn zu einem neigt. */
@@ -137,7 +143,13 @@ export function plastic(light: Light, grain: T.Texture, half: number, glow: T.IU
 
 export async function createCabinet(root: T.Group, list: Exhibit[], width: number, camera: T.PerspectiveCamera, tools: Tools, start: number): Promise<Cabinet> {
   const { view, base, light, sun, plane, spring, context, picture, wake } = tools;
-  const models = await Promise.all(list.map((x) => (x.model ? loadModel(view, `${base}/konsole-${x.model}.bin`) : undefined)));
+  // Mega Drive, Mega-CD und 32X teilen sich einen Controller.
+  const files = new Map<string, Promise<Model>>();
+  const load = (name: string) => files.get(name) ?? files.set(name, loadModel(view, `${base}/${name}.bin`)).get(name)!;
+  const [models, pads] = await Promise.all([
+    Promise.all(list.map((x) => (x.model ? load(`konsole-${x.model}`) : undefined))),
+    Promise.all(list.map((x) => (x.pad ? load(`controller-${x.pad}`) : undefined))),
+  ]);
   const sizes = models.map((m): Model["size"] => m?.size ?? [CARD, CARD, 0.5]);
   const owned: { dispose: () => void }[] = [];
   const keep = <X extends { dispose: () => void }>(x: X) => (owned.push(x), x);
@@ -145,7 +157,8 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   let closed = false;
 
   /* ---------- Aufstellen: Reihen, in denen der freie Platz gleich verteilt ist ---------- */
-  const wide = sizes.map((size) => size[0] * SCALE + GAP);
+  const span = sizes.map((size, i) => size[0] * SCALE + (pads[i] ? pads[i].size[0] * SCALE + PAD_GAP : 0));
+  const wide = span.map((w) => w + GAP);
   // So wenige Bretter wie möglich, und darauf der freie Platz gleichmäßig: `best[i]` stellt alles ab der i-ten auf.
   const best: { count: number; waste: number; end: number }[] = [];
   best[list.length] = { count: 0, waste: 0, end: list.length };
@@ -211,7 +224,7 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     leaning.position.y = (CARD / 2) * Math.cos(LEAN);
     group.add(leaning);
   };
-  const print = (m: Model, x: Exhibit, model: string, group: T.Object3D, glow: T.IUniform<number>) => {
+  const print = (m: Model, x: Pick<Exhibit, "label" | "logo">, model: string, group: T.Object3D, glow: T.IUniform<number>) => {
     for (const p of m.prints) {
       const ink = drawing(model, p, x.label);
       if (!ink) continue;
@@ -244,9 +257,23 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     g.fillRect(0.42 * k, 0.42 * k, (w - 0.04) * k, (d - 0.04) * k);
     return keep(new T.CanvasTexture(g.canvas));
   };
+  const solid = (m: Model, x: Pick<Exhibit, "label" | "logo">, model: string, group: T.Object3D, glow: T.IUniform<number>) => {
+    const body = new T.Mesh(keep(m.body), keep(plastic(light, grain, m.half, glow)));
+    body.scale.setScalar(m.half);
+    body.castShadow = body.receiveShadow = true;
+    body.renderOrder = 6;
+    group.add(body);
+    print(m, x, model, group, glow);
+  };
+  const shaded = (size: Model["size"]): Shade => {
+    const shade = new T.Mesh(plane, keep(new T.MeshBasicMaterial({ map: shadow(size), transparent: true, depthWrite: false })));
+    shade.rotation.x = -Math.PI / 2;
+    shade.renderOrder = 5;
+    return shade;
+  };
   const seats: Seat[] = [];
   rows.forEach((row, r) => {
-    const free = (width - row.reduce((sum, i) => sum + sizes[i][0] * SCALE, 0)) / (row.length + 1);
+    const free = (width - row.reduce((sum, i) => sum + span[i], 0)) / (row.length + 1);
     let x = -width / 2;
     for (const i of row) {
       const m = models[i];
@@ -254,21 +281,20 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
       const w = size[0] * SCALE;
       const glow = { value: 1 };
       const group = new T.Group();
-      if (m) {
-        const solid = new T.Mesh(keep(m.body), keep(plastic(light, grain, m.half, glow)));
-        solid.scale.setScalar(m.half);
-        solid.castShadow = solid.receiveShadow = true;
-        solid.renderOrder = 6;
-        group.add(solid);
-        print(m, list[i], list[i].model!, group, glow);
-      } else card(list[i], group, glow);
-      const shade = new T.Mesh(plane, keep(new T.MeshBasicMaterial({ map: shadow(size), transparent: true, depthWrite: false })));
-      shade.rotation.x = -Math.PI / 2;
-      shade.renderOrder = 5;
+      if (m) solid(m, list[i], list[i].model!, group, glow);
+      else card(list[i], group, glow);
+      const shade = shaded(size);
       root.add(group, shade);
+      const own = pads[i];
+      let pad: Seat["pad"];
+      if (own) {
+        pad = { group: new T.Group(), shade: shaded(own.size), size: own.size, x: x + free + span[i] - (own.size[0] * SCALE) / 2 };
+        solid(own, { logo: list[i].logo }, `controller-${list[i].pad}`, pad.group, glow);
+        root.add(pad.group, pad.shade);
+      }
       const on = +(i === start);
-      seats[i] = { group, shade, glow, size, tilt: m ? TILT : 0.02, row: r, x: x + free + w / 2, p: on, vp: 0, q: on, vq: 0, bright: on, vbright: 0, rest: 0, yaw: (i % 2 ? -1 : 1) * 0.05 };
-      x += free + w;
+      seats[i] = { group, shade, pad, glow, size, tilt: m ? TILT : 0.02, row: r, x: x + free + w / 2, p: on, vp: 0, q: on, vq: 0, bright: on, vbright: 0, rest: 0, yaw: (i % 2 ? -1 : 1) * 0.05 };
+      x += free + span[i];
     }
   });
 
@@ -317,8 +343,21 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     group.position.set(s.x + (front.x - s.x) * over, y + lift + Math.sin(time * 0.9) * 0.015 * spin, DEEP + (NEAR - DEEP) * out);
     group.rotation.set(s.tilt * show, s.yaw * (1 - show) + (-0.42 + 0.72 * Math.sin(s.rest * 0.32) * spin) * show, 0);
     group.scale.setScalar(SCALE + (front.hold - SCALE) * out);
+    ground(shade, group, s.size, y, lift);
+    if (!s.pad) return;
+    const { pad } = s;
+    const w = pad.size[0];
+    const to = front.x + front.reach + 0.2 + (w * HOLD) / 2;
+    // Erst vor das Brett, dann hinunter, sonst ginge er hindurch.
+    const up = (PAD_TOP - pad.size[1] * HOLD) * smoother(0.45, 1, p);
+    pad.group.position.set(pad.x + (to - pad.x) * over, y + up + Math.sin(time * 0.9 + 1) * 0.012 * spin, DEEP + (NEAR - DEEP) * out);
+    pad.group.rotation.set(0, -s.yaw * (1 - show) + (-0.12 + 0.2 * Math.sin(s.rest * 0.32 + 1) * spin) * show, 0);
+    pad.group.scale.setScalar(SCALE + (HOLD - SCALE) * out);
+    ground(pad.shade, pad.group, pad.size, y, Math.max(Math.abs(up), out));
+  }
+  function ground(shade: Shade, group: T.Group, size: Model["size"], y: number, lift: number) {
     shade.position.set(group.position.x, y + 0.001, group.position.z + 0.03);
-    shade.scale.set((s.size[0] + 0.8) * SCALE, (s.size[2] + 0.8) * SCALE, 1);
+    shade.scale.set((size[0] + 0.8) * SCALE, (size[2] + 0.8) * SCALE, 1);
     shade.material.opacity = 0.95 * (1 - smooth(0, 0.35, lift));
     shade.visible = shade.material.opacity > 0.01;
   }

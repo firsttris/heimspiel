@@ -147,6 +147,7 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
             <div className="hs-rcard hs-vcard" key={held.id} style={{ left: `calc(${held.right}px + 2vh)`, maxWidth: `calc(100vw - ${held.right}px - 6vh)` }}>
               <div className="hs-title">{app.display_name}</div>
               <div className="hs-meta">{statusText(app)}</div>
+              {app.own?.recent && <div className="hs-meta">{app.own.recent}</div>}
               {app.own?.text && <div className="hs-text">{app.own.text}</div>}
             </div>
           )}

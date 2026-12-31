@@ -8,7 +8,7 @@ import type { Info } from "./info";
 import type { Exhibit } from "./regal/types";
 import { type Shelved, consoleCase } from "./cases";
 import { type Job, isJobRunning, startJob } from "./start";
-import { type App, lastPlayed } from "./steam";
+import { type App, ago, lastPlayed } from "./steam";
 
 export interface Console {
   id: string;
@@ -78,6 +78,8 @@ export interface Own {
   inside?: () => Promise<Inside>;
   /** Modell für die Vitrine. */
   exhibit?: Exhibit;
+  /** Was auf einer Konsole zuletzt lief. */
+  recent?: string;
   /** Erscheinungsjahr einer Konsole. */
   year?: number;
   /** Hintergrundbilder einer Konsole. */
@@ -195,20 +197,30 @@ const MODELS = Object.fromEntries(
     "saturn saturnjp", "sega32x sega32xjp sega32xna", "segacd megacd megacdjp", "snes snesna sfc", "switch", "switch2", "wii", "wiiu"]
     .map((x) => x.split(" ")).flatMap((all) => all.map((id) => [id, all[0]])),
 ) as Record<string, string | undefined>;
+/** Konsolen, neben denen ihr Controller steht (tools/regal/controller); die übrigen haben ihn schon am Gerät. */
+const PADS: Record<string, string | undefined> = {
+  ...Object.fromEntries("nes snes n64 gc wii mastersystem genesis saturn dreamcast psx ps2 ps3 3do".split(" ").map((id) => [id, id])),
+  sega32x: "genesis", segacd: "genesis",
+};
 export function consoleApps(): App[] {
-  return consoles.map((c) =>
-    pseudo(`konsole:${c.id}`, c.label, {
+  const latest = new Map<string, Rom>();
+  for (const r of mine) if (r.last && r.last > (latest.get(r.system)?.last ?? 0)) latest.set(r.system, r);
+  const recent = (r?: Rom) => r && `Zuletzt gespielt: ${r.name}, ${ago(r.last!)}`;
+  return consoles.map((c) => {
+    const model = MODELS[c.group && c.art ? c.art : c.id];
+    return pseudo(`konsole:${c.id}`, c.label, {
       covers: c.art ? [`${base}/art/${c.art}`] : [],
       heroes: [],
       logos: [],
       status: [`${c.count.toLocaleString("de-DE")} Spiele`, c.maker, c.year].filter(Boolean).join("  ·  "),
       action: "Öffnen",
       text: c.text,
+      recent: recent(latest.get(c.id)),
       color: c.color ?? "#5a5560",
       badge: c.group ? c.label : undefined,
       direct: true,
       exhibit: {
-        model: MODELS[c.group && c.art ? c.art : c.id], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
+        model, pad: model && PADS[model], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
         picture: c.art ? [`${base}/art/${c.art}`] : [], color: c.color, label: c.group || !c.art ? c.label : undefined, group: MAKERS.find((m) => m === c.maker) ?? "Weitere",
       },
       year: Number(c.year) || undefined,
@@ -216,8 +228,8 @@ export function consoleApps(): App[] {
       open: () => openConsole(c.id),
       play: () => openConsole(c.id),
       load: () => loadRoms(c.id),
-    }),
-  );
+    });
+  });
 }
 function openConsole(id: string) {
   place.console = id;

@@ -81,6 +81,8 @@ export interface Page {
 export interface Exhibit {
   /** Name des Modells: regal/konsole-<model>.bin. Ohne Modell steht ein Schild mit dem Bild da. */
   model?: string;
+  /** Name des Controllers daneben: regal/controller-<pad>.bin. */
+  pad?: string;
   picture?: string[];
   color?: string;
   /** Steht auf dem Schild, wenn das Bild es nicht sagt. */
