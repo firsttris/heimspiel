@@ -19,8 +19,8 @@ export const NEAR = 1.45;
 const LEAN = -0.07;
 /** So schnell dreht sich die Scheibe höchstens. */
 const SPEED = 9;
-interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; turning: number; playing: boolean }
-export interface Stage { step: (selected: number, dt: number) => boolean; unfold: (i: number, x: number, page?: Page) => void; /** Wo das gewählte Cover zur Ruhe kommt. */ rest: (selected: number) => { x: number; z: number }; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; dispose: () => void; boxes: Box[] }
+interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; wait: number; z: number; turning: number; playing: boolean }
+export interface Stage { step: (selected: number, dt: number) => boolean; /** `wait`: erst nach so vielen Sekunden. */ unfold: (i: number, x: number, z: number, page?: Page, wait?: number) => void; /** Wo das gewählte Cover zur Ruhe kommt. */ rest: (selected: number) => { x: number; z: number }; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; /** Die Hüllen kommen angeflogen, statt sich aus der Mitte aufzufächern. */ arrive: () => void; /** 1: Alle sind in der Luft und werfen keinen Schatten auf das Brett. */ aloft: (k: number) => void; dispose: () => void; boxes: Box[] }
 
 type Spring = <K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) => void;
 
@@ -64,6 +64,7 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
     return { box, shade, x: (first + last) / 2, vx: 0, z: WALL + 0.5, vz: 0, turn: 0, vturn: 0, tilt: 0, vtilt: 0, lift: 0, vlift: 0, glow: 0.2, vglow: 0, wait: i * 0.025 };
   });
   let time = 0;
+  let air = 0;
   let opened: Opened | undefined;
   /** Zugeklappt steht wieder die Hülle aus einem Stück da. */
   const swap = (o: Opened, open: boolean) => {
@@ -83,19 +84,21 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
     },
     open: () => opened?.p ?? 0,
     refresh: () => opened?.model.refresh(),
-    unfold(i, x, page) {
+    arrive: () => seats.forEach((s, i) => Object.assign(s, { wait: 0, x: along(i), z: FRONT_Z, glow: 1 })),
+    aloft: (k) => void (air = k),
+    unfold(i, x, z, page, wait = 0) {
       if (!page) return void (opened && (opened.wanted = false));
       if (opened && opened.i !== i) scrap();
       if (!opened) {
         const model = boxes[i].unfold();
         model.group.rotation.y = Math.PI / 2;
         boxes[i].group.add(model.group);
-        opened = { i, x, model, p: 0, vp: 0, wanted: true, turning: 0, playing: false };
+        opened = { i, x, model, p: 0, vp: 0, wanted: true, wait, z, turning: 0, playing: false };
         swap(opened, true);
         model.set(0);
       }
       opened.wanted = true;
-      opened.x = x;
+      Object.assign(opened, { x, z });
       opened.playing = !!page.playing;
       opened.model.write(page);
     },
@@ -104,7 +107,8 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
       let busy = false;
       if (opened) {
         const o = opened;
-        spring(o, "p", "vp", o.wanted ? 1 : 0, 0.3, dt);
+        o.wait -= dt;
+        spring(o, "p", "vp", o.wanted && o.wait <= 0 ? 1 : 0, o.wanted ? 0.3 : 0.15, dt);
         // Die Scheibe läuft an, wenn eine Folge startet.
         o.turning += ((o.playing ? SPEED : 0) - o.turning) * Math.min(1, dt * 2);
         o.model.spin(o.turning * dt, o.turning / SPEED);
@@ -129,7 +133,7 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
           glow: d ? 0.5 : 1,
         };
         if (opened?.wanted) {
-          if (opened.i === i) Object.assign(goal, { x: opened.x, z: NEAR, turn: 0, tilt: LEAN, lift: STAGE_MIDDLE - s.box.tall / 2 - 0.02, glow: 1 });
+          if (opened.i === i) Object.assign(goal, { x: opened.x, z: opened.z, turn: 0, tilt: LEAN, lift: STAGE_MIDDLE - s.box.tall / 2 - 0.02, glow: 1 });
           else Object.assign(goal, { glow: 0.07, z: goal.z - 0.5 });
         }
         for (const k of ["x", "z", "turn", "tilt", "lift", "glow"] as const) {
@@ -143,7 +147,7 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         lit(s.glow);
         s.shade.position.set(s.x, 0.004, s.z + 0.12);
         s.shade.scale.set(1.75, 0.85, 1);
-        s.shade.material.opacity = 0.85 * (1 - Math.min(1, s.lift * 6));
+        s.shade.material.opacity = 0.85 * (1 - Math.min(1, s.lift * 6)) * (1 - air);
       });
       return busy || time < 0.5;
     },

@@ -30,8 +30,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Solange etwas läuft, bleiben Bildschirmschoner und Ruhezustand aus; bei Pause gelten sie wieder
 - Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
 - Spiele, Filme und Serien auch als **Regal**: ein Schrank in 3D mit einer Hülle für jeden Titel, bei Filmen DVD oder Blu-ray, bei Spielen je Store in einer eigenen Farbe, bei Konsolen in ihrer echten Form (Klapphülle, CD-Hülle, Pappschachtel oder Modul), auf dem Rücken Jahr,
-  Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn, dahinter das Szenenbild. Aufgeklappt
-  liegt rechts die Scheibe, links steckt das Heft mit den Folgen, daneben stehen Beschreibung, Kritiken und Trailer
+  Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn, dahinter das Szenenbild. Filme und Spiele klappen gleich
+  in der Hand auf, ohne Schnitt. Rechts liegt die Scheibe (bei Switch, DS und Vita die Spielkarte), links steckt das Heft mit den Folgen oder der Beschreibung, daneben stehen Bewertungen, Trailer und Bilder
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
 - **Zuletzt** und **Weiterschauen** auch als **Brett**: die Cover stehen nach vorn, dahinter hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
 - Konsolen als Karussell oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern

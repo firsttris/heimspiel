@@ -139,21 +139,29 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
 
   const ids = apps.map((a) => a.appid).join();
   const shownFor = useRef("");
+  const filling = useRef(0);
   useEffect(() => {
     if (!regal || !apps.length) return;
     const key = inner ? `innen ${inner.appid}` : ids;
     if (key === shownFor.current) return;
     const first = !shownFor.current;
     shownFor.current = key;
+    const items = inner ? inner.list.map((x, id): Item => ({ ...x.item, id, group: "" })) : apps.map(itemOf);
+    const on = inner ? place.at : at.current;
+    const stage = inner ? { backdrop: () => inner.backdrop } : board ? { backdrop: (i: number) => (apps[i] ? heroUrls(apps[i]) : []), board } : undefined;
+    if (!first && regal.carries(items, on, !!inner)) {
+      window.clearTimeout(filling.current);
+      setHidden(false);
+      return regal.show(items, on, { stage, carry: true });
+    }
     const fill = () => {
-      if (inner) regal.show(inner.list.map((x, id) => ({ ...x.item, id, group: "" })), place.at, { stage: { backdrop: () => inner.backdrop } });
-      else regal.show(apps.map(itemOf), at.current, board ? { stage: { backdrop: (i) => (apps[i] ? heroUrls(apps[i]) : []), board } } : undefined);
+      regal.show(items, on, { stage });
       setHidden(false);
     };
     setHidden(true);
     setHeld(undefined);
-    const timer = window.setTimeout(fill, first ? 0 : FADE_MS);
-    return () => window.clearTimeout(timer);
+    filling.current = window.setTimeout(fill, first ? 0 : FADE_MS);
+    return () => window.clearTimeout(filling.current);
   }, [regal, ids, inner]);
   // Das Heft in der aufgeklappten Hülle.
   const { version } = useFilme();

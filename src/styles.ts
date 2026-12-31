@@ -268,7 +268,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
   background: linear-gradient(135deg, #0b0b0ff2, #0b0b0fd0); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rcard 420ms cubic-bezier(0.16, 0.84, 0.3, 1); }
 @keyframes hs-rcard { from { opacity: 0; transform: translateY(-46%); } }
 .hs-rside { position: absolute; top: 52.5%; max-height: 74vh; padding: 2.8vh 3vh; border-radius: 1.6vh; z-index: 3; display: flex; flex-direction: column; transform: translateY(-50%);
-  background: linear-gradient(135deg, #0b0b0fe8, #0b0b0fc4); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rside 380ms 220ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards; }
+  background: linear-gradient(135deg, #0b0b0fe8, #0b0b0fc4); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rside 380ms 460ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards; }
 @keyframes hs-rside { from { opacity: 0; transform: translate(-3vh, -50%); } }
 .hs-rpic { width: 100%; flex: 0 1 auto; min-height: 0; aspect-ratio: 16 / 9; max-height: 30vh; border-radius: 1.2vh; overflow: hidden; box-shadow: 0 1.5vh 5vh #000c, inset 0 0 0 0.12vh #fff2; }
 .hs-rpic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }

@@ -44,7 +44,7 @@ export interface Unfolded {
   dispose: () => void;
 }
 
-export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, body: T.Material, picture: () => Picture | undefined, mural: () => Picture | undefined): Unfolded {
+export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, body: T.Material, word: T.Material, picture: () => Picture | undefined, mural: () => Picture | undefined): Unfolded {
   const { width: w, depth: d, band, foot } = item.case;
   let gone = false;
   let last: Page | undefined;
@@ -71,6 +71,7 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
     return o;
   };
   flat(lid, cover, d - 0.05, tall - band - foot, d / 2, w / 2 + 0.0012, 7).position.y = (foot - band) / 2;
+  if (item.case.word) flat(lid, word, Math.min(0.8, d * 0.86), Math.min(0.069, d * 0.074), d / 2, w / 2 + 0.002, 8).position.y = tall / 2 - band / 2 - 0.004;
 
   const bed = kit.context(1024, Math.round((1024 * tall) / d));
   const top = kit.context(1024, bed.canvas.height);

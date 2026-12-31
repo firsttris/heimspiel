@@ -54,6 +54,8 @@ export interface Options {
    * `board`: verschiedene Titel statt der Staffeln einer Serie; neben dem gewählten steht die Beschreibung.
    */
   stage?: { backdrop: (i: number) => string[]; board?: boolean };
+  /** Ohne Schnitt: Die Hülle in der Hand bleibt, wo sie ist, und nur dahinter wechselt das Bild. Vorher `carries` fragen. */
+  carry?: boolean;
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
 export interface Line { n: string; text: string; seen?: boolean; part?: number }
@@ -72,6 +74,8 @@ export interface Page {
 export interface Regal {
   readonly canvas: HTMLCanvasElement;
   show(items: Item[], at: number, options?: Options): void;
+  /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
+  carries(items: Item[], at: number, inside: boolean): boolean;
   /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */
   choose(index: number, down?: boolean): void;
   release(): void;
