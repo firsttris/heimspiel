@@ -35,11 +35,11 @@ export const hash = (s: string) => {
 const every = (ms: number, names: string) => Object.fromEntries(names.split(" ").map((n) => [n, ms]));
 export const DOCK_MS: Record<string, number> = {
   ...every(1750, "n64 snes genesis mastersystem sega32x gb gbc gba gamegear dos wii wiiu ps3 psp switch switch2 nds n3ds"),
-  ...every(2300, "nes psx saturn dreamcast gc segacd ps2 3do pc bluray"),
+  ...every(2300, "nes psx saturn dreamcast gc segacd ps2 3do pc bluray dvd"),
 };
-/** Womit etwas abgespielt wird: Konsolenspiele mit ihrer Konsole, andere Spiele am Rechner, Filme und Serien im Player. */
+/** Womit etwas abgespielt wird: Konsolenspiele mit ihrer Konsole, andere Spiele am Rechner, Filme und Serien im passenden Player. */
 export function playerOf({ player, case: box }: Pick<Item, "player" | "case">): string | undefined {
-  const model = player ? player.model : box.discless ? "pc" : "bluray";
+  const model = player ? player.model : box.discless ? "pc" : box.mark === "DVD" ? "dvd" : "bluray";
   return model && DOCK_MS[model] ? model : undefined;
 }
 

@@ -5,9 +5,10 @@ BOUNDS, FACES = ((-1.6, 1.6), (-0.05, 0.62), (-1.05, 1.05)), 24000
 X, Y = -0.42, 0.335                                    # Mitte der Schublade
 MOVE = {"slide": 1.2, "cut": ("shell", "front"), "whole": ("tray", "plate"), "lid": lambda p: rect(p[0] - X, p[1] - Y, 0.70, 0.085),
         "bay": lambda p: both(rect(p[0] - X, p[1] - Y + 0.004, 0.655, 0.056), -0.50 - p[2])}
-PRINTS = [("title", "z", (0.86, 0.455), 0.30, 0.040, 0, {"text": "Blu-ray", "color": "#a9abb2"})]
+title = lambda text, color: [("title", "z", (0.86, 0.455), 0.30, 0.040, 0, {"text": text, "color": color})]
+PRINTS = title("Blu-ray", "#a9abb2")
 
-def parts():
+def parts(body="#1a1a1d", face="#0e0e10", tongue="#111113", shine=0.10, light="#2f6fd0"):
     def shell(p):
         x, y, z = p
         d = both(rect(x, z + 0.02, 1.50, 0.90, 0.02), slab(y, 0.055, 0.50), 0.014)
@@ -33,5 +34,5 @@ def parts():
     def feet(p):
         x, y, z = p
         return rise(hyp(np.abs(x) - 1.22, np.abs(z + 0.02) - 0.66) - 0.10, y, 0, 0.07, 0.008)
-    return [("shell", shell, "#1a1a1d", 0.42, 1), ("front", front, "#0e0e10", 0.10, 0), ("tray", tray, "#111113", 0.10, 0), ("plate", drawer((X - 0.645, X + 0.645), (Y - 0.034, Y + 0.010), (-0.35, 0.90), (X, 0.27)), "#1d1d20", 0.4, 0),
-            ("window", window, "#15181d", 0.05, 0), ("knobs", knobs, "#8f9197", 0.2, 0), ("lamp", lamp, "#2f6fd0", 0.2, 0), ("feet", feet, "#0a0a0b", 0.8, 0)]
+    return [("shell", shell, body, 0.42, 1), ("front", front, face, shine, 0), ("tray", tray, tongue, shine, 0), ("plate", drawer((X - 0.645, X + 0.645), (Y - 0.034, Y + 0.010), (-0.35, 0.90), (X, 0.27)), "#1d1d20", 0.4, 0),
+            ("window", window, "#15181d", 0.05, 0), ("knobs", knobs, "#8f9197", 0.2, 0), ("lamp", lamp, light, 0.2, 0), ("feet", feet, "#0a0a0b", 0.8, 0)]
