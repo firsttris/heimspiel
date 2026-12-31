@@ -24,7 +24,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   nur direkte HTTP-Quellen der Addons, etwa über Real-Debrid. Der Schaustand geht auch an Stremio zurück. Trailer, Beschreibung,
   Bewertungen und Titelmusik kommen von Namarr, falls eingerichtet, sonst von Stremio
 - Im Film (Steuerkreuz oder linker Stick): A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
-- Bei Serien aus Namarr und Stremio überspringt A Vorspann und Rückblick, solange der Knopf dafür zu sehen ist. Im Abspann kommt die nächste Folge von allein, im selben Fenster und möglichst in derselben Fassung; B lässt den Abspann laufen.
+- Bei Serien aus Namarr und Stremio steht während Vorspann und Rückblick ein Knopf da: A überspringt sie, B räumt den Knopf weg. Im Abspann kommt die nächste Folge von allein, im selben Fenster und möglichst in derselben Fassung; B lässt den Abspann laufen.
   Nach drei Folgen ohne Tastendruck geht es nur noch mit A weiter. Die Zeiten stehen in den Kapiteln der Datei oder kommen von Namarr, sonst von [IntroDB](https://introdb.app) und [TheIntroDB](https://theintrodb.org), die dafür IMDb-Nummer, Staffel und Folge erfahren
 - Untertitel gehen passend zum Ton von allein an: zu englischem Ton englische, zu deutschem nur für fremdsprachige Stellen. Fehlen englische, holt sie Namarr; bei Stremio kommen sie aus den Addons, die zur Fassung passenden zuerst. Was man selbst wählt oder ausschaltet, gilt auch beim Weiterschauen.
 - Solange etwas läuft, bleiben Bildschirmschoner und Ruhezustand aus; bei Pause gelten sie wieder

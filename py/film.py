@@ -60,8 +60,8 @@ ENGLISH = SEARCHABLE["en"]
 COMMENTARY = re.compile(r"comment|kommentar", re.I)
 DEAF = re.compile(r"\b(sdh|cc|hi)\b|gehörlos|hörgeschädigt|hearing", re.I)
 STEAM_PAD = (0x28DE, 0x11FF)
-# So lange steht der Knopf zum Überspringen da; danach ist A wieder Pause.
-SKIP_SHOW_S = 10
+# So lange steht der Hinweis auf die nächste Folge im Abspann.
+CARD_SHOW_S = 10
 # Wie lange vor dem Wechsel gewarnt wird, wenn der Abspann sicher das Letzte ist, und sonst vor dem Ende der Datei.
 NEXT_S, NEXT_END_S = 10, 20
 # So lange vor dem Ende wird die nächste Folge vorbereitet.
@@ -293,9 +293,10 @@ class Player:
         self.job = job
         self.state: dict = {"pause": False, "time-pos": job.get("start") or 0, "duration": 0, "track-list": [], "sub-delay": 0, "chapter-list": [], "eof-reached": False}
         self.series = Series(job)
-        # Vorspann oder Rückblick, in dem wir stecken, und wie lange der Knopf noch steht.
+        # Vorspann oder Rückblick, in dem wir stecken.
         self.skip: tuple | None = None
-        self.skip_left = 0.0
+        # Ob der Knopf zum Überspringen dasteht: solange Vorspann oder Rückblick läuft, außer jemand räumt ihn mit B weg.
+        self.offered = False
         # Abspann: wie lange die Karte schon steht, ob sie zu sehen ist, ob jemand sie weggedrückt oder die Folge verlangt hat.
         self.waited = self.left = 0.0
         self.card = self.dismissed = self.wanted_next = False
@@ -517,11 +518,11 @@ class Player:
                 self.wanted_next = True
             else:
                 self.dismissed = True
-        elif self.skip_left > 0 and not self.state["pause"] and action == "pause":
-            self.send("seek", self.skip[1], "absolute")
-            self.skip_left = 0
+        elif self.offered and not self.state["pause"] and action in ("pause", "ende"):
+            self.offered = False
+            if action == "pause":
+                self.send("seek", self.skip[1], "absolute")
         elif action == "pause":
-            self.skip_left = 0
             self.send("cycle", "pause")
         elif action == "ende":
             self.send("quit")
@@ -536,7 +537,7 @@ class Player:
         elif action == "text":
             self.menu = True
         elif action in ("zeigen", "hoch", "runter"):
-            self.skip_left = SKIP_SHOW_S if self.skip else 0
+            self.offered = bool(self.skip)
             self.show()
 
     def tick(self):
@@ -550,9 +551,7 @@ class Player:
         # Kurz vor dem Ende lohnt der Sprung nicht mehr.
         skip = next((s for s in found["skips"] if s[0] <= at < s[1] - 3), None)
         if skip != self.skip:
-            self.skip, self.skip_left = skip, SKIP_SHOW_S if skip else 0
-        elif self.skip_left > 0 and not self.state["pause"]:
-            self.skip_left -= passed
+            self.skip, self.offered = skip, bool(skip)
         ended, left = self.state["eof-reached"], total - at
         in_credits = found["credits"] is not None and at >= found["credits"]
         if not in_credits and left > NEXT_END_S and not ended:
@@ -560,7 +559,7 @@ class Player:
         if left < PREPARE_S or in_credits:
             self.series.prepare()
         there = bool(self.series.next) and not self.series.failed
-        self.card = there and not self.dismissed and (in_credits and (found["last"] or self.waited < SKIP_SHOW_S) or left <= NEXT_END_S)
+        self.card = there and not self.dismissed and (in_credits and (found["last"] or self.waited < CARD_SHOW_S) or left <= NEXT_END_S)
         if self.card and not self.state["pause"]:
             self.waited += passed
         # Bis dahin läuft der Abspann; ohne sicheren Abspann bis zum Ende der Datei.
@@ -606,7 +605,7 @@ class Player:
         bar = not self.menu and (self.state["pause"] or time.monotonic() < self.until)
         self.overlay(1, self.panel() if self.menu else self.bar() if bar else "")
         offer = not self.menu and not self.state["pause"]
-        self.overlay(2, self.offer_next() if offer and self.card else self.offer_skip() if offer and self.skip_left > 0 else "")
+        self.overlay(2, self.offer_next() if offer and self.card else self.offer_skip() if offer and self.offered else "")
 
     def overlay(self, number: int, text: str):
         if text != self.drawn.get(number, ""):
