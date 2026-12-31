@@ -982,41 +982,59 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
    */
   function grab() {
     const { dim, focus, ends, rowsN, HW } = uniforms;
-    return { list, items, rows, selected, stage, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, free, held, peeks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
+    return { list, items, rows, selected, stage, cabinet, exhibits, lens: `${canvas.width}x${canvas.height}`, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, free, held, peeks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
   }
   type World = ReturnType<typeof grab>;
   let parked: World | undefined;
   function enter(w: World) {
-    ({ list, items, rows, selected, stage, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, free, held, peeks, jobs } = w);
+    ({ list, items, rows, selected, stage, cabinet, exhibits, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, free, held, peeks, jobs } = w);
     Object.assign(finger, w.finger);
     Object.assign(cam, w.cam);
     const { dim, focus, ends, rowsN, HW } = uniforms;
     [dim.value, focus.value, ends.value, rowsN.value, HW.value] = w.light;
     scene.add(shelf);
+    lamps(!!cabinet);
   }
-  function park() {
-    parked = grab();
+  /** Lässt die jetzige Welt stehen, wie sie ist, und beginnt eine leere. */
+  function leave(): World {
+    const old = grab();
     scene.remove(shelf);
     [items, rows, seasons, murals, slots, free, held, jobs] = [[], [], [], [], [], [], [], []];
-    [stage, still] = [undefined, undefined];
+    [stage, cabinet, still] = [undefined, undefined, undefined];
     [shelf, peeks] = [new T.Group(), new Map()];
     uniforms.ends.value = null;
+    return old;
+  }
+  function scrapWorld(old: World) {
+    const now = leave();
+    enter(old);
+    clear();
+    free.forEach(scrap);
+    scene.remove(shelf);
+    enter(now);
   }
   function forget() {
     finish();
     home = undefined;
-    if (!parked) return;
-    const [old, now] = [parked, grab()];
+    if (parked) scrapWorld(parked);
     parked = undefined;
-    scene.remove(shelf);
-    enter(old);
-    clear();
-    free.forEach(scrap);
-    enter(now);
   }
+  /** Die Vitrine, aus der man in das Regal einer Konsole gefahren ist. */
+  let showroom: World | undefined;
+  function closeShowroom() {
+    if (showroom) scrapWorld(showroom);
+    showroom = undefined;
+  }
+  /** Das Foto der alten Welt fährt weiter mit: hinein kommt es näher, hinaus wird es kleiner. */
+  const pass = (photo: T.Texture, zoom: number) => {
+    start({ kind: "in", pos: new T.Vector3(), quat: new T.Quaternion(), grow: 1, groups: [], zoom }, photo);
+    // Sofort, sonst wäre die Fläche ein Bild lang leer.
+    paint();
+    wake();
+  };
 
   /** `home`: Lage, aus der die Hüllen kommen oder in die sie zurückgehen; `sleeve`: Schuber, aus dem die Staffeln gleiten. */
-  interface Flight { kind: "in" | "gather" | "out"; t: number; pos: T.Vector3; quat: T.Quaternion; grow: number; groups: T.Object3D[]; sleeve?: T.Object3D }
+  interface Flight { kind: "in" | "gather" | "out"; t: number; pos: T.Vector3; quat: T.Quaternion; grow: number; groups: T.Object3D[]; sleeve?: T.Object3D; zoom?: number }
   let flight: Flight | undefined;
   /** Zurück ins Regal, sobald die Hülle zu ist. */
   let returning = false;
@@ -1027,9 +1045,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const sky = sun.clone();
   ahead.add(sky, sky.target, new T.AmbientLight("#ffffff", 1.75));
   const veil = new T.Mesh(plane, new T.ShaderMaterial({
-    uniforms: { map: { value: null as T.Texture | null }, k: { value: 0 } },
+    uniforms: { map: { value: null as T.Texture | null }, k: { value: 0 }, zoom: { value: 1 } },
     vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy * 2., .9999, 1.); }",
-    fragmentShader: "uniform sampler2D map; uniform float k; varying vec2 at; void main() { gl_FragColor = vec4(texture2D(map, at).rgb, k); }",
+    fragmentShader: "uniform sampler2D map; uniform float k, zoom; varying vec2 at; void main() { vec2 p = .5 + (at - .5) / zoom, e = zoom < 1. ? smoothstep(0., .08, .5 - abs(p - .5)) : vec2(1.); gl_FragColor = vec4(texture2D(map, p).rgb, k * e.x * e.y); }",
     transparent: true, depthWrite: false, toneMapped: false,
   }));
   veil.frustumCulled = false;
@@ -1058,8 +1076,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     flight = { ...f, t: 0 };
     veil.visible = !!photo;
     veil.material.uniforms.map.value = photo ?? null;
-    veil.material.uniforms.k.value = 1;
-    ahead.add(...f.groups, ...(f.sleeve ? [f.sleeve] : []));
+    veil.material.uniforms.k.value = veil.material.uniforms.zoom.value = 1;
+    for (const g of f.groups) ahead.add(g);
+    if (f.sleeve) ahead.add(f.sleeve);
   }
   function finish() {
     if (!flight) return;
@@ -1101,7 +1120,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     finish();
     view.clearTimeout(telling);
     view.clearTimeout(settle);
-    park();
+    parked = leave();
     seasons = next;
     list = next;
     backdrop = options.backdrop;
@@ -1170,6 +1189,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (!f) return returning;
     f.t += dt;
     veil.material.uniforms.k.value = 1 - smooth(0.04, 0.5, f.t);
+    if (f.zoom) veil.material.uniforms.zoom.value = f.zoom ** (f.t / 0.5);
     if (f.kind === "gather") {
       stage?.aloft(smooth(0, 0.25, f.t));
       f.groups.forEach((g, i) => mix(g, f, smoother(0, 0.38, f.t), Math.abs(i - selected)));
@@ -1196,13 +1216,16 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function measure() {
     width = exhibits.length ? CABINET_VIEW * camera.aspect * 0.985 - 0.9 : seasons.length ? STAGE_VIEW * camera.aspect * 0.985 - 0.35 : Math.max(2, frame().view * camera.aspect * 0.985 - frame().rim);
   }
-  function size() {
+  /** Passt alles an die Größe der Fläche an; `false`, wenn sie gleich geblieben ist. */
+  function size(): boolean {
+    const old = [canvas.width, canvas.height].join();
     const [w, h] = [canvas.clientWidth || view.innerWidth, canvas.clientHeight || view.innerHeight];
     renderer.setPixelRatio(Math.min(view.devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     measure();
+    return old !== [canvas.width, canvas.height].join();
   }
   /** Holt die gewählte Hülle ganz heraus. */
   function pull() {
@@ -1268,7 +1291,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         returning = true;
         return wake();
       }
+      const photo = options.inside && cabinet ? freeze([]) : undefined;
       forget();
+      if (photo) {
+        closeShowroom();
+        showroom = leave();
+      } else if (!options.inside) closeShowroom();
       exhibits = [];
       board = !!options.stage?.board;
       seasons = options.stage && !board ? next : [];
@@ -1276,9 +1304,42 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       list = next;
       size();
       open(next, at);
+      if (!photo) return;
+      cam.z = 2.6;
+      for (const h of held) h.wait = 0.3;
+      aimShelf();
+      pass(photo, 1.5);
+    },
+    approach(on) {
+      cabinet?.drive(on);
+      wake();
     },
     async exhibit(next, at) {
+      const same = (x: Exhibit[]) => JSON.stringify(x) === JSON.stringify(next);
+      const back = showroom && same(showroom.exhibits) && showroom.lens === `${canvas.width}x${canvas.height}` ? showroom : undefined;
+      if (back) {
+        const photo = freeze([]);
+        forget();
+        clear();
+        free.forEach(scrap);
+        scene.remove(shelf);
+        showroom = undefined;
+        enter(back);
+        choose(at);
+        shown = -1;
+        onHeld(undefined);
+        cabinet!.drive(false, true);
+        cabinet!.aim();
+        return pass(photo, 0.7);
+      }
+      // Eine Liste statt des Regals: Die Vitrine steht noch da, wo man sie verlassen hat.
+      if (cabinet && same(exhibits) && !size()) {
+        choose(at);
+        shown = -1;
+        return cabinet.drive(false, true);
+      }
       forget();
+      closeShowroom();
       [list, seasons, board, exhibits] = [[], [], false, next];
       shown = -1;
       onHeld(undefined);
@@ -1330,19 +1391,19 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       return ray.intersectObject(bodies)[0]?.instanceId;
     },
     resize() {
-      const old = [canvas.width, canvas.height].join();
-      size();
-      if (cabinet && old !== [canvas.width, canvas.height].join()) {
+      const other = size();
+      if (cabinet && other) {
         shown = -1;
         return void openCabinet(selected);
       }
-      if (old === [canvas.width, canvas.height].join() || !list.length) return wake();
+      if (!other || !list.length) return wake();
       forget();
       open(list, selected);
     },
     dispose() {
       closed = true;
       forget();
+      closeShowroom();
       view.clearTimeout(settle);
       clear();
       free.forEach(scrap);

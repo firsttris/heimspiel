@@ -56,6 +56,8 @@ export interface Options {
   stage?: { backdrop: (i: number) => string[]; board?: boolean };
   /** Ohne Schnitt: Die Hülle in der Hand bleibt, wo sie ist, und nur dahinter wechselt das Bild. `in` in eine Hülle hinein, `back` zurück dorthin, wo man herkam. Vorher `carries` fragen. */
   carry?: "in" | "back";
+  /** Die Spiele einer Konsole aus der Vitrine: Die Kamera fährt dort hinein, und die Vitrine bleibt für den Rückweg stehen. */
+  inside?: boolean;
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
 export interface Line { n: string; text: string; seen?: boolean; part?: number }
@@ -89,6 +91,8 @@ export interface Regal {
   show(items: Item[], at: number, options?: Options): void;
   /** Die Vitrine mit den Konsolen statt des Regals. */
   exhibit(list: Exhibit[], at: number): Promise<void>;
+  /** Fährt in der Vitrine auf die gewählte Konsole zu oder wieder zurück. */
+  approach(near: boolean): void;
   /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
   carries(items: Item[], at: number, inside: boolean): boolean;
   /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */

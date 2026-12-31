@@ -60,6 +60,9 @@ export const rest = () => void (engine && (engine.ended = window.setTimeout(stop
 /** Wo man zuletzt in eine Serie hineingesehen hat; bleibt erhalten, wenn man von ihrer Seite zurückkommt. */
 const place: { appid?: number; at: number; /** Gewählte Folge, wenn die Hülle aufgeklappt ist. */ episode?: number } = { at: 0 };
 
+/** Man ist durch die Vitrine in das Regal einer Konsole gefahren, `moving` bis die neue Seite steht. */
+export const way = { inside: false, moving: false };
+
 interface Props {
   apps: App[];
   start?: number;
@@ -97,7 +100,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   /** Trailer oder Bild, das gerade den Bildschirm füllt. */
   const [big, setBig] = useState<number>();
   const [fresh, setFresh] = useState(0);
-  const [hidden, setHidden] = useState(true);
+  /** Aus der Vitrine geht es ohne Pause weiter. */
+  const [arriving] = useState(() => !home && way.moving && !isStopped());
+  const [hidden, setHidden] = useState(!arriving);
   const [held, setHeld] = useState<Held>();
   const [text, setText] = useState<{ appid: number; info: Info }>();
   /** Immer aktuell, auch wenn Tastendrücke schneller kommen, als gezeichnet wird. */
@@ -166,15 +171,20 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     const items = inner ? inner.list.map((x, id): Item => ({ ...x.item, id, group: "" })) : apps.map(itemOf);
     const on = inner ? place.at : at.current;
     const stage = inner ? { backdrop: () => inner.backdrop } : board ? { backdrop: (i: number) => (apps[i] ? heroUrls(apps[i]) : []), board } : undefined;
+    const inside = !home && way.inside;
     if (!first && regal.carries(items, on, !!inner)) {
       window.clearTimeout(filling.current);
       setHidden(false);
       return regal.show(items, on, { stage, carry: inner ? "in" : "back" });
     }
     const fill = () => {
-      regal.show(items, on, { stage });
+      regal.show(items, on, { stage, inside });
       setHidden(false);
     };
+    if (first && arriving) {
+      way.moving = false;
+      return fill();
+    }
     setHidden(true);
     setHeld(undefined);
     filling.current = window.setTimeout(fill, first ? 0 : FADE_MS);
@@ -357,7 +367,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       {...({ navRef: nav } as any)}
     >
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
-      {!regal && <div className="hs-empty hs-pulse">Das Regal wird aufgebaut …</div>}
+      {!regal && !arriving && <div className="hs-empty hs-pulse">Das Regal wird aufgebaut …</div>}
       {about && held && held.right > 0 && (
         <div className="hs-rside" style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
           <div className="hs-rpic" key={about.info ? "info" : about.pictures[0]}>
