@@ -171,6 +171,7 @@ class Filme:
         files = after["files"] if after else []
         return {
             "imdb": found.get("imdbId"), "season": first["season"], "episode": first["episode"],
+            "segments": next(f for f in first["files"] if f["id"] == file).get("segments"),
             "next": {"name": play_name(found["title"], after["season"], after["episode"], after["title"]), "args": [int(title), files[0]["id"]]} if files else None,
         }
 

@@ -1,6 +1,6 @@
 """Was eine laufende Folge umgibt: Vorspann, Rückblick und Abspann, und welche Folge danach kommt.
 
-Kapitel der Datei gelten zuerst. Fehlen sie, helfen zwei offene Datenbanken, die nur die IMDb-Nummer und die Folge erfahren.
+Kapitel der Datei gelten zuerst, dann die Zeiten von Namarr. Fehlen sie, helfen zwei offene Datenbanken, die nur die IMDb-Nummer und die Folge erfahren.
 """
 import json
 import re
@@ -75,6 +75,25 @@ def look_up(imdb: str | None, season: int, episode: int) -> dict:
         "credits": _span(first.get("outro")) or _span(second.get("credits")),
         "more": bool(first.get("post_credits")),
     }
+
+
+def from_namarr(segments: dict | None) -> dict:
+    """Wie `look_up`, aus dem, was Namarr über die Datei weiß; ältere Fassungen nennen nichts."""
+    found = {}
+    for key in ("intro", "recap", "credits"):
+        span = (segments or {}).get(key)
+        found[key] = (span["start"], span["end"]) if span else None
+    return {**found, "more": bool((segments or {}).get("afterCredits"))}
+
+
+def times(imdb: str | None, season: int, episode: int, segments: dict | None) -> dict:
+    """Was Namarr weiß, gilt; nur wenn Vorspann oder Abspann fehlt, werden die Datenbanken gefragt."""
+    own = from_namarr(segments)
+    if own["intro"] and own["credits"]:
+        return own
+    other = look_up(imdb, season, episode)
+    # Ob nach dem Abspann noch etwas kommt, zählt von beiden: Lieber einmal zu lange warten.
+    return {**{key: own[key] or other.get(key) for key in ("intro", "recap", "credits")}, "more": own["more"] or other.get("more", False)}
 
 
 def sections(chapters: list[dict], known: dict, duration: float) -> dict:
