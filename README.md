@@ -39,6 +39,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   (`flatpak install --user flathub rocks.shy.VacuumTube`)
 - L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt den Store oder zwischen Filmen und Serien
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
+- Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet
 - Das Menü der Steam-Taste (im Spiel und außerhalb), Ein/Aus, Rückfragen, Schnellmenü und Benachrichtigungen haben dasselbe Aussehen; passt nach einem Steam-Update etwas nicht mehr, erscheint Steams eigenes Menü
 - Abschalten: Schnellmenü → Decky → Heimspiel
 

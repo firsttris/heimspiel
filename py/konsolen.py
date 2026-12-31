@@ -16,6 +16,8 @@ from datetime import datetime
 ARCADE = {"arcade", "mame", "mame-advmame", "fbneo", "fba", "cps", "cps1", "cps2", "cps3", "neogeo", "consolearcade"}
 RATIO_SAMPLES = 15
 EDITION = re.compile(r"(remastered|remaster|hd|goty|gameoftheyearedition|definitiveedition|enhancededition|completeedition|specialedition|directorscut)$")
+# So lange nach dem Druck auf „Spielen“ beginnt der Emulator frühestens, damit man das Ladebild sieht.
+HOLD_S = 1.8
 
 
 class Fehler(Exception):
@@ -501,4 +503,4 @@ class Konsolen:
                 env.update([fill(token).split("=", 1)])
             else:
                 argv.append(fill(token))
-        return {"argv": argv, "env": env, "cwd": cwd if os.path.isdir(cwd) else self.home, "key": f"{system}/{path}", "played": self.played_file}
+        return {"argv": argv, "env": env, "cwd": cwd if os.path.isdir(cwd) else self.home, "key": f"{system}/{path}", "played": self.played_file, "hold": HOLD_S}

@@ -16,8 +16,10 @@ export interface Job {
 const SHORTCUT = 1073741824;
 const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2 };
 
+/** Nur fürs Ladebild: die Konsole, die Nummer des Senders und das Cover. */
+interface Extra { system?: string; channel?: number; cover?: string }
 /** Was zuletzt über den Eintrag startete; Steam kehrt danach auf dessen Seite zurück. */
-export const started: { key?: string; page?: "rom" | "film" | "stremio" | "tv" | "mediathek"; name?: string } = {};
+export const started: { key?: string; page?: "rom" | "film" | "stremio" | "tv" | "mediathek"; name?: string } & Extra = {};
 export const isJobRunning = (key: string) => started.key === key && Router.MainRunningApp?.display_name === ROM_LAUNCHER;
 
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
@@ -39,7 +41,7 @@ async function launcher(script: string): Promise<App> {
 }
 
 /** Startet, was `prepare` bereitlegt; läuft es schon, geht es dort weiter. Meldet, ob es jetzt startet. */
-export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediathek", key: string, name: string, prepare: () => Promise<Job>): Promise<boolean> {
+export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediathek", key: string, name: string, prepare: () => Promise<Job>, extra: Extra = {}): Promise<boolean> {
   const now = Router.MainRunningApp;
   if (now) {
     if (isJobRunning(key)) play(getApp(Number(now.appid))!);
@@ -61,6 +63,10 @@ export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediat
     started.key = key;
     started.page = page;
     started.name = name;
+    started.system = extra.system;
+    started.channel = extra.channel;
+    const cover = job.art?.cover;
+    started.cover = cover && `data:image/${cover.type};base64,${cover.data}`;
     play(app);
     return true;
   } catch (e) {

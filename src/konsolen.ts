@@ -360,7 +360,7 @@ export async function infoFromConsole(name: string): Promise<Info | undefined> {
 }
 
 export async function launchRom(r: Rom) {
-  const starts = await startJob("rom", romKey(r), r.name, () => api.launch(r.system, r.path));
+  const starts = await startJob("rom", romKey(r), r.name, () => api.launch(r.system, r.path), { system: r.system });
   if (!starts) return;
   place.rom = r;
   update(r, { last: Math.floor(Date.now() / 1000) });

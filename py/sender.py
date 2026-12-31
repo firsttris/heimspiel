@@ -407,7 +407,8 @@ def command(job: dict) -> list[str]:
         "--no-osc",
         "--osd-level=0",
         "--no-input-default-bindings",
-        "--force-window=immediate",
+        # Erst wenn der Sender da ist; bis dahin steht das Ladebild.
+        "--force-window=yes",
         # Bei kaputtem Stream offen bleiben, damit man direkt weiterschalten kann.
         "--idle=yes",
         "--vo=gpu-next",

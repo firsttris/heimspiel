@@ -297,7 +297,8 @@ export async function playChannel(ch: { id: string; name: string }, queue?: stri
   tvPlace.guide = fromGuide;
   tvPlace.id = ch.id;
   if (queue) tvPlace.queue = queue;
-  await startJob("tv", `tv:${ch.id}`, ch.name, () => api.launch(ch.id, queue ?? tvPlace.queue));
+  const channel = (tvPlace.queue?.indexOf(ch.id) ?? -1) + 1 || undefined;
+  await startJob("tv", `tv:${ch.id}`, ch.name, () => api.launch(ch.id, tvPlace.queue), { channel });
 }
 
 const START_DELAY_MS = 7000;
