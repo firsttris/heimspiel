@@ -19,7 +19,7 @@ export function infoFor(app: App): Promise<Info | undefined> {
 }
 
 /** Trailer ohne Ton, oder die Bilder nacheinander, wenn es keinen gibt. */
-function Screen({ info }: { info: Info }) {
+export function Screen({ info }: { info: Info }) {
   const [i, setI] = useState(0);
   const trailer = Router.MainRunningApp ? undefined : info.trailers[0];
   const { shots } = info;

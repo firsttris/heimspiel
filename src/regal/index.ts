@@ -6,7 +6,7 @@ import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, word, glare, grain } from "./print";
 import { BOARD, FRONT, LIT_HEIGHT, PITCH, WALL, clamp, hash, smooth, smoother } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
-import { type Inside, insideOf, unfold } from "./unfold";
+import { type Inside, type Kind, insideOf, unfold } from "./unfold";
 import type { Item, Regal, Setup } from "./types";
 
 /** Höhe des Ausschnitts, den die Kamera am Regal zeigt. */
@@ -354,7 +354,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       put(i, true);
       bodies.setColorAt(i, color.set(it.case.plastic));
     });
-    shelf.add(bodies);
+    if (items.length) shelf.add(bodies);
     signs();
   }
   /** Messingschilder, wo ein Buchstabe beginnt. */
@@ -557,14 +557,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const fibers = context(256, 256);
   grain(fibers);
   const insides = new Map<string, Promise<Inside>>();
-  const inside = (kind: "dvd" | "blu") => {
+  const inside = (kind: Kind) => {
     const load = async (): Promise<Inside> => {
       const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
-      const [tray, lid, clip, paper, disc] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), pair("heft"), picture([`${base}/scheibe-glanz.webp`])]);
-      if (![...tray, ...lid, ...clip, ...paper, disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
+      const [tray, lid, clip, paper, disc, card] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), pair("heft"), picture([`${base}/scheibe-glanz.webp`]), kind === "switch" ? pair("karte") : undefined]);
+      if (![...tray, ...lid, ...clip, ...paper, ...(card ?? []), disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
       const g = context(900, 900);
       glare(g, disc!);
-      return { tray, lid, clip, paper, glare: g.canvas } as Inside;
+      return { tray, lid, clip, paper, card, glare: g.canvas } as Inside;
     };
     const known = insides.get(kind) ?? load();
     insides.set(kind, known);

@@ -329,17 +329,52 @@ export function plate(g: Ctx, text: string) {
   g.fillText(text, 48, 26, 80);
 }
 
-/** Gerechnetes Licht und Glanz auf einem Kunststoff beliebiger Farbe, siehe tools/regal/schale.py. */
-export function molded(g: Ctx, color: string, lit: Picture, gloss: Picture) {
+/** Gerechnetes Licht und Glanz auf einem Kunststoff beliebiger Farbe, siehe tools/regal/schale.py. `round`: Die Mitte mit der runden Mulde bleibt unverzerrt, nur oben und unten wird gestreckt. */
+export function molded(g: Ctx, color: string, lit: Picture, gloss: Picture, round = false) {
   const { width: w, height: h } = g.canvas;
+  const lay = (p: Picture) => {
+    const [across, strip, room] = [p.width, (p.height - p.width) / 2, (h - w) / 2];
+    if (!round || strip < 1 || room < 1) return g.drawImage(p, 0, 0, w, h);
+    g.drawImage(p, 0, 0, across, strip, 0, 0, w, room);
+    g.drawImage(p, 0, strip, across, across, 0, room, w, w);
+    g.drawImage(p, 0, strip + across, across, strip, 0, room + w, w, room);
+  };
   g.clearRect(0, 0, w, h);
-  g.drawImage(lit, 0, 0, w, h);
+  lay(lit);
   g.globalCompositeOperation = "multiply";
   g.fillStyle = color;
   g.fillRect(0, 0, w, h);
   g.globalCompositeOperation = "lighter";
-  g.drawImage(gloss, 0, 0, w, h);
+  lay(gloss);
   // Multiplizieren füllt auch, was leer war.
+  g.globalCompositeOperation = "destination-in";
+  g.drawImage(lit, 0, 0, w, h);
+  g.globalCompositeOperation = "source-over";
+}
+
+/** Eine Spielkarte mit Aufkleber; dessen Feld ist im gerechneten Bild vertieft. */
+export function gameCard(g: Ctx, lit: Picture, gloss: Picture, picture?: Picture) {
+  const { width: w, height: h } = g.canvas;
+  g.globalCompositeOperation = "source-over";
+  g.fillStyle = "#34353a";
+  g.fillRect(0, 0, w, h);
+  const [x, y, wide, high] = [w * 0.068, h * 0.046, w * 0.864, h * 0.747];
+  g.save();
+  g.beginPath();
+  g.roundRect(x, y, wide, high, w * 0.035);
+  g.clip();
+  g.fillStyle = "#8b8d94";
+  g.fillRect(x, y, wide, high);
+  if (picture) {
+    const s = Math.max(wide / picture.width, high / picture.height);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(picture, x + (wide - picture.width * s) / 2, y + (high - picture.height * s) * 0.2, picture.width * s, picture.height * s);
+  }
+  g.restore();
+  g.globalCompositeOperation = "multiply";
+  g.drawImage(lit, 0, 0, w, h);
+  g.globalCompositeOperation = "lighter";
+  g.drawImage(gloss, 0, 0, w, h);
   g.globalCompositeOperation = "destination-in";
   g.drawImage(lit, 0, 0, w, h);
   g.globalCompositeOperation = "source-over";
@@ -395,8 +430,15 @@ export function disc(g: Ctx, item: Item, picture?: Picture) {
   g.fillStyle = "#fff";
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
+  const name = (item.label ?? item.name).toUpperCase();
   g.font = `${w * 0.085}px ${face("Bebas")}`;
-  g.fillText((item.label ?? item.name).toUpperCase(), m, w * 0.85, w * 0.5);
+  const two = g.measureText(name).width > w * 0.52 ? halves(name) : undefined;
+  if (two) {
+    // Unten wird die Scheibe schmal.
+    g.font = `${w * 0.062}px ${face("Bebas")}`;
+    g.fillText(two[0], m, w * 0.795, w * 0.62);
+    g.fillText(two[1], m, w * 0.855, w * 0.5);
+  } else g.fillText(name, m, w * 0.85, w * 0.52);
   if (item.case.mark) mark(g, item.case, m - w * 0.05, w * 0.875, w * 0.1, "#fff");
 }
 
@@ -423,8 +465,8 @@ export function grain(g: Ctx) {
 
 /** So viele Folgen passen lesbar auf eine Seite. */
 const LINES = 10;
-/** Das Heft mit den Folgen; die gewählte ist mit Textmarker angestrichen. */
-export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLCanvasElement, relief?: [Picture, Picture], picture?: Picture) {
+/** Das Heft: die Folgen, die gewählte mit Textmarker angestrichen, oder die Beschreibung. */
+export function booklet(g: Ctx, { title, label, lines, at, text, facts }: Page, fibers: HTMLCanvasElement, relief?: [Picture, Picture], picture?: Picture) {
   const { width: w, height: h } = g.canvas;
   const sheen = "#f3eee4";
   g.globalCompositeOperation = "source-over";
@@ -432,7 +474,7 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
   g.fillRect(0, 0, w, h);
   const [left, right] = [w * 0.125, w * 0.94];
   // Oben ein Streifen aus dem Szenenbild, darauf der Titel
-  const strip = 330;
+  const strip = Math.min(330, Math.round(h * 0.24));
   g.fillStyle = "#23211f";
   g.fillRect(0, 0, w, strip);
   if (picture) {
@@ -460,7 +502,7 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
   g.fillText(title.toUpperCase(), left, strip - 88, right - left);
   g.fillStyle = "#ffb27a";
   g.font = `600 54px ${face("Barlow")}`;
-  g.fillText(`${label}  ·  ${lines.length} ${lines.length === 1 ? "Folge" : "Folgen"}`, left, strip - 28);
+  g.fillText([label, lines.length && `${lines.length} ${lines.length === 1 ? "Folge" : "Folgen"}`].filter(Boolean).join("  ·  "), left, strip - 28, right - left);
 
   const top = strip + 26;
   const row = (h - top - 60) / LINES;
@@ -472,6 +514,7 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
     while (end > 1 && g.measureText(`${text.slice(0, end)} …`).width > room) end--;
     return `${text.slice(0, end).trimEnd()} …`;
   };
+  if (!lines.length) prose(g, text ?? "", facts ?? [], left, right, strip + 40, h - 70, cut);
   lines.slice(from, from + LINES).forEach((line, k) => {
     const y = top + row * (k + 0.5);
     const on = from + k === at;
@@ -526,6 +569,52 @@ export function booklet(g: Ctx, { title, label, lines, at }: Page, fibers: HTMLC
   g.globalCompositeOperation = "destination-in";
   g.drawImage(relief[0], 0, 0, w, h);
   g.globalCompositeOperation = "source-over";
+}
+
+/** Beschreibung, so groß es geht, und unten die Angaben. */
+function prose(g: Ctx, text: string, facts: [string, string][], left: number, right: number, top: number, bottom: number, cut: (text: string, room: number) => string) {
+  const ROW = 58;
+  const floor = bottom - facts.length * ROW - (facts.length ? 34 : 0);
+  const wrap = (size: number) => {
+    g.font = `600 ${size}px ${face("Barlow")}, 'Noto Sans'`;
+    const rows: string[] = [];
+    for (const part of text.split(/\n+/).filter(Boolean)) {
+      let row = "";
+      for (const word of part.split(/\s+/)) {
+        if (row && g.measureText(`${row} ${word}`).width > right - left) {
+          rows.push(row);
+          row = word;
+        } else row = row ? `${row} ${word}` : word;
+      }
+      rows.push(row, "");
+    }
+    return rows.slice(0, -1);
+  };
+  const lead = 1.24;
+  let size = 60;
+  let rows = wrap(size);
+  while (size > 46 && rows.length * size * lead > floor - top) rows = wrap((size -= 2));
+  const fits = Math.max(1, Math.floor((floor - top) / (size * lead)));
+  if (rows.length > fits) {
+    rows = rows.slice(0, fits);
+    while (rows.length && !rows[rows.length - 1]) rows.pop();
+    rows.push(cut(`${rows.pop()}${"\u2007".repeat(40)}`, right - left).replace(/[\u2007\s.,;:]+…$/, " …"));
+  }
+  g.textAlign = "left";
+  g.fillStyle = "#2a2623";
+  rows.forEach((row, i) => g.fillText(row, left, top + size * (0.9 + i * lead)));
+  if (!facts.length) return;
+  g.fillStyle = "#8d837780";
+  g.fillRect(left, floor + 14, right - left, 3);
+  facts.forEach(([name, value], i) => {
+    const y = floor + 34 + ROW * (i + 0.72);
+    g.fillStyle = "#8d8377";
+    g.font = `600 42px ${face("Barlow")}, 'Noto Sans'`;
+    g.fillText(name, left, y);
+    g.fillStyle = "#2a2623";
+    g.font = `700 42px ${face("Barlow")}, 'Noto Sans'`;
+    g.fillText(cut(value, right - left - 230), left + 230, y);
+  });
 }
 
 /** Ein Strich mit dem Textmarker: ein paar Bahnen, die nicht ganz gleich lang und nicht ganz gleich satt sind. */

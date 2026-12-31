@@ -17,6 +17,8 @@ interface Seat { box: Box; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; 
 /** Aufgeklappt kommt die Hülle so nah, dass das Heft vom Sofa aus zu lesen ist. */
 export const NEAR = 1.45;
 const LEAN = -0.07;
+/** So schnell dreht sich die Scheibe höchstens. */
+const SPEED = 9;
 interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; turning: number; playing: boolean }
 export interface Stage { step: (selected: number, dt: number) => boolean; unfold: (i: number, x: number, page?: Page) => void; /** Wo das gewählte Cover zur Ruhe kommt. */ rest: (selected: number) => { x: number; z: number }; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; dispose: () => void; boxes: Box[] }
 
@@ -104,8 +106,8 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         const o = opened;
         spring(o, "p", "vp", o.wanted ? 1 : 0, 0.3, dt);
         // Die Scheibe läuft an, wenn eine Folge startet.
-        o.turning += ((o.playing ? 9 : 0) - o.turning) * Math.min(1, dt * 2);
-        o.model.spin(o.turning * dt);
+        o.turning += ((o.playing ? SPEED : 0) - o.turning) * Math.min(1, dt * 2);
+        o.model.spin(o.turning * dt, o.turning / SPEED);
         o.model.set(clamp(o.p, 0, 1));
         if (Math.abs(o.p - (o.wanted ? 1 : 0)) > 0.0008 || Math.abs(o.vp) > 0.002 || o.turning > 0.01) busy = true;
         else if (!o.wanted) scrap();

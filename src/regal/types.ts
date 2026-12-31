@@ -20,6 +20,8 @@ export interface Case {
   side?: number;
   /** Eine Schachtel aus Pappe: bis an die Kante bedruckt und matt. */
   card?: boolean;
+  /** Was darin steckt, wenn es keine Scheibe ist: eine kleine Spielkarte oder ein Modul. Module lassen sich noch nicht auspacken. */
+  holds?: "card" | "module";
 }
 /** Was im Regal steht. */
 export interface Item {
@@ -55,11 +57,14 @@ export interface Options {
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
 export interface Line { n: string; text: string; seen?: boolean; part?: number }
-/** Was im Heft einer aufgeklappten Staffel steht. */
+/** Was im Heft einer aufgeklappten Hülle steht. */
 export interface Page {
   title: string;
   label: string;
   lines: Line[];
+  /** Steht im Heft, wenn es keine Folgen gibt: Beschreibung und darunter eine kleine Tabelle. */
+  text?: string;
+  facts?: [string, string][];
   at: number;
   /** Die Folge startet gerade, die Scheibe dreht sich. */
   playing?: boolean;
@@ -70,7 +75,7 @@ export interface Regal {
   /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */
   choose(index: number, down?: boolean): void;
   release(): void;
-  /** Klappt die gewählte Staffel auf, schreibt ihr Heft neu oder klappt sie ohne Angabe zu. */
+  /** Klappt die gewählte Hülle auf, schreibt ihr Heft neu oder klappt sie ohne Angabe zu. */
   unfold(page?: Page): void;
   /** Nachbar im Brett darüber oder darunter; am Rand nichts. */
   beside(index: number, dir: number): number | undefined;

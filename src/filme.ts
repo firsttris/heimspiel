@@ -341,6 +341,53 @@ function filmShelf(t: Title) {
 export const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
 /** Extras stehen hinten. */
 const inOrder = (d: Details) => [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity));
+/** Abspielen, von vorn, Trailer und andere Fassungen; für einen Film oder eine Folge. */
+function buttonsFor(t: Title, d: Details, files: File[], stand: Stand | undefined, name: string, short = ""): Knopf[] {
+  const file = fileOf(files, stand);
+  const from = resumeAt(file, stand);
+  const run = (f: File, start: number) => () => playFilm(t, f, name, start);
+  const buttons: Knopf[] = [];
+  if (file) {
+    buttons.push({ label: `${isFilmRunning(file.id) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${short}`.trim(), starts: true, run: run(file, from) });
+    if (from) buttons.push({ label: "Von vorn", starts: true, run: run(file, 0) });
+  }
+  if (d.trailer) buttons.push({ label: isTrailerRunning(t) ? "Trailer fortsetzen" : "Trailer", run: () => playTrailer(t, d.trailer!) });
+  for (const f of file ? files : []) if (f !== file) buttons.push({ label: fileLabel(f) || "Andere Fassung", starts: true, run: run(f, 0) });
+  return buttons;
+}
+/** Ein Film hat nur eine Hülle, sie klappt gleich auf. */
+const filmInside = (t: Title, d: Details, open: () => void): Inside => ({
+  backdrop: sized(t.backdrop, "w1280"),
+  music: d.theme ? () => themeOf(t.id) : undefined,
+  list: [{
+    item: { ...filmShelf(t), name: t.title },
+    title: t.title,
+    label: [t.year, t.runtime && minutes(t.runtime)].filter(Boolean).join("  ·  "),
+    lines: () => [],
+    text: () => d.overview || "Zu diesem Film gibt es keine Beschreibung.",
+    facts: () => {
+      const file = fileOf(d.files ?? [], standsOf(t.id)[0]);
+      return [...(t.genres.length ? [["Genre", t.genres.slice(0, 3).join(", ")] as [string, string]] : []), ...(file ? fileFacts(file) : [])];
+    },
+    first: () => 0,
+    about: () => {
+      const stand = standsOf(t.id)[0];
+      const files = d.files ?? [];
+      return {
+        title: t.title,
+        episode: "",
+        seen: stand?.watched,
+        toggleSeen: files.length ? () => void markSeen(files[0].id, !stand?.watched) : undefined,
+        status: [filmStatus(t), stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`].filter(Boolean).join("  ·  "),
+        text: "",
+        pictures: backdrops(t),
+        ratings: ratingsOf(d.ratings),
+        buttons: [...buttonsFor(t, d, files, stand, t.title), { label: "Alle Angaben", run: open }],
+      };
+    },
+    open,
+  }],
+});
 const seasonsInside = (t: Title, d: Details, open: (season: number) => void): Inside => ({
   backdrop: sized(t.backdrop, "w1280"),
   music: d.theme ? () => themeOf(t.id) : undefined,
@@ -364,17 +411,7 @@ const seasonsInside = (t: Title, d: Details, open: (season: number) => void): In
       const e = episodes[i];
       const stand = standOfEpisode(t.id, e);
       const file = fileOf(e.files, stand);
-      const from = resumeAt(file, stand);
-      const run = (f: File, start: number) => playFilm(t, f, playName(t.title, e), start);
-      const buttons: Knopf[] = [];
-      if (file) {
-        buttons.push({ label: `${isFilmRunning(file.id) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${e.season ? `S${e.season} F${e.episode}` : ""}`.trim(), starts: true, run: () => run(file, from) });
-        if (from) buttons.push({ label: "Von vorn", starts: true, run: () => run(file, 0) });
-      }
-      if (d.trailer) buttons.push({ label: isTrailerRunning(t) ? "Trailer fortsetzen" : "Trailer", run: () => playTrailer(t, d.trailer!) });
-      if (file) {
-        for (const f of e.files) if (f !== file) buttons.push({ label: fileLabel(f) || "Andere Fassung", starts: true, run: () => run(f, 0) });
-      }
+      const buttons = buttonsFor(t, d, e.files, stand, playName(t.title, e), e.season ? `S${e.season} F${e.episode}` : "");
       return {
         title: t.title,
         episode: `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`,
@@ -416,7 +453,7 @@ function filmApp(t: Title, front: boolean, sub: FilmSub, mixed = false): App {
       return { ...EMPTY, text: d.overview ?? "", tags: t.genres, critics: ratingsOf(d.ratings) };
     },
     shelf: () => filmShelf(t),
-    inside: series ? async () => seasonsInside(t, await filmDetails(t.id), show) : undefined,
+    inside: async () => (series ? seasonsInside : filmInside)(t, await filmDetails(t.id), show),
     open: () => show(),
     play: () => show(),
   };

@@ -3,7 +3,7 @@
 - **Holz** (`holz*.webp`): „Black Walnut Veneer 02“ von [Poly Haven](https://polyhaven.com), CC0
 - **Folie** (`folie.webp`): „Fingerprints001“, „Scratches004“ und „SurfaceImperfections007“ von [ambientCG](https://ambientcg.com), CC0
 - **Licht** (`licht.bin`, `licht.json`): mit Blender ausgerechnet, `blender -b -P tools/regal/licht.py -- 1500 regal`
-- **Inneres der Hüllen** (`schale-*.webp`, `deckel-*.webp`, `klammer-*.webp`, `heft-*.webp`, `scheibe-glanz.webp`): selbst modelliert und mit Blender
+- **Inneres der Hüllen** (`schale-*.webp`, `deckel-*.webp`, `klammer-*.webp`, `heft-*.webp`, `karte-*.webp`, `scheibe-glanz.webp`): selbst modelliert und mit Blender
   gerechnet, `blender -b -P tools/regal/schale.py -- 64 regal schale dvd` und so weiter
 - **Schriften** (`schriften/`): Anton, Barlow Condensed, Bebas Neue, Cinzel, Fredoka, Montserrat, Orbitron, Oswald, Playfair Display
   und Special Elite, von [Google Fonts](https://fonts.google.com). Alle stehen unter der SIL Open Font License, Special Elite unter der Apache License 2.0

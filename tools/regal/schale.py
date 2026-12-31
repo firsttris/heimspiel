@@ -1,6 +1,6 @@
 """Rechnet das Innere einer aufgeklappten Hülle: Schale mit Mulde und Dorn, Deckel, Halteklammern und den Glanz der Scheibe.
 
-blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe dvd|blu
+blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe|karte dvd|blu|spiel|cd|switch
 64: Strahlen je Bildpunkt. Eine Einheit sind 10 cm. Schale und Deckel bekommen je zwei Bilder: Licht (mal Farbe
 des Kunststoffs) und Glanz (kommt dazu), damit ein Bild für alle Farben reicht.
 """
@@ -9,7 +9,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 SAMPLES, OUT, WHAT = int(args[0]), os.path.abspath(args[1]), args[2]
 # Eine Blu-ray-Hülle ist kleiner, aber im Verhältnis höher; auf dieselbe Breite gebracht passt alles andere.
 KIND = args[3] if len(args) > 3 else "dvd"
-W, H, PX = 1.32, 1.9 if KIND == "dvd" else 1.952, 1024
+W, H, PX = 1.32, {"dvd": 1.9, "blu": 1.952, "spiel": 2.04, "cd": 1.32, "switch": 2.117}[KIND], 1024
 R = 0.6
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
@@ -70,6 +70,24 @@ def schale(x, y):
     for k in (-1, 1):
         for j in range(3):
             z += 0.006 * ss(0, 0.008, 0.007 - np.abs(np.abs(y) - 0.72 - j * 0.035)) * (np.abs(x) < 0.4) * (np.sign(y) == k)
+    return z
+
+# Spielkarte der Switch und ihr Platz in der Schale, etwas größer als in echt, damit man sie vom Sofa aus erkennt
+CW, CH, CX, CY2 = 0.38, 0.56, 0.0, 0.42
+def schale_switch(x, y):
+    z = 0.075 * ss(-0.034 - E, -0.034, rect(x, y, W, H, 0.03))
+    z += 0.05 * ss(0, E, -rect(x, y, W - 0.115, H - 0.115, 0.05))
+    z -= 0.006 * ss(0, 0.006, 0.006 - np.abs(rect(x, y, W - 0.19, H - 0.19, 0.04)))
+    u, v = x - CX, y - CY2
+    z += 0.022 * ss(0, E, -rect(u, v, CW + 0.13, CH + 0.13, 0.05))          # Rahmen um den Schacht
+    slot = ss(0, E * 0.8, -rect(u, v, CW + 0.016, CH + 0.016, 0.03))
+    thumb = ss(0, 0.03, 0.11 - np.hypot(u, v + CH / 2 + 0.02))            # Mulde für den Daumen
+    z -= 0.05 * np.maximum(slot, 0) + 0.044 * thumb * (1 - slot)
+    for k in (-1, 1):                                                   # Nasen, die die Karte halten
+        z += 0.05 * ss(0, 0.01, 0.022 - np.hypot(u - k * (CW / 2 + 0.012), (v - 0.1) * 0.45))
+    z -= 0.01 * ss(0, E, -rect(x, y + 0.5, W - 0.34, 0.78, 0.05))            # flaches Feld darunter
+    for j in range(5):
+        z += 0.007 * ss(0, 0.007, 0.007 - np.abs(y + 0.36 + j * 0.07)) * ss(0, 0.02, 0.36 - np.abs(x))
     return z
 
 def deckel(x, y):
@@ -144,8 +162,15 @@ lamp((2.8, -1.6, 2.2), (0.5, 2.6), 9)
 world(0.22)
 
 if WHAT in ("schale", "deckel"):
-    o = field(W, H, 0.0026, schale if WHAT == "schale" else deckel)
-    if WHAT == "schale":
+    o = field(W, H, 0.0026, deckel if WHAT == "deckel" else schale_switch if KIND == "switch" else schale)
+    if WHAT == "schale" and KIND == "switch":
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(CX, CY2, 0.05))
+        d = bpy.context.object
+        d.scale = (CW, CH, 0.045)
+        for v in ("camera", "glossy"):
+            setattr(d, "visible_" + v, False)
+        d.data.materials.append(material("licht"))
+    elif WHAT == "schale":
         # Die Scheibe ist selbst nicht zu sehen, wirft aber ihren Schatten in die Mulde.
         bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=R, depth=0.012, location=(0, 0, 0.055))
         d = bpy.context.object
@@ -200,6 +225,26 @@ elif WHAT == "heft":
         o.data.materials.clear()
         o.data.materials.append(m)
         shoot(f"heft-{kind}")
+elif WHAT == "karte":
+    # Oben das vertiefte Feld für den Aufkleber, unten der Griff mit Rillen.
+    def karte(x, y):
+        edge = -rect(x, y, CW, CH, 0.022)
+        z = 0.03 * np.sqrt(np.clip(ss(0, 0.014, edge), 0, 1))
+        z -= 0.005 * ss(0, 0.004, -rect(x, y - 0.045, CW * 0.88, CH * 0.76, 0.015))
+        for j in range(3):
+            z -= 0.006 * ss(0, 0.004, 0.0045 - np.abs(y + CH * 0.4 + 0.02 - j * 0.018)) * (np.abs(x) < CW * 0.24)
+        return np.where(edge > 0, z, -9)
+    o = field(CW, CH, 0.0012, karte)
+    import bmesh
+    b = bmesh.new()
+    b.from_mesh(o.data)
+    bmesh.ops.delete(b, geom=[v for v in b.verts if v.co.z < -1], context="VERTS")
+    b.to_mesh(o.data)
+    look(CW, CH, 512)
+    for kind in ("licht", "glanz"):
+        o.data.materials.clear()
+        o.data.materials.append(material(kind))
+        shoot(f"karte-{kind}")
 elif WHAT == "klammer":
     # Halbmond, unter den das Heft geschoben wird; der gerade Rand sitzt links an der Hülle.
     def tab(x, y):

@@ -272,6 +272,10 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 @keyframes hs-rside { from { opacity: 0; transform: translate(-3vh, -50%); } }
 .hs-rpic { width: 100%; flex: 0 1 auto; min-height: 0; aspect-ratio: 16 / 9; max-height: 30vh; border-radius: 1.2vh; overflow: hidden; box-shadow: 0 1.5vh 5vh #000c, inset 0 0 0 0.12vh #fff2; }
 .hs-rpic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.hs-rpic .hs-screen { position: relative; width: 100%; height: 100%; margin: 0; border-radius: 0; box-shadow: none; }
+.hs-rbig { position: absolute; inset: 0; z-index: 5; background: #000; animation: hs-rbig 260ms ease; } .hs-rbig img, .hs-rbig .hs-video { width: 100%; height: 100%; object-fit: contain; display: block; }
+@keyframes hs-rbig { from { opacity: 0; } }
+.hs-rside .hs-ratings { flex-wrap: wrap; gap: 0.8vh; margin-top: 1.6vh; font-size: 1.6vh; } .hs-rside .hs-ratings span { background: #ffffff14; }
 .hs-rside .hs-title { margin-top: 2.2vh; font-size: 4.2vh; text-wrap: balance; }
 .hs-rside .hs-episode { margin: 1vh 0 0; }
 .hs-rside .hs-meta { margin: 0.9vh 0 0; white-space: pre-wrap; }

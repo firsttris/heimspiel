@@ -1,27 +1,36 @@
-// Eine aufgeklappte Hülle: rechts liegt die Scheibe, links steckt das Heft mit den Folgen.
+// Eine aufgeklappte Hülle: rechts liegt die Scheibe oder die Spielkarte, links steckt das Heft.
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-import { type Ctx, type Picture, HOLE, PRINT, booklet, disc, molded } from "./print";
+import { type Ctx, type Picture, HOLE, PRINT, booklet, disc, gameCard, molded } from "./print";
 import type { Item, Page } from "./types";
 
 /** Ganz flach läge sie wie ein Blatt da. */
 const WIDE_OPEN = Math.PI - 0.2;
 
 type Pair = [Picture, Picture];
-export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
+export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair; /** Nur wo eine Spielkarte steckt. */ card?: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
 export interface Kit {
   plane: T.PlaneGeometry;
   context: (w: number, h: number) => Ctx;
   colored: (g: Ctx) => T.CanvasTexture;
   /** Die gerechneten Bilder vom Inneren einer Hülle, je Licht und Glanz. */
-  inside: (kind: "dvd" | "blu") => Promise<Inside>;
+  inside: (kind: Kind) => Promise<Inside>;
   /** Körnung des Papiers. */
   fibers: HTMLCanvasElement;
   wake: () => void;
 }
-/** Blu-ray-Hüllen sind im Verhältnis höher. */
-export const insideOf = (c: Item["case"]) => (c.height / c.depth > 1.46 ? "blu" : "dvd");
+/** Höhe zu Breite der gerechneten Schalen. */
+const SHAPES = { cd: 1, dvd: 1.439, blu: 1.479, spiel: 1.546 };
+export type Kind = keyof typeof SHAPES | "switch";
+/** Die Schale, die der Form am nächsten kommt. */
+export function insideOf(c: Item["case"]): Kind {
+  if (c.holds === "card") return "switch";
+  const off = (k: Kind) => Math.abs(SHAPES[k as keyof typeof SHAPES] - c.height / c.depth);
+  return (Object.keys(SHAPES) as Kind[]).reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+/** Wo die Spielkarte in der gerechneten Schale steckt, siehe tools/regal/schale.py. */
+const SLOT = { w: 0.38 / 1.32, h: 0.56 / 2.117, y: 0.42 / 2.117 };
 export interface Unfolded {
   /** Die Scheibenhälfte steht in der Mitte der Gruppe, x zeigt nach rechts, z nach vorn. */
   group: T.Group;
@@ -30,7 +39,8 @@ export interface Unfolded {
   write: (page: Page) => void;
   /** Cover oder Szenenbild sind erst nach dem Aufklappen angekommen. */
   refresh: () => void;
-  spin: (by: number) => void;
+  /** Etwas läuft an: Die Scheibe dreht sich um `by`, die Spielkarte kommt um `out` von 0 bis 1 heraus. */
+  spin: (by: number, out: number) => void;
   dispose: () => void;
 }
 
@@ -65,8 +75,9 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   const bed = kit.context(1024, Math.round((1024 * tall) / d));
   const top = kit.context(1024, bed.canvas.height);
   const clip = kit.context(200, 300);
-  const round = kit.context(900, 900);
-  const shine = kit.context(900, 900);
+  const small = item.case.holds === "card";
+  const round = small ? kit.context(512, Math.round((512 * 0.56) / 0.38)) : kit.context(900, 900);
+  const shine = small ? kit.context(1, 1) : kit.context(900, 900);
   const wide = d * 0.9;
   const long = tall * 0.935;
   const sheet = kit.context(1100, Math.round((1100 * long) / wide));
@@ -74,18 +85,25 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
     g.fillStyle = item.case.plastic;
     g.fillRect(0, 0, 1024, g.canvas.height);
   }
-  disc(round, item, picture());
+  let card: Pair | undefined;
+  const print = () => {
+    if (!small) disc(round, item, picture());
+    else if (card) gameCard(round, card[0], card[1], picture());
+  };
+  print();
   const textures = [bed, top, clip, round, shine, sheet].map(kit.colored);
   textures.forEach((t) => (t.anisotropy = 16));
   const basic = (map: T.Texture, transparent = false) => new T.MeshBasicMaterial({ map, transparent, depthWrite: !transparent, toneMapped: false });
-  const [trayed, lidded, clipped, printed, glared, paper] = textures.map((t, i) => basic(t, i === 2 || i >= 4));
+  const [trayed, lidded, clipped, printed, glared, paper] = textures.map((t, i) => basic(t, i === 2 || i >= 4 || (small && i === 3)));
   const materials = [trayed, lidded, clipped, printed, glared, paper];
   void kit.inside(insideOf(item.case)).then((p) => {
     if (gone) return;
-    molded(bed, item.case.plastic, p.tray[0], p.tray[1]);
+    molded(bed, item.case.plastic, p.tray[0], p.tray[1], !small);
     molded(top, item.case.plastic, p.lid[0], p.lid[1]);
     molded(clip, item.case.plastic, p.clip[0], p.clip[1]);
-    shine.drawImage(p.glare, 0, 0);
+    card = p.card;
+    if (small) print();
+    else shine.drawImage(p.glare, 0, 0);
     textures.slice(0, 5).forEach((t) => (t.needsUpdate = true));
     relief = p.paper;
     if (last) write(last);
@@ -103,14 +121,15 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   }
   // Die Scheibe: unten der Druck, der sich dreht, darüber der Glanz, der stehen bleibt.
   const r = (0.6 * d) / 1.32;
-  const rings = [new T.RingGeometry(r * PRINT, r * 0.985, 128), new T.RingGeometry(r * HOLE, r, 128)];
-  const [plate] = rings.map((ring, i) => {
+  const rings = small ? [] : [new T.RingGeometry(r * PRINT, r * 0.985, 128), new T.RingGeometry(r * HOLE, r, 128)];
+  const [plate] = small ? [flat(group, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)] : rings.map((ring, i) => {
     const o = new T.Mesh(ring, i ? glared : printed);
     o.position.z = 0.014 + i * 0.002;
     o.renderOrder = 8 + i;
     group.add(o);
     return o;
   });
+  if (small) plate.position.y = SLOT.y * tall;
   let turned = 0;
 
   const write = (page: Page) => {
@@ -123,17 +142,20 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
     group,
     set(open) {
       lid.rotation.y = -WIDE_OPEN * open;
-      plate.rotation.z = 1.3 * (1 - open) - turned;
+      if (!small) plate.rotation.z = 1.3 * (1 - open) - turned;
       // Zu liegt innen alles im Dunkeln.
       for (const m of materials) m.color.setScalar((0.3 + 0.7 * open) * (m === paper ? 0.93 : 1));
     },
     write,
     refresh() {
-      disc(round, item, picture());
+      print();
       textures[3].needsUpdate = true;
       if (last) write(last);
     },
-    spin: (by) => void (turned += by),
+    spin(by, out) {
+      turned += by;
+      if (small) plate.position.set(0, SLOT.y * tall + 0.2 * out * tall, 0.012 + 0.22 * out);
+    },
     dispose() {
       gone = true;
       group.removeFromParent();
