@@ -1,6 +1,6 @@
 """Rechnet das Innere einer aufgeklappten Hülle: Schale mit Mulde und Dorn, Deckel, Halteklammern und den Glanz der Scheibe.
 
-blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe|karte dvd|blu|spiel|cd|switch
+blender -b -P tools/regal/schale.py -- 64 regal schale|deckel|klammer|heft|scheibe|karte dvd|blu|spiel|cd|switch|modul|lose
 64: Strahlen je Bildpunkt. Eine Einheit sind 10 cm. Schale und Deckel bekommen je zwei Bilder: Licht (mal Farbe
 des Kunststoffs) und Glanz (kommt dazu), damit ein Bild für alle Farben reicht.
 """
@@ -9,7 +9,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 SAMPLES, OUT, WHAT = int(args[0]), os.path.abspath(args[1]), args[2]
 # Eine Blu-ray-Hülle ist kleiner, aber im Verhältnis höher; auf dieselbe Breite gebracht passt alles andere.
 KIND = args[3] if len(args) > 3 else "dvd"
-W, H, PX = 1.32, {"dvd": 1.9, "blu": 1.952, "spiel": 2.04, "cd": 1.32, "switch": 2.117}[KIND], 1024
+W, H, PX = 1.32, {"dvd": 1.9, "blu": 1.952, "spiel": 2.04, "cd": 1.32, "switch": 2.117, "modul": 1.9}.get(KIND, 1.9), 1024
 R = 0.6
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
@@ -90,6 +90,22 @@ def schale_switch(x, y):
         z += 0.007 * ss(0, 0.007, 0.007 - np.abs(y + 0.36 + j * 0.07)) * ss(0, 0.02, 0.36 - np.abs(x))
     return z
 
+# Mega Drive und Master System: ein Schacht für das Modul, darüber und darunter Stege
+MW, MH, MY = 1.13, 0.72, 0.06
+def schale_modul(x, y):
+    z = 0.075 * ss(-0.034 - E, -0.034, rect(x, y, W, H, 0.03))
+    z += 0.05 * ss(0, E, -rect(x, y, W - 0.085, H - 0.115, 0.05))
+    z -= 0.006 * ss(0, 0.006, 0.006 - np.abs(rect(x, y, W - 0.13, H - 0.19, 0.04)))
+    v = y - MY
+    slot = np.maximum(ss(0, E * 0.8, -rect(x, v, MW + 0.016, MH + 0.016, 0.03)), 0)
+    thumb = np.maximum(ss(0, 0.03, 0.15 - np.hypot(x, np.abs(v) - MH / 2 - 0.02)), 0)   # Mulden zum Herausnehmen
+    z -= 0.07 * slot + 0.060 * thumb * (1 - slot)
+    for k in (-1, 1):                                                   # Haken, die das Modul halten
+        z += 0.03 * ss(0, 0.012, 0.030 - np.hypot(x - k * 0.42, (np.abs(v) - MH / 2 - 0.045) * 1.0))
+    for j in range(4):
+        z += 0.007 * ss(0, 0.007, 0.007 - np.abs(np.abs(y + 0.0) - 0.62 - j * 0.06)) * ss(0, 0.02, 0.46 - np.abs(x))
+    return z
+
 def deckel(x, y):
     z = 0.075 * ss(-0.034 - E, -0.034, rect(x, y, W, H, 0.03))
     z += 0.008 * ss(0, E, -rect(x, y, W - 0.13, H - 0.13, 0.03))
@@ -162,11 +178,11 @@ lamp((2.8, -1.6, 2.2), (0.5, 2.6), 9)
 world(0.22)
 
 if WHAT in ("schale", "deckel"):
-    o = field(W, H, 0.0026, deckel if WHAT == "deckel" else schale_switch if KIND == "switch" else schale)
-    if WHAT == "schale" and KIND == "switch":
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(CX, CY2, 0.05))
+    o = field(W, H, 0.0026, deckel if WHAT == "deckel" else {"switch": schale_switch, "modul": schale_modul}.get(KIND, schale))
+    if WHAT == "schale" and KIND in ("switch", "modul"):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(CX, CY2, 0.05) if KIND == "switch" else (0, MY, 0.09))
         d = bpy.context.object
-        d.scale = (CW, CH, 0.045)
+        d.scale = (CW, CH, 0.045) if KIND == "switch" else (MW - 0.03, MH - 0.03, 0.13)
         for v in ("camera", "glossy"):
             setattr(d, "visible_" + v, False)
         d.data.materials.append(material("licht"))
@@ -184,7 +200,8 @@ if WHAT in ("schale", "deckel"):
         shoot(f"{WHAT}-{KIND}-{kind}")
 elif WHAT == "heft":
     # Mehrere Seiten übereinander, rechts der Knick; links halten es die Klammern.
-    PW, PH, CY = 1.188, 1.777, 0.27 * 1.9
+    LOOSE = "lose" in args
+    PW, PH, CY = 1.188, 1.777 if not LOOSE else 1.65, 0.27 * 1.9
     rng = np.random.default_rng(4)
     waves = [(rng.uniform(1.5, 5), rng.uniform(1.5, 5), rng.uniform(0, 6.3), rng.uniform(0.3, 1)) for _ in range(9)]
     def heft(x, y):
@@ -192,7 +209,7 @@ elif WHAT == "heft":
         z = 0.03 + 0.022 * np.sin(np.clip(left / PW, 0, 1) * np.pi) ** 0.8    # bauscht sich
         z -= 0.075 * (1 - ss(0, 0.2, right)) ** 1.7                           # fällt in den Knick
         z += 0.0034 * sum(a * np.sin(u * x * 2.2 + v * y * 1.6 + p) for u, v, p, a in waves)
-        for cy in (CY, -CY):                                                  # eingedrückt
+        for cy in () if LOOSE else (CY, -CY):                                 # eingedrückt
             z -= 0.02 * np.exp(-((left / 0.17) ** 2 + ((y - cy) / 0.2) ** 2))
         z += 0.075 * ss(0, 0.34, 0.34 - (left + bottom) * 0.72)                  # Ecke steht hoch
         z += 0.018 * ss(0, 0.22, 0.22 - (left + top) * 0.75)
@@ -200,8 +217,8 @@ elif WHAT == "heft":
             z -= 0.011 * ss(0, 0.002, 0.0065 * k - left) + 0.011 * ss(0, 0.002, 0.0055 * k - bottom)
         return z
     o = field(PW, PH, 0.0023, heft)
-    # Die Klammern sieht man hier nicht, nur ihren Schatten.
-    for cy in (CY, -CY):
+    # Die Klammern sieht man hier nicht, nur ihren Schatten. In einer Pappschachtel liegt das Heft lose.
+    for cy in () if LOOSE else (CY, -CY):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1, location=(-PW / 2 - 0.02, cy, 0.062))
         c = bpy.context.object
         c.scale = (0.125, 0.125, 0.016)
@@ -224,7 +241,7 @@ elif WHAT == "heft":
             s.view_settings.exposure = 0
         o.data.materials.clear()
         o.data.materials.append(m)
-        shoot(f"heft-{kind}")
+        shoot(f"heft-lose-{kind}" if LOOSE else f"heft-{kind}")
 elif WHAT == "karte":
     # Oben das vertiefte Feld für den Aufkleber, unten der Griff mit Rillen.
     def karte(x, y):

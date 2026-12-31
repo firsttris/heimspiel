@@ -12,7 +12,7 @@ export const STAGE_MIDDLE = 1.17;
 /** Luft zwischen zwei Covern. */
 const AIR = 0.14;
 
-export interface Box { group: T.Group; tall: number; depth: number; /** Breite des Rückens. */ wide: number; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
+export interface Box { group: T.Group; tall: number; depth: number; /** Breite des Rückens. */ wide: number; /** Aufgeklappt mit allem, was daneben liegt. */ across: number; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
 interface Seat { box: Box; /** Wie weit sie aus der Reihe heraus ist. */ p: number; vp: number; q: number; vq: number; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; x: number; vx: number; z: number; vz: number; turn: number; vturn: number; tilt: number; vtilt: number; lift: number; vlift: number; glow: number; vglow: number }
 /** Aufgeklappt kommt die Hülle so nah, dass das Heft vom Sofa aus zu lesen ist. */
 export const NEAR = 1.45;
@@ -127,7 +127,10 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
       if (opened) {
         const o = opened;
         o.wait -= dt;
-        spring(o, "p", "vp", o.wanted && o.wait <= 0 ? 1 : 0, o.wanted ? 0.3 : 0.15, dt);
+        const goal = o.wanted && o.wait <= 0 ? 1 : 0;
+        // Beim Auspacken folgt ein Schritt auf den anderen; gefedert ginge der erste viel zu schnell und der letzte zu langsam.
+        if (o.model.pace) o.p = goal ? Math.min(1, o.p + dt / o.model.pace[0]) : Math.max(0, o.p - dt / o.model.pace[1]);
+        else spring(o, "p", "vp", goal, o.wanted ? 0.3 : 0.15, dt);
         // Die Scheibe läuft an, wenn eine Folge startet.
         o.turning += ((o.playing ? SPEED : 0) - o.turning) * Math.min(1, dt * 2);
         o.model.spin(o.turning * dt, o.turning / SPEED);

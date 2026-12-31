@@ -20,8 +20,10 @@ export interface Case {
   side?: number;
   /** Eine Schachtel aus Pappe: bis an die Kante bedruckt und matt. */
   card?: boolean;
-  /** Was darin steckt, wenn es keine Scheibe ist: eine kleine Spielkarte oder ein Modul. Module lassen sich noch nicht auspacken. */
+  /** Was darin steckt, wenn es keine Scheibe ist: eine kleine Spielkarte oder ein Modul. */
   holds?: "card" | "module";
+  /** Welches Modul: regal/modul-<module>.bin. */
+  module?: string;
 }
 /** Was im Regal steht. */
 export interface Item {

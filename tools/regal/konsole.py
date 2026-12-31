@@ -1,8 +1,8 @@
-"""Baut die Konsolen der Vitrine und schreibt regal/konsole-<name>.bin.
+"""Baut die Konsolen der Vitrine und was in den Schachteln steckt: regal/konsole-<name>.bin und regal/modul-<name>.bin.
 
-blender -b -P tools/regal/konsole.py -- <Ordner> <Name> [Raster] [Vorschau.png]
+blender -b -P tools/regal/konsole.py -- <Ordner> <Name>|modul/<Name> [Raster] [Vorschau.png]
 
-Jede Konsole steht in tools/regal/konsolen/<Name>.py, ihr Gehäuse ist als Abstandsfunktion beschrieben: So sind alle
+Jede Konsole steht in tools/regal/konsolen/<Name>.py, jedes Modul in tools/regal/module/<Name>.py; ihr Gehäuse ist als Abstandsfunktion beschrieben: So sind alle
 Kanten rund wie bei gegossenem Kunststoff und die Normalen genau. Eine Einheit sind 10 cm, x nach rechts, y nach oben,
 z nach vorn. `parts` liefert je Teil Name, Funktion, Farbe, Rauheit und Narbung. Die Schatten in Fugen und Schächten
 rechnet Cycles je Eckpunkt. Für Aufdrucke gibt es nur leere Felder (`PRINTS`), die sich an die Oberfläche schmiegen; was
@@ -11,14 +11,15 @@ darauf steht, malt erst das Gerät (src/regal/modelle.ts).
 import bpy, sys, os, json, gzip, struct, time, importlib.util, numpy as np, openvdb as vdb
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(sys.path[0], "konsolen"))
 args = sys.argv[sys.argv.index("--") + 1:]
-OUT, WHAT = os.path.abspath(args[0]), args[1]
+OUT, WHAT = os.path.abspath(args[0]), args[1].split("/")[-1]
+KIND, FOLDER = ("modul", "module") if args[1].startswith("modul/") else ("konsole", "konsolen")
+sys.path.insert(0, os.path.join(sys.path[0], FOLDER))
 STEP = float(args[2]) if len(args) > 2 else 0.005
 SHOT = args[3] if len(args) > 3 else None
 # Über den Pfad statt den Namen, denn „gc“ gehört Python selbst.
 here = os.path.dirname(os.path.abspath(__file__))
-source = importlib.util.spec_from_file_location("konsole_" + WHAT, os.path.join(here, "konsolen", WHAT + ".py"))
+source = importlib.util.spec_from_file_location("konsole_" + WHAT, os.path.join(here, FOLDER, WHAT + ".py"))
 console = importlib.util.module_from_spec(source)
 source.loader.exec_module(console)
 PRINTS = getattr(console, "PRINTS", [])
@@ -242,7 +243,7 @@ raw = [struct.pack("<I", len(head)), head,
        np.concatenate([S, np.zeros((len(P), 2))], 1).astype("u1").tobytes(),
        T_.astype("<u4").tobytes(), *blobs]
 # Gepackt; das Regal packt es selbst aus.
-with open(os.path.join(OUT, f"konsole-{WHAT}.bin"), "wb") as out:
+with open(os.path.join(OUT, f"{KIND}-{WHAT}.bin"), "wb") as out:
     out.write(gzip.compress(b"".join(raw), 9, mtime=0))
 print("FERTIG", WHAT, len(P), len(T_), [round(x, 2) for x in size], round(time.time() - t0, 1), flush=True)
 
@@ -291,6 +292,6 @@ if SHOT:
     far = 0.12 + half / 1.75
     for k, at in (("a", (-3.4 * far, -6.6 * far, 5.0 * far)), ("b", (1.2 * far, -8 * far, 2.2 * far))):
         co.location = at
-        co.rotation_euler = (Vector((0, 0, size[1] / 2)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        co.rotation_euler = (Vector((0, 0, size[1] / 2 if KIND == "konsole" else 0)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
         s.render.filepath = SHOT.replace(".png", f"-{k}.png")
         bpy.ops.render.render(write_still=True)
