@@ -333,14 +333,13 @@ export function onLaunch(a: App, on: { start: () => void; end: () => void; ask: 
 
 export const playtime = (min: number) => (min >= 60 ? `${Math.round(min / 60)} Std.` : `${min} Min.`);
 
-export function lastPlayed(last: number): string {
-  if (!last) return "Noch nicht gespielt";
+/** „heute“, „vor 3 Tagen“, „März 2026“. */
+export function ago(last: number): string {
   const midnight = new Date().setHours(0, 0, 0, 0) / 1000;
   const days = last >= midnight ? 0 : Math.ceil((midnight - last) / 86400);
-  const when =
-    days === 0 ? "heute" : days === 1 ? "gestern" : days < 30 ? `vor ${days} Tagen` : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
-  return `Zuletzt gespielt: ${when}`;
+  return days === 0 ? "heute" : days === 1 ? "gestern" : days < 30 ? `vor ${days} Tagen` : new Date(last * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
 }
+export const lastPlayed = (last: number) => (last ? `Zuletzt gespielt: ${ago(last)}` : "Noch nicht gespielt");
 
 export function statusText(a: App): string {
   if (a.own) return a.own.status;

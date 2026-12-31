@@ -1,8 +1,8 @@
-"""Baut die Konsolen der Vitrine und was in den Schachteln steckt: regal/konsole-<name>.bin und regal/modul-<name>.bin.
+"""Baut die Konsolen der Vitrine und was in den Schachteln steckt: regal/konsole-<name>.bin, regal/modul-<name>.bin und regal/controller-<name>.bin.
 
-blender -b -P tools/regal/konsole.py -- <Ordner> <Name>|modul/<Name> [Raster] [Vorschau.png]
+blender -b -P tools/regal/konsole.py -- <Ordner> <Name>|modul/<Name>|controller/<Name> [Raster] [Vorschau.png]
 
-Jede Konsole steht in tools/regal/konsolen/<Name>.py, jedes Modul in tools/regal/module/<Name>.py; ihr Gehäuse ist als Abstandsfunktion beschrieben: So sind alle
+Jede Konsole steht in tools/regal/konsolen/<Name>.py, jedes Modul in tools/regal/module/<Name>.py, jeder Controller in tools/regal/controller/<Name>.py; ihr Gehäuse ist als Abstandsfunktion beschrieben: So sind alle
 Kanten rund wie bei gegossenem Kunststoff und die Normalen genau. Eine Einheit sind 10 cm, x nach rechts, y nach oben,
 z nach vorn. `parts` liefert je Teil Name, Funktion, Farbe, Rauheit und Narbung. Die Schatten in Fugen und Schächten
 rechnet Cycles je Eckpunkt. Für Aufdrucke gibt es nur leere Felder (`PRINTS`), die sich an die Oberfläche schmiegen; was
@@ -13,7 +13,8 @@ import bpy, sys, os, json, gzip, struct, time, importlib.util, numpy as np, open
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, WHAT = os.path.abspath(args[0]), args[1].split("/")[-1]
-KIND, FOLDER = ("modul", "module") if args[1].startswith("modul/") else ("konsole", "konsolen")
+KIND = args[1].split("/")[0] if "/" in args[1] else "konsole"
+FOLDER = {"konsole": "konsolen", "modul": "module", "controller": "controller"}[KIND]
 sys.path.insert(0, os.path.join(sys.path[0], FOLDER))
 STEP = float(args[2]) if len(args) > 2 else 0.005
 SHOT = args[3] if len(args) > 3 else None
@@ -133,8 +134,13 @@ def split(v, t, n, others, far=0.15, close=0.02):
     for _ in range(9):
         e = np.sort(np.stack([t, np.roll(t, -1, 1)], -1), -1)
         size = np.linalg.norm(v[e[..., 0]] - v[e[..., 1]], axis=-1)
-        hidden = np.min([f(v.T) for f in others], axis=0) < 0
-        long = (size > far) | ((size > close) & (hidden[e[..., 0]] != hidden[e[..., 1]]))
+        under = lambda p: np.min([f(p.T) for f in others], axis=0) < 0
+        hidden = under(v)
+        one, two = hidden[e[..., 0]], hidden[e[..., 1]]
+        # Auch zwischen zwei Knöpfen: Beide Enden sind verdeckt, die Mitte liegt frei.
+        bridge = one & two & (size > close)
+        bridge[bridge] = ~under(v[e[bridge]].mean(1))
+        long = (size > far) | ((size > close) & (one != two)) | bridge
         if not long.any():
             break
         pair, back = np.unique(e[long], axis=0, return_inverse=True)
@@ -343,6 +349,6 @@ if SHOT:
             me.vertices.foreach_set("co", np.stack([q[:, 0], -q[:, 2], q[:, 1]], -1).astype(np.float32).ravel())
             me.normals_split_custom_set_from_vertices(np.stack([m[:, 0], -m[:, 2], m[:, 1]], -1))
             co.location = at = (2.2 * far, -7 * far, 5.2 * far)
-        co.rotation_euler = (Vector((0, 0, size[1] / 2 if KIND == "konsole" else 0)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        co.rotation_euler = (Vector((0, 0, size[1] / 2 if KIND != "modul" else 0)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
         s.render.filepath = SHOT.replace(".png", f"-{k}.png")
         bpy.ops.render.render(write_still=True)
