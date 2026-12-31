@@ -54,8 +54,14 @@ export function stopRegal() {
 /** Ob das Regal mit Absicht abgebaut ist. */
 export const isStopped = () => !engine;
 /** Wohin gemeldet wird, wo die gewählte steht. */
-export const listen = (to?: (held: Held | undefined) => void) => void (report = to ?? (() => undefined));
-export const rest = () => void (engine && (engine.ended = window.setTimeout(stopRegal, KEEP_MS)));
+export const listen = (to: (held: Held | undefined) => void) => void (report = to);
+/** Beim Verlassen einer Seite. Steam baut die nächste auf, bevor diese weg ist; was die schon übernommen hat, bleibt ihr. */
+export function release(from: (held: Held | undefined) => void, host: Element, canvas?: HTMLCanvasElement) {
+  if (canvas?.parentElement === host) canvas.remove();
+  if (report !== from) return;
+  report = () => undefined;
+  if (engine) engine.ended = window.setTimeout(stopRegal, KEEP_MS);
+}
 
 /** Wo man zuletzt in eine Serie hineingesehen hat; bleibt erhalten, wenn man von ihrer Seite zurückkommt. */
 const place: { appid?: number; at: number; /** Gewählte Folge, wenn die Hülle aufgeklappt ist. */ episode?: number } = { at: 0 };
@@ -116,7 +122,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     if (!host || !view) return;
     let made: Engine | undefined;
     let alive = true;
-    report = setHeld;
+    listen(setHeld);
     engineFor(view).then(
       (e) => {
         if (!alive) return;
@@ -145,11 +151,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     view.addEventListener("resize", resize);
     return () => {
       alive = false;
-      report = () => undefined;
       view.removeEventListener("resize", resize);
       made?.canvas.removeEventListener("webglcontextlost", lost);
-      made?.canvas.remove();
-      rest();
+      release(setHeld, host, made?.canvas);
     };
   }, [round]);
 

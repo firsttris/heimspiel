@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { FOCUSED } from "./common";
-import { engineFor, isStopped, listen, rest, stopRegal, way } from "./Regal";
+import { engineFor, isStopped, listen, release, stopRegal, way } from "./Regal";
 import { MAKERS } from "./konsolen";
 import type { Held, Regal as Engine, Setup } from "./regal/types";
 import { App, play, statusText } from "./steam";
@@ -41,8 +41,9 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
   const ids = apps.map((a) => a.appid).join();
 
   useLayoutEffect(() => {
-    const view = host.current?.ownerDocument.defaultView as Setup["view"] | null;
-    if (!view) return;
+    const place = host.current;
+    const view = place?.ownerDocument.defaultView as Setup["view"] | null;
+    if (!place || !view) return;
     let made: Engine | undefined;
     let alive = true;
     const fail = (e: unknown) => {
@@ -59,17 +60,15 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
       if (!alive) return;
       made = e;
       e.canvas.addEventListener("webglcontextlost", lost);
-      host.current?.prepend(e.canvas);
+      place.prepend(e.canvas);
       setEngine(e);
     }, fail);
     view.addEventListener("resize", resize);
     return () => {
       alive = false;
-      listen();
       view.removeEventListener("resize", resize);
       made?.canvas.removeEventListener("webglcontextlost", lost);
-      made?.canvas.remove();
-      rest();
+      release(setHeld, place, made?.canvas);
     };
   }, []);
   useEffect(() => {
