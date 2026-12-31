@@ -12,6 +12,6 @@
 - **Player und Rechner** (`geraet-*`): selbst modelliert, das Bild darauf mit Blender durchgerechnet, `blender -b -P tools/regal/geraet.py -- regal dvd 2000 160`
   und so weiter mit `bluray`, `uhd` und `pc`
 - **Module** (`modul-*.bin`): ebenso, `blender -b -P tools/regal/konsole.py -- regal modul/n64`; auf dem Aufkleber erscheint das Cover vom Gerät
-- **Schriften** (`schriften/`): Anton, Barlow Condensed, Bebas Neue, Cinzel, Fredoka, Montserrat, Orbitron, Oswald, Playfair Display
+- **Schriften** (`schriften/`): Anton, Barlow Condensed, Bebas Neue, Cinzel, Fredoka, Montserrat, Orbitron, Oswald, Playfair Display, Press Start 2P, VT323
   und Special Elite, von [Google Fonts](https://fonts.google.com). Alle stehen unter der SIL Open Font License, Special Elite unter der Apache License 2.0
 - **3D-Bibliothek**: [Three.js](https://threejs.org), MIT, wird beim Bauen eingebunden

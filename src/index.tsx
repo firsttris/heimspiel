@@ -7,6 +7,7 @@ import { ConsolePage, RomPage } from "./ConsolePage";
 import { DetailPage } from "./Detail";
 import { FilmPage } from "./FilmPage";
 import { Home } from "./Home";
+import { loadingScreen, startLaden } from "./Laden";
 import { MediathekPage } from "./MediathekPage";
 import { startMenue, stopMenue } from "./Menue";
 import { ReihePage } from "./ReihePage";
@@ -39,6 +40,7 @@ const PATCHES: [string, Patch][] = [
   ["/library/home", swap(() => <Home />)],
   ["/search", swap(() => <SearchPage />)],
   ["/library/app/:appid", swap((original) => <DetailPage original={original} />)],
+  ["/apprunning", (props) => ({ ...props, children: loadingScreen(props.children as ReactNode) })],
 ];
 const StremioFilmPage = () => <FilmPage stremio />;
 const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [REIHE_STREMIO_ROUTE, StremioReihePage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage]] as const;
@@ -186,6 +188,7 @@ function Panel() {
 export default definePlugin(() => {
   setActive(!localStorage.getItem(KEY));
   for (const [path, Page] of ROUTES) routerHook.addRoute(path, () => <Page />, { exact: true });
+  void startLaden();
   startLaufzeit();
   startKonsolen();
   startFilme();
