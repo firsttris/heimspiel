@@ -42,8 +42,8 @@ export const gameCase = (name: string, from: Source | "steam"): Case => ({ ...GA
 /** Hüllen der Konsolen; die Tiefe folgt aus der Form der Cover. Kleine sind etwas größer als in echt, damit man sie lesen kann. */
 const KEEP = { band: 0.1, foot: 0.03 };
 const JEWEL = { height: 1.52, width: 0.15, band: 0.025, foot: 0.025 };
-const CARD = { plastic: "#191715", card: true, band: 0, foot: 0, side: 0.004 };
-const MODULE = { width: 0.17, band: 0.2, foot: 0.1, side: 0.11 };
+const CARD = { plastic: "#191715", card: true, holds: "module" as const, band: 0, foot: 0, side: 0.004 };
+const MODULE = { holds: "module" as const, width: 0.17, band: 0.2, foot: 0.1, side: 0.11 };
 const ARCADE = { ...KEEP, plastic: "#1a1a1d", mark: "ARCADE", word: "ARCADE", height: 1.84, width: 0.19 };
 const CONSOLES: Record<string, Omit<Case, "depth">> = {
   arcade: ARCADE, consolearcade: ARCADE, fba: ARCADE, fbneo: ARCADE, mame: ARCADE,
@@ -51,22 +51,22 @@ const CONSOLES: Record<string, Omit<Case, "depth">> = {
   psx: { ...JEWEL, plastic: "#1b1b1e", mark: "PS1" },
   ps2: { ...KEEP, band: 0.035, plastic: "#121a3a", mark: "PS2", height: 1.9, width: 0.17 },
   psp: { ...KEEP, plastic: "#c3c7cb", mark: "PSP", word: "PSP", height: 1.75, width: 0.17 },
-  psvita: { ...KEEP, plastic: "#1c62ad", mark: "VITA", word: "PS VITA", height: 1.5, width: 0.16 },
-  switch: { ...KEEP, band: 0.04, plastic: "#c4c8cc", mark: "SWITCH", height: 1.7, width: 0.14 },
-  switch2: { ...KEEP, band: 0.04, plastic: "#c3131d", mark: "SWITCH 2", height: 1.7, width: 0.14 },
+  psvita: { ...KEEP, holds: "card", plastic: "#1c62ad", mark: "VITA", word: "PS VITA", height: 1.5, width: 0.16 },
+  switch: { ...KEEP, holds: "card", band: 0.04, plastic: "#c4c8cc", mark: "SWITCH", height: 1.7, width: 0.14 },
+  switch2: { ...KEEP, holds: "card", band: 0.04, plastic: "#c3131d", mark: "SWITCH 2", height: 1.7, width: 0.14 },
   wii: { ...KEEP, plastic: "#e4e6e8", mark: "WII", height: 1.9, width: 0.16, band: 0.035 },
   wiiu: { ...KEEP, plastic: "#1b8fc6", mark: "WII U", word: "WII U", height: 1.9, width: 0.16 },
   gc: { ...KEEP, band: 0.035, plastic: "#17171a", mark: "GAMECUBE", height: 1.9, width: 0.16 },
-  nds: { ...JEWEL, plastic: "#25262b", mark: "DS", height: 1.48, width: 0.18 },
-  n3ds: { ...JEWEL, plastic: "#e2e4e6", mark: "3DS", height: 1.48, width: 0.16 },
+  nds: { ...JEWEL, holds: "card", plastic: "#25262b", mark: "DS", height: 1.48, width: 0.18 },
+  n3ds: { ...JEWEL, holds: "card", plastic: "#e2e4e6", mark: "3DS", height: 1.48, width: 0.16 },
   gb: { ...MODULE, plastic: "#8d8d8b", word: "GAME BOY", height: 1.5 },
   gbc: { ...MODULE, plastic: "#4c3a8c", word: "GAME BOY COLOR", height: 1.5 },
   gba: { ...MODULE, plastic: "#33343b", word: "GAME BOY ADVANCE", height: 1.4 },
   nes: { ...CARD, mark: "NES", height: 1.78, width: 0.24 },
   snes: { ...CARD, mark: "SNES", height: 1.2, width: 0.27 },
   n64: { ...CARD, mark: "N64", height: 1.2, width: 0.27 },
-  genesis: { ...KEEP, band: 0.04, plastic: "#141416", mark: "GENESIS", height: 1.8, width: 0.25 },
-  mastersystem: { ...KEEP, band: 0.04, plastic: "#d8d9da", mark: "MASTER", height: 1.8, width: 0.25 },
+  genesis: { ...KEEP, holds: "module", band: 0.04, plastic: "#141416", mark: "GENESIS", height: 1.8, width: 0.25 },
+  mastersystem: { ...KEEP, holds: "module", band: 0.04, plastic: "#d8d9da", mark: "MASTER", height: 1.8, width: 0.25 },
   gamegear: { ...CARD, mark: "GAME GEAR", height: 1.6, width: 0.22 },
   sega32x: { ...CARD, mark: "32X", height: 1.8, width: 0.25 },
   segacd: { ...JEWEL, plastic: "#1b1b1e", mark: "CD" },

@@ -268,16 +268,23 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
   background: linear-gradient(135deg, #0b0b0ff2, #0b0b0fd0); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rcard 420ms cubic-bezier(0.16, 0.84, 0.3, 1); }
 @keyframes hs-rcard { from { opacity: 0; transform: translateY(-46%); } }
 .hs-rside { position: absolute; top: 52.5%; max-height: 74vh; padding: 2.8vh 3vh; border-radius: 1.6vh; z-index: 3; display: flex; flex-direction: column; transform: translateY(-50%);
-  background: linear-gradient(135deg, #0b0b0fe8, #0b0b0fc4); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rside 380ms 220ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards; }
+  background: linear-gradient(135deg, #0b0b0fe8, #0b0b0fc4); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; animation: hs-rside 380ms 460ms cubic-bezier(0.16, 0.84, 0.3, 1) backwards; }
 @keyframes hs-rside { from { opacity: 0; transform: translate(-3vh, -50%); } }
 .hs-rpic { width: 100%; flex: 0 1 auto; min-height: 0; aspect-ratio: 16 / 9; max-height: 30vh; border-radius: 1.2vh; overflow: hidden; box-shadow: 0 1.5vh 5vh #000c, inset 0 0 0 0.12vh #fff2; }
 .hs-rpic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.hs-rpic .hs-screen img, .hs-rpic .hs-screen video { object-fit: cover; }
+.hs-rpic .hs-screen { position: relative; width: 100%; height: 100%; margin: 0; border-radius: 0; box-shadow: none; }
+.hs-rbig { position: absolute; inset: 0; z-index: 5; background: #000; animation: hs-rbig 260ms ease; } .hs-rbig img, .hs-rbig .hs-video { width: 100%; height: 100%; object-fit: contain; display: block; }
+@keyframes hs-rbig { from { opacity: 0; } }
+.hs-rside .hs-ratings { flex-wrap: wrap; gap: 0.8vh; margin-top: 1.6vh; font-size: 1.6vh; } .hs-rside .hs-ratings span { background: #ffffff14; }
 .hs-rside .hs-title { margin-top: 2.2vh; font-size: 4.2vh; text-wrap: balance; }
 .hs-rside .hs-episode { margin: 1vh 0 0; }
 .hs-rside .hs-meta { margin: 0.9vh 0 0; white-space: pre-wrap; }
 .hs-rside .hs-text { margin-top: 1.8vh; font-size: 2vh; -webkit-line-clamp: 5; max-width: none; flex: none; }
-.hs-rside .hs-critics { margin-top: 1.8vh; } .hs-rside .hs-critics div { padding: 0 2vh; } .hs-rside .hs-critics div:first-child { padding-left: 0; }
+.hs-rside .hs-critics { margin-top: 1.8vh; flex-wrap: wrap; gap: 1.2vh 2.6vh; } .hs-rside .hs-critics div { padding: 0; border: 0; }
 .hs-rside .hs-critics b { font-size: 2.9vh; } .hs-rside .hs-critics span, .hs-rside .hs-critics em { font-size: 1.55vh; white-space: nowrap; }
+/* Schmale Bildschirme wie das Steam Deck: lieber ein ordentliches Bild als viel Text. */
+@media (max-aspect-ratio: 17/10) { .hs-rpic { min-height: 17vh; } .hs-rside .hs-text { -webkit-line-clamp: 3; } .hs-rside .hs-critics em { display: none; } .hs-rside .hs-critics { gap: 1vh 2.2vh; } }
 .hs-rbuttons { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 2.4vh; text-shadow: none; }
 .hs-rbuttons .hs-btn { white-space: pre; padding: 1.1vh 2.4vh; font-size: 2vh; }
 /* Hinter diesen Knöpfen steht das Regal, darum sind sie deckend. */

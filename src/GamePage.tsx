@@ -151,6 +151,13 @@ interface Props {
 }
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
+export interface Media { kind: "video" | "trailer" | "shot"; url: string; thumb: string }
+/** Erst die Trailer, dann die Bilder. */
+export const mediaOf = (info: Info): Media[] => [
+  ...info.trailers.map((t): Media => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })),
+  ...info.shots.map((s): Media => ({ kind: "shot", url: s.full, thumb: s.small })),
+];
+
 export function GamePage({ name, heroes, logos, meta, info, loading, status, buttons, panels, quiet }: Props) {
   const [picked, setPicked] = useState<{ kind: string; url: string }>();
   const [below, setBelow] = useState(false);
@@ -185,7 +192,7 @@ export function GamePage({ name, heroes, logos, meta, info, loading, status, but
     };
   }, []);
 
-  const media = info ? [...info.trailers.map((t) => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })), ...info.shots.map((s) => ({ kind: "shot", url: s.full, thumb: s.small }))] : [];
+  const media = info ? mediaOf(info) : [];
   return (
     <div className={`hs-root hs-detail ${picked ? "hs-looking" : ""} ${below ? "hs-below" : ""} ${cinema && picked ? "hs-cinema" : ""}`} ref={root}>
       <style>{CSS}</style>

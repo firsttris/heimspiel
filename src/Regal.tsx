@@ -3,14 +3,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
-import { Ratings } from "./GamePage";
+import { type Media, Ratings, TrailerVideo } from "./GamePage";
 import type { Info } from "./info";
 import type { Jump } from "./Items";
 import { type Rating, useFilme } from "./filme";
-import { mediaBase } from "./konsolen";
+import { insideOf } from "./innen";
+import { mediaBase, useKonsolen } from "./konsolen";
 import { useMusic } from "./musik";
 import type { Held, Item, Line, Regal as Engine, Setup } from "./regal/types";
-import { infoFor } from "./Side";
+import { Screen, infoFor } from "./Side";
 import { App, coverUrls, heroUrls, isPlayable, openDetails, play, shelfOf, statusText } from "./steam";
 
 /** So lange bleibt das Regal nach dem Verlassen geladen; danach gehört der Speicher der Grafikkarte wieder dem Spiel. */
@@ -20,13 +21,13 @@ const FADE_MS = 180;
 const SPIN_MS = 800;
 
 /** Was in einer Hülle steckt, mit einem Bild für die Rückwand. */
-export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[]; /** Womit es anfängt, etwa die Staffel, in der man steckt. */ at?: number }
-/** `starts`: Danach läuft eine Folge, die Scheibe dreht sich schon einmal. */
-export interface Knopf { label: string; starts?: boolean; run: () => Promise<unknown> | void }
-/** Was neben der aufgeklappten Hülle über eine Folge steht. */
-export interface About { title: string; episode: string; seen?: boolean; toggleSeen?: () => void; status: string; text: string; pictures: string[]; ratings: Rating[]; buttons: Knopf[] }
-/** Eine Hülle in der Hülle: eine Staffel. */
-export interface Inner { item: Omit<Item, "id" | "group">; title: string; label: string; lines: () => Line[]; first: () => number; about: (i: number) => About; open: () => void }
+export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[]; /** Womit es anfängt, etwa die Staffel, in der man steckt. */ at?: number; /** Angaben, die nachkommen; danach wird neu gezeichnet. */ loading?: Promise<unknown> }
+/** `starts`: Danach läuft etwas, die Scheibe dreht sich schon einmal. `look` zeigt Trailer oder Bild groß. */
+export interface Knopf { label: string; starts?: boolean; run?: () => Promise<unknown> | void; look?: number }
+/** Was neben der aufgeklappten Hülle steht: über eine Folge, einen Film oder ein Spiel. */
+export interface About { title: string; episode: string; seen?: boolean; toggleSeen?: () => void; status: string; text: string; pictures: string[]; ratings: Rating[]; info?: Info; media?: Media[]; buttons: Knopf[] }
+/** Eine Hülle zum Aufklappen: eine Staffel, ein Film oder ein Spiel. Ohne Folgen steht `text` im Heft, ohne Text ein großes Bild; darunter `facts`. */
+export interface Inner { item: Omit<Item, "id" | "group">; title: string; label: string; lines: () => Line[]; text?: () => string; facts?: () => [string, string][]; first: () => number; about: (i: number) => About; open: () => void }
 
 let engine: { view: Window; made: Promise<Engine>; ended: number } | undefined;
 let report: (held?: Held) => void = () => undefined;
@@ -69,7 +70,7 @@ interface Props {
   onFail: () => void;
   passive?: boolean;
   home?: boolean;
-  /** Ein einzelnes Brett, die Cover nach vorn. */
+  /** Ein einzelnes Brett aus der Nähe. */
   board?: boolean;
   /** Hoch und runter, wenn es dort im Regal nicht weitergeht; `true`, wenn es ein Brett weiter ging. */
   onBoard?: (dir: number) => boolean;
@@ -82,18 +83,23 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const nav = useRef<any>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [regal, setRegal] = useState<Engine>();
+  const shownFor = useRef("");
+  const [round, setRound] = useState(0);
   const [inner, setInner] = useState<Inside & { appid: number }>();
   const [episode, setEpisode] = useState<number>();
   const [playing, setPlaying] = useState(false);
   /** Gewählter Knopf neben der Hülle; ohne ihn ist man im Heft. */
   const [button, setButton] = useState<number>();
+  /** Trailer oder Bild, das gerade den Bildschirm füllt. */
+  const [big, setBig] = useState<number>();
+  const [fresh, setFresh] = useState(0);
   const [hidden, setHidden] = useState(true);
   const [held, setHeld] = useState<Held>();
   const [text, setText] = useState<{ appid: number; info: Info }>();
   /** Immer aktuell, auch wenn Tastendrücke schneller kommen, als gezeichnet wird. */
   const at = useRef(Math.max(0, apps.findIndex((a) => a.appid === start)));
-  const now = useRef({ apps, inner, episode, button });
-  now.current = { apps, inner, episode, button };
+  const now = useRef({ apps, inner, episode, button, big });
+  now.current = { apps, inner, episode, button, big };
 
   useLayoutEffect(() => {
     const host = stage.current;
@@ -106,6 +112,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       (e) => {
         if (!alive) return;
         made = e;
+        e.canvas.addEventListener("webglcontextlost", lost);
         host.prepend(e.canvas);
         setRegal(e);
       },
@@ -116,15 +123,26 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       },
     );
     const resize = () => made?.resize();
+    // Die Grafikkarte kann alles verlieren, etwa wenn ein Treiber neu startet: dann einmal neu aufbauen, beim zweiten Mal aufgeben.
+    const lost = () => {
+      if (!alive) return;
+      console.warn("[heimspiel] Regal: Grafik verloren");
+      stopRegal();
+      if (round) return onFail();
+      shownFor.current = "";
+      setRegal(undefined);
+      setRound(1);
+    };
     view.addEventListener("resize", resize);
     return () => {
       alive = false;
       report = () => undefined;
       view.removeEventListener("resize", resize);
+      made?.canvas.removeEventListener("webglcontextlost", lost);
       made?.canvas.remove();
       rest();
     };
-  }, []);
+  }, [round]);
 
   // Zurück von der Seite einer Serie: wieder dort hineinsehen, wo man war.
   useEffect(() => {
@@ -134,38 +152,51 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   }, []);
 
   const ids = apps.map((a) => a.appid).join();
-  const shownFor = useRef("");
+  const filling = useRef(0);
   useEffect(() => {
     if (!regal || !apps.length) return;
     const key = inner ? `innen ${inner.appid}` : ids;
     if (key === shownFor.current) return;
     const first = !shownFor.current;
     shownFor.current = key;
-    const show = () => {
-      if (inner) regal.show(inner.list.map((x, id) => ({ ...x.item, id, group: "" })), place.at, { stage: { backdrop: () => inner.backdrop } });
-      else regal.show(apps.map(itemOf), at.current, board ? { stage: { backdrop: (i) => (apps[i] ? heroUrls(apps[i]) : []), board } } : undefined);
+    const items = inner ? inner.list.map((x, id): Item => ({ ...x.item, id, group: "" })) : apps.map(itemOf);
+    const on = inner ? place.at : at.current;
+    const stage = inner ? { backdrop: () => inner.backdrop } : board ? { backdrop: (i: number) => (apps[i] ? heroUrls(apps[i]) : []), board } : undefined;
+    if (!first && regal.carries(items, on, !!inner)) {
+      window.clearTimeout(filling.current);
+      setHidden(false);
+      return regal.show(items, on, { stage, carry: inner ? "in" : "back" });
+    }
+    const fill = () => {
+      regal.show(items, on, { stage });
       setHidden(false);
     };
     setHidden(true);
     setHeld(undefined);
-    const timer = window.setTimeout(show, first ? 0 : FADE_MS);
-    return () => window.clearTimeout(timer);
+    filling.current = window.setTimeout(fill, first ? 0 : FADE_MS);
+    return () => window.clearTimeout(filling.current);
   }, [regal, ids, inner]);
   // Das Heft in der aufgeklappten Hülle.
   const { version } = useFilme();
+  useKonsolen();
   useEffect(() => {
     if (!regal || hidden || !inner) return;
     const s = inner.list[place.at];
-    regal.unfold(episode === undefined ? undefined : { title: s.title, label: s.label, lines: s.lines(), at: episode, playing });
-  }, [regal, hidden, inner, episode, playing, version]);
+    regal.unfold(episode === undefined ? undefined : { title: s.title, label: s.label, lines: s.lines(), text: s.text?.(), facts: s.facts?.(), at: episode, playing });
+  }, [regal, hidden, inner, episode, playing, version, fresh]);
   const press = (i?: number) => {
     now.current.button = i;
     setButton(i);
+  };
+  const show = (i?: number) => {
+    now.current.big = i;
+    setBig(i);
   };
   const turnTo = (i?: number) => {
     now.current.episode = place.episode = i;
     setEpisode(i);
     press(undefined);
+    show(undefined);
   };
   const itemOf = (a: App, id: number): Item => {
     const covers = coverUrls(a);
@@ -206,16 +237,17 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   useContent(() => nav.current?.TakeFocus?.());
 
   const look = async (app: App, from?: number, page?: number) => {
-    const inside = await app.own?.inside?.().catch(() => undefined);
+    const inside = await insideOf(app)?.().catch(() => undefined);
     if (!inside?.list.length) {
       place.appid = undefined;
       return openDetails(app);
     }
     place.appid = app.appid;
     place.at = Math.min(from ?? inside.at ?? 0, inside.list.length - 1);
-    // Bei nur einer Staffel gibt es nichts auszusuchen.
+    // Bei nur einer Hülle gibt es nichts auszusuchen.
     turnTo(page ?? (inside.list.length === 1 ? inside.list[0].first() : undefined));
     setInner({ appid: app.appid, ...inside });
+    void inside.loading?.then(() => setFresh((n) => n + 1));
   };
   const leave = () => {
     place.appid = undefined;
@@ -224,21 +256,22 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   };
   const launch = async (b?: Knopf) => {
     if (!b || playing) return;
-    if (!b.starts) return void b.run();
+    if (b.look !== undefined) return show(b.look);
+    if (!b.starts) return void Promise.resolve(b.run?.()).then(() => setFresh((n) => n + 1));
     setPlaying(true);
     await new Promise((done) => window.setTimeout(done, SPIN_MS));
-    await b.run();
+    await b.run?.();
     window.setTimeout(() => setPlaying(false), 5000);
   };
   const activate = () => {
     const app = apps[at.current];
-    if (inner && episode === undefined) turnTo(inner.list[place.at].first());
+    if (now.current.big !== undefined) show(undefined);
+    else if (inner && episode === undefined) turnTo(inner.list[place.at].first());
     else if (inner) {
       const { episode, button } = now.current;
       void launch(inner.list[place.at].about(episode!).buttons[button ?? 0]);
     }
-    else if (app?.own?.inside) void look(app);
-    else if (app) openDetails(app);
+    else if (app) void look(app);
   };
 
   const here = apps[at.current];
@@ -253,7 +286,15 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const onDirection = (e: GamepadEvent) => {
     const button = e.detail?.button;
     const { inner, episode, button: on } = now.current;
-    if (inner && episode !== undefined) {
+    if (inner && now.current.big !== undefined) {
+      const by = button === GamepadButton.DIR_LEFT ? -1 : button === GamepadButton.DIR_RIGHT ? 1 : 0;
+      const count = inner.list[place.at].about(0).media?.length ?? 0;
+      if (by) show(Math.max(0, Math.min(count - 1, now.current.big + by)));
+    } else if (inner && episode !== undefined && !inner.list[place.at].lines().length) {
+      // Ohne Folgen ist immer ein Knopf gewählt.
+      const by = button === GamepadButton.DIR_LEFT ? -1 : button === GamepadButton.DIR_RIGHT ? 1 : 0;
+      if (by) press(Math.max(0, Math.min(inner.list[place.at].about(0).buttons.length - 1, (on ?? 0) + by)));
+    } else if (inner && episode !== undefined) {
       const by = button === GamepadButton.DIR_UP ? -1 : button === GamepadButton.DIR_DOWN ? 1 : 0;
       const count = inner.list[place.at].about(episode).buttons.length;
       if (button === GamepadButton.DIR_RIGHT && count) press(Math.min(count - 1, (on ?? -1) + 1));
@@ -284,7 +325,12 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const width = stage.current?.clientWidth ?? 0;
   useMusic(open ? inner.music : undefined, playing);
   const about = open ? inner.list[place.at].about(episode) : undefined;
-  const right = held && held.right < width * 0.62;
+  const solo = open && !inner.list[place.at].lines().length;
+  const chosen = button ?? (solo ? 0 : undefined);
+  const seen = big === undefined ? undefined : about?.media?.[big];
+  // Lieber rechts; der Kasten bleibt immer ganz im Bild.
+  const right = held && width - held.right >= held.left * 0.8;
+  const room = held && (right ? width - held.right : held.left);
 
   return (
     <Focusable
@@ -292,9 +338,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       focusClassName={FOCUSED}
       noFocusRing
       onActivate={activate}
-      onOKActionDescription={open ? (about?.buttons[button ?? 0]?.label ?? "Abspielen") : inner ? "Aufklappen" : "Ansehen"}
+      onOKActionDescription={seen ? "Verkleinern" : open ? (about?.buttons[button ?? 0]?.label ?? "Abspielen") : inner ? "Aufklappen" : "Ansehen"}
       onSecondaryButton={about ? about.toggleSeen : inner ? () => inner.list[place.at].open() : second}
-      onSecondaryActionDescription={about ? (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Direkt zur Serie" : startable(here) ? "Direkt starten" : undefined}
+      onSecondaryActionDescription={about ? about.toggleSeen && (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Zur Detailseite" : startable(here) ? "Direkt starten" : undefined}
       onOptionsButton={inner ? undefined : onSort}
       onOptionsActionDescription={inner ? undefined : onSort && (sortLabel ?? "Sortieren")}
       onMenuButton={onLayout}
@@ -303,34 +349,45 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       onButtonUp={(e: GamepadEvent) => [GamepadButton.DIR_UP, GamepadButton.DIR_DOWN, GamepadButton.DIR_LEFT, GamepadButton.DIR_RIGHT].includes(e.detail?.button) && regal?.release()}
       onGamepadFocus={() => void (bar.held = false)}
       {...(home ? upward : {})}
-      {...(inner ? { onCancelButton: open && inner.list.length > 1 ? () => turnTo() : leave, onCancelActionDescription: open && inner.list.length > 1 ? "Zuklappen" : "Zurück ins Regal" } : {})}
+      {...(seen ? { onCancelButton: () => show(undefined), onCancelActionDescription: "Verkleinern" } : inner ? { onCancelButton: open && inner.list.length > 1 ? () => turnTo() : leave, onCancelActionDescription: open && inner.list.length > 1 ? "Zuklappen" : "Zurück ins Regal" } : {})}
       {...({ navRef: nav } as any)}
     >
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
       {!regal && <div className="hs-empty hs-pulse">Das Regal wird aufgebaut …</div>}
       {about && held && held.right > 0 && (
         <div className="hs-rside" style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
-          <div className="hs-rpic" key={about.pictures[0]}><Art urls={about.pictures} /></div>
+          <div className="hs-rpic" key={about.info ? "info" : about.pictures[0]}>
+            {about.info && (about.info.trailers.length || about.info.shots.length) && !seen && !playing ? <Screen info={about.info} /> : <Art urls={about.pictures} />}
+          </div>
           <div className="hs-title">{about.title}</div>
-          <div className="hs-episode">{about.episode}</div>
+          {about.episode && <div className="hs-episode">{about.episode}</div>}
           <div className="hs-meta">{about.status}</div>
           {about.ratings.length > 0 && (
             <div className="hs-critics">
               {about.ratings.map((r) => <div key={r.source}><b>{r.value} <small>{r.of}</small></b><span><i style={{ background: r.color }} />{r.source}</span><em>{r.by}</em></div>)}
             </div>
           )}
+          {about.info && <Ratings info={about.info} />}
+          {!!about.info?.devices.length && (
+            <div className="hs-ratings">{about.info.devices.map((d) => <span key={d.name} className={`hs-${d.grade}`}><b>{d.verdict}</b>{d.name}</span>)}</div>
+          )}
           {about.text && <div className="hs-text">{about.text}</div>}
           <div className="hs-rbuttons">
             {about.buttons.map((b, i) => (
-              <div key={i} className={`hs-btn ${i ? "" : "hs-main"} ${i === button ? FOCUSED : ""}`} onClick={() => void launch(b)}>
+              <div key={i} className={`hs-btn ${i ? "" : "hs-main"} ${i === chosen ? FOCUSED : ""}`} onClick={() => void launch(b)}>
                 {playing && !i ? <span className="hs-pulse">Startet …</span> : b.label}
               </div>
             ))}
           </div>
         </div>
       )}
+      {seen && (
+        <div className="hs-rbig" key={seen.url}>
+          {seen.kind === "shot" ? <Art urls={[seen.url, seen.thumb]} /> : <TrailerVideo url={seen.url} direct={seen.kind === "video"} />}
+        </div>
+      )}
       {card && held && (
-        <div className="hs-rcard" key={held.id} style={right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }}>
+        <div className="hs-rcard" key={held.id} style={{ maxWidth: `calc(${room}px - 5vh)`, ...(right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }) }}>
           <div className="hs-title">{card.title}</div>
           <div className="hs-meta">{card.status}</div>
           {card.progress !== undefined && <div className="hs-bar"><i style={{ width: `${100 * card.progress}%` }} /></div>}

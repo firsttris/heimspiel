@@ -26,7 +26,7 @@ float full(float y, float x) {
   float r = -floor(y / P);
   if (r < 0. || r >= rowsN) return 0.;
   vec4 e = texelFetch(ends, ivec2(int(r), 0), 0);
-  return smoothstep(e.y + .30, e.y - .15, x);
+  return smoothstep(e.y + .30, e.y - .15, x) * smoothstep(e.z - .30, e.z + .15, x);
 }
 /* So hoch stehen die Hüllen in diesem Fach. Gerechnet ist das Licht für hohe; bei niedrigen wird es passend gestaucht. */
 float high(float y) {

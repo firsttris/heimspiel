@@ -20,6 +20,8 @@ export interface Case {
   side?: number;
   /** Eine Schachtel aus Pappe: bis an die Kante bedruckt und matt. */
   card?: boolean;
+  /** Was darin steckt, wenn es keine Scheibe ist: eine kleine Spielkarte oder ein Modul. Module lassen sich noch nicht auspacken. */
+  holds?: "card" | "module";
 }
 /** Was im Regal steht. */
 export interface Item {
@@ -40,7 +42,7 @@ export interface Item {
   /** Steht groß auf dem Cover, etwa „Staffel 2“. */
   label?: string;
 }
-/** Wo die gehaltene Hülle steht, in Bildpunkten; daneben ist Platz für die Beschreibung. */
+/** Wo die gehaltene Hülle steht, in Bildpunkten, mit einer kurzen Reihe daneben auch diese; daneben ist Platz für die Beschreibung. */
 export interface Held {
   id: number;
   left: number;
@@ -48,18 +50,23 @@ export interface Held {
 }
 export interface Options {
   /**
-   * Ein einzelnes Fach aus der Nähe, die Cover nach vorn, an der Rückwand das Szenenbild zum gewählten.
-   * `board`: verschiedene Titel statt der Staffeln einer Serie; neben dem gewählten steht die Beschreibung.
+   * Ein einzelnes Fach aus der Nähe, an der Rückwand das Szenenbild zum gewählten: die Staffeln einer Serie, die Cover nach vorn.
+   * `board`: verschiedene Titel wie im Regal, mit dem Rücken nach vorn; was nicht passt, steht auf dem Brett darunter.
    */
   stage?: { backdrop: (i: number) => string[]; board?: boolean };
+  /** Ohne Schnitt: Die Hülle in der Hand bleibt, wo sie ist, und nur dahinter wechselt das Bild. `in` in eine Hülle hinein, `back` zurück dorthin, wo man herkam. Vorher `carries` fragen. */
+  carry?: "in" | "back";
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
 export interface Line { n: string; text: string; seen?: boolean; part?: number }
-/** Was im Heft einer aufgeklappten Staffel steht. */
+/** Was im Heft einer aufgeklappten Hülle steht. */
 export interface Page {
   title: string;
   label: string;
   lines: Line[];
+  /** Steht im Heft, wenn es keine Folgen gibt: langer Text und darunter die Angaben. Ohne Text füllt das Bild den Platz. */
+  text?: string;
+  facts?: [string, string][];
   at: number;
   /** Die Folge startet gerade, die Scheibe dreht sich. */
   playing?: boolean;
@@ -67,10 +74,12 @@ export interface Page {
 export interface Regal {
   readonly canvas: HTMLCanvasElement;
   show(items: Item[], at: number, options?: Options): void;
+  /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
+  carries(items: Item[], at: number, inside: boolean): boolean;
   /** `down`: Die Taste ist noch unten. Die Hülle steht nur ein Stück vor und kommt erst mit `release` ganz heraus. */
   choose(index: number, down?: boolean): void;
   release(): void;
-  /** Klappt die gewählte Staffel auf, schreibt ihr Heft neu oder klappt sie ohne Angabe zu. */
+  /** Klappt die gewählte Hülle auf, schreibt ihr Heft neu oder klappt sie ohne Angabe zu. */
   unfold(page?: Page): void;
   /** Nachbar im Brett darüber oder darunter; am Rand nichts. */
   beside(index: number, dir: number): number | undefined;

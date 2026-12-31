@@ -24,3 +24,12 @@ export const hash = (s: string) => {
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h;
 };
+
+/** So weit steht die Hülle vor, an der man gerade vorbeifährt (Teil des ganzen Weges). */
+export const PEEK = 0.27;
+/** Auf dem Brett dreht sich eine Hülle erst heraus, wenn die vorige so weit zurück ist. */
+export const CLEAR = 0.3;
+/** Der Weg einer Hülle vom Brett in die Hand: erst ganz aus der Reihe heraus, dann drehen und zur Seite. */
+export const emerge = (p: number) => ({ out: smoother(0.02, 0.7, p), turn: smoother(0.5, 1, p), across: smoother(0.5, 0.96, p) });
+/** So weit vor dem Brett dreht sie sich, ohne die Nachbarn zu streifen. */
+export const swing = (c: { depth: number; width: number }) => 0.58 + Math.hypot(c.depth, c.width) / 2;

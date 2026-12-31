@@ -58,7 +58,7 @@ interface Props {
   typing?: boolean;
   /** Mit Leiste darüber: B und Hoch führen hinauf. */
   home?: boolean;
-  /** Das Regal ist ein einzelnes Brett, die Cover nach vorn. */
+  /** Das Regal ist ein einzelnes Brett aus der Nähe. */
   board?: boolean;
   onBoard?: (dir: number) => boolean;
 }

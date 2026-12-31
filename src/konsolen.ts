@@ -59,6 +59,7 @@ export interface Own {
   caption?: string;
   direct: boolean;
   favorite?: boolean;
+  setFavorite?: (on: boolean) => Promise<void>;
   /** Steht vor dem Alphabet: zuletzt gespielt oder Favorit. */
   front?: boolean;
   /** Gruppe zum Springen statt des Anfangsbuchstabens, etwa ein Jahr. */
@@ -72,7 +73,7 @@ export interface Own {
   info?: () => Promise<Info>;
   /** Die Hülle im Regal; ohne sie gibt es diese Ansicht nicht. Cover kommen sonst aus `covers`. */
   shelf?: () => Shelved;
-  /** Was in der Hülle steckt, etwa die Staffeln einer Serie. */
+  /** Was in der Hülle steckt, etwa die Staffeln einer Serie. Spiele haben es von allein, siehe innen.ts. */
   inside?: () => Promise<Inside>;
   /** Hintergrundbilder einer Konsole. */
   scenes?: () => Promise<string[]>;
@@ -222,6 +223,7 @@ export function romApp(r: Rom, note?: string, mixed = false): App {
     action: isRomRunning(r) ? "Fortsetzen" : "Spielen",
     badge: mixed ? (SHORT[r.system] ?? r.system.toUpperCase()) : undefined,
     favorite: r.favorite,
+    setFavorite: (on) => setRomFavorite(r, on),
     tile: from && (from.ratio < UPRIGHT.min || from.ratio > UPRIGHT.max) ? (from.color ?? "#5a5560") : undefined,
     front: !!r.last || r.favorite,
     note,
