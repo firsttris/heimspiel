@@ -630,6 +630,8 @@ class Tv:
             }
             if c.get("headers"):
                 entry["headers"] = c["headers"]
+            if (c.get("logo") or "").startswith("https://"):
+                entry["logo"] = c["logo"]
             progs = epg.get(c.get("tvgId") or c["id"], [])
             entry["programme"] = [{k: p[k] for k in ("title", "start", "stop", "desc") if k in p} for p in progs if p["stop"] > now and p["start"] < now + PLAYER_AHEAD_S]
             compact.append(entry)
@@ -641,7 +643,7 @@ class Tv:
 
         # Senderliste über eine Datei übergeben, damit die Kommandozeile kurz bleibt.
         playlist_file = os.path.join(os.path.dirname(self.cache_path), "tv-start.json")
-        _write(playlist_file, {"index": index, "channels": compact, "result": self.last_path})
+        _write(playlist_file, {"index": index, "channels": compact, "result": self.last_path, "logos": os.path.join(os.path.dirname(self.cache_path), "tv-logos")})
 
         logo = ch.get("logo") if (ch.get("logo") or "").startswith("https://") else None
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sender.py")
