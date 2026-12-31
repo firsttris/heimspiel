@@ -2,6 +2,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
+import type { Dock } from "./dock";
 import type { Model } from "./modelle";
 import { type Ctx, type Picture, HOLE, PRINT, booklet, disc, gameCard, molded } from "./print";
 import type { Item, Page } from "./types";
@@ -17,14 +18,14 @@ export interface Kit {
   colored: (g: Ctx) => T.CanvasTexture;
   /** Die gerechneten Bilder vom Inneren einer Hülle, je Licht und Glanz. */
   inside: (kind: Kind) => Promise<Inside>;
-  /** Papier eines Hefts, das nicht in Klammern steckt. */
-  loose: () => Promise<Pair>;
   /** Ein Modul, fertig beklebt; `picture` liefert das Cover. */
   module: (name: string, picture: () => Picture | undefined, title: string) => Cartridge;
   /** Körnung des Papiers. */
   fibers: HTMLCanvasElement;
   wake: () => void;
 }
+/** Was beim Start in die Konsole wandert: sein Maß ohne Skalierung und wie groß es vorher daliegt. */
+export interface Media { object: T.Object3D; wide: number; high: number; scale: number }
 export interface Cartridge {
   group: T.Group;
   /** Kommt, sobald das Modell geladen ist. */
@@ -56,6 +57,8 @@ export interface Unfolded {
   across: number;
   /** Dauer des Aufklappens im Verhältnis zu einer gewöhnlichen Hülle. */
   pace?: [open: number, close: number];
+  media?: () => Media | undefined;
+  dock?: Dock;
   /** 0 zu, 1 offen. */
   set: (open: number) => void;
   write: (page: Page) => void;
@@ -156,11 +159,19 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   });
   if (small && plate) plate.position.y = SLOT.y * tall;
   /** Das Modul liegt im Schacht, zur Hälfte versenkt. */
-  const lay = (out: number) => cartridge?.group.position.set(0, BED.y * tall + 0.1 * out, 0.045 + 0.3 * out);
+  const lay = (out: number) => {
+    cartridge?.group.position.set(0, BED.y * tall + 0.1 * out, 0.045 + 0.3 * out);
+    cartridge?.group.rotation.set(0, 0, 0);
+  };
+  let media: Media | undefined;
   if (cartridge) {
     lay(0);
     group.add(cartridge.group);
-    void cartridge.ready.then(([wide]) => cartridge.group.scale.setScalar((BED.w * d * 0.985) / wide), () => undefined);
+    void cartridge.ready.then(([wide, high]) => {
+      const scale = (BED.w * d * 0.985) / wide;
+      cartridge.group.scale.setScalar(scale);
+      media = { object: cartridge.group, wide, high, scale };
+    }, () => undefined);
   }
   let turned = 0;
 
@@ -173,6 +184,7 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   return {
     group,
     across: 2 * d,
+    media: () => media,
     set(open) {
       lid.rotation.y = -WIDE_OPEN * open;
       cartridge?.lit(0.3 + 0.7 * open);

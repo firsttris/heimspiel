@@ -283,6 +283,8 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rside .hs-episode { margin: 1vh 0 0; }
 .hs-rside .hs-meta { margin: 0.9vh 0 0; white-space: pre-wrap; }
 .hs-rside .hs-text { margin-top: 1.8vh; font-size: 2vh; -webkit-line-clamp: 5; max-width: none; flex: none; }
+.hs-rside.hs-roomy { max-height: 82vh; } .hs-roomy .hs-text { -webkit-line-clamp: 8; }
+.hs-rside dl { margin: 1.8vh 0 0; font-size: 1.8vh; } .hs-rside dl > div { display: grid; grid-template-columns: 14vh 1fr; padding: 0.35vh 0; } .hs-rside dt { color: #a39c96; } .hs-rside dd { margin: 0; }
 .hs-rside .hs-critics { margin-top: 1.8vh; flex-wrap: wrap; gap: 1.2vh 2.6vh; } .hs-rside .hs-critics div { padding: 0; border: 0; }
 .hs-rside .hs-critics b { font-size: 2.9vh; } .hs-rside .hs-critics span, .hs-rside .hs-critics em { font-size: 1.55vh; white-space: nowrap; }
 /* Schmale Bildschirme wie das Steam Deck: lieber ein ordentliches Bild als viel Text. */

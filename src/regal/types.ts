@@ -41,6 +41,8 @@ export interface Item {
   facts?: string[];
   /** Bewertung auf dem Rücken, etwa „7,4“. */
   rating?: string;
+  /** Die Konsole, in die es beim Start wandert. */
+  player?: Pick<Exhibit, "model" | "logo">;
   /** Steht groß auf dem Cover, etwa „Staffel 2“. */
   label?: string;
 }

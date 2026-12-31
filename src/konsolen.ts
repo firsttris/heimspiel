@@ -251,7 +251,8 @@ export function romApp(r: Rom, note?: string, mixed = false): App {
     info: async () => (await romInfo(r)).info,
     shelf: () => {
       const c = consoles.find((x) => x.id === r.system);
-      return { case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], facts: note ? [note] : [] };
+      const player = { model: MODELS[r.system], logo: c?.art ? `${base}/schrift/${c.art}` : undefined };
+      return { player, case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], facts: note ? [note] : [] };
     },
     direct: false,
     open: () => {

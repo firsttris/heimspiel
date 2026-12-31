@@ -1,4 +1,4 @@
-// Was in der Hülle eines Spiels steckt: links das Heft mit dem ausführlichen Text, daneben wie bei Filmen und Serien Kurztext, Bewertungen, Trailer und Knöpfe.
+// Was in der Hülle eines Spiels steckt: links das Heft mit dem ausführlichen Text (nicht bei Pappschachteln), daneben wie bei Filmen und Serien Kurztext, Bewertungen, Trailer und Knöpfe.
 import { mediaOf } from "./GamePage";
 import type { Inside, Knopf } from "./Regal";
 import { infoFor } from "./Side";

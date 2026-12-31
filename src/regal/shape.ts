@@ -29,6 +29,10 @@ export const hash = (s: string) => {
   return h;
 };
 
+/** Bei diesen Konsolen steckt sich das Modul beim Start hinein (dock.ts); so lange dauert das. */
+export const DOCKED = ["n64", "snes", "genesis", "mastersystem", "sega32x", "gb", "gbc", "gba", "gamegear", "dos"];
+export const DOCK_MS = 1750;
+
 /** So weit steht die Hülle vor, an der man gerade vorbeifährt (Teil des ganzen Weges). */
 export const PEEK = 0.27;
 /** Auf dem Brett dreht sich eine Hülle erst heraus, wenn die vorige so weit zurück ist. */
