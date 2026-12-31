@@ -54,8 +54,8 @@ export interface Options {
    * `board`: verschiedene Titel statt der Staffeln einer Serie; neben dem gewählten steht die Beschreibung.
    */
   stage?: { backdrop: (i: number) => string[]; board?: boolean };
-  /** Ohne Schnitt: Die Hülle in der Hand bleibt, wo sie ist, und nur dahinter wechselt das Bild. Vorher `carries` fragen. */
-  carry?: boolean;
+  /** Ohne Schnitt: Die Hülle in der Hand bleibt, wo sie ist, und nur dahinter wechselt das Bild. `in` in eine Hülle hinein, `back` zurück dorthin, wo man herkam. Vorher `carries` fragen. */
+  carry?: "in" | "back";
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
 export interface Line { n: string; text: string; seen?: boolean; part?: number }

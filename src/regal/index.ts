@@ -29,8 +29,6 @@ const SIDE = 2.0;
 const LEAST = 1.15;
 /** So lange fliegt eine Hülle zwischen Regal und Fach. */
 const FLIGHT_S = 0.62;
-/** So eng rücken viele Titel auf einem Brett höchstens zusammen. */
-const CLOSEST = 0.5;
 const MURAL_PX = 2048;
 /** So lange verweilt man, bis Beschreibung und Szenenbild kommen. */
 const TELL_MS = 380;
@@ -685,15 +683,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         if (p && !closed && shelf === mine) stage?.refresh();
       });
       return {
-        group: parts.group, tall, lit, depth: x.case.depth,
+        group: parts.group, tall, lit, depth: x.case.depth, wide: x.case.width,
         unfold: () => unfold({ plane, context, colored, inside, wake, fibers: fibers.canvas }, x, tall, parts.prints[0], parts.body, parts.label, () => whole, () => still),
         dispose: () => scrapCase(parts),
       };
     });
     // Schon jetzt laden, dann klappt die erste Hülle ohne Haken auf.
     if (!board) for (const x of seasons) void inside(insideOf(x.case)).catch(() => undefined);
-    stage = createStage(shelf, boxes, width, plane, shadow, spring, board ? CLOSEST : 0);
     selected = clamp(at, 0, boxes.length - 1);
+    stage = createStage(shelf, boxes, width, plane, shadow, spring, selected);
     Object.assign(cam, { x: 0, mx: 0, y: STAGE_MIDDLE, my: STAGE_MIDDLE, z: 2.2, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
     hang();
     wake();
@@ -1191,7 +1189,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     show(next, at, options = {}) {
       if (options.carry) {
         onHeld(undefined);
-        if (options.stage) return flyIn(next, at, options.stage);
+        if (options.carry === "in") return flyIn(next, at, options.stage!);
         // Mitten im Hinflug geht es vom Ziel aus zurück.
         finish();
         stage!.unfold(selected, 0, 0);

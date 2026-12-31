@@ -165,7 +165,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     if (!first && regal.carries(items, on, !!inner)) {
       window.clearTimeout(filling.current);
       setHidden(false);
-      return regal.show(items, on, { stage, carry: true });
+      return regal.show(items, on, { stage, carry: inner ? "in" : "back" });
     }
     const fill = () => {
       regal.show(items, on, { stage });
@@ -328,7 +328,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const solo = open && !inner.list[place.at].lines().length;
   const chosen = button ?? (solo ? 0 : undefined);
   const seen = big === undefined ? undefined : about?.media?.[big];
-  const right = held && held.right < width * 0.62;
+  // Lieber rechts; der Kasten bleibt immer ganz im Bild.
+  const right = held && width - held.right >= held.left * 0.8;
+  const room = held && (right ? width - held.right : held.left);
 
   return (
     <Focusable
@@ -385,7 +387,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
         </div>
       )}
       {card && held && (
-        <div className="hs-rcard" key={held.id} style={right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }}>
+        <div className="hs-rcard" key={held.id} style={{ maxWidth: `calc(${room}px - 5vh)`, ...(right ? { left: `calc(${held.right}px + 2.5vh)` } : { right: `calc(${width - held.left}px + 2.5vh)` }) }}>
           <div className="hs-title">{card.title}</div>
           <div className="hs-meta">{card.status}</div>
           {card.progress !== undefined && <div className="hs-bar"><i style={{ width: `${100 * card.progress}%` }} /></div>}
