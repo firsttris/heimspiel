@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spielt Live-TV mit mpv und bedient es mit dem Controller (Umschalten, Senderliste, EPG-Banner).
 
-sender.py <Pfad zur JSON-Auftragsdatei>: {"index", "channels": [{"id", "name", "url", "group", "badge", "programme", "headers"}], "result"}
+sender.py <Pfad zur JSON-Auftragsdatei>: {"index", "channels": [{"id", "name", "url", "group", "badge", "programme", "headers", "logo"}], "result", "logos"}
 Schreibt beim Beenden nach `result`, welcher Sender zuletzt lief und welche kamen oder nicht.
 """
 import json
@@ -14,6 +14,7 @@ import textwrap
 import time
 
 from film import ACCENT, APP, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
+from logos import Logos
 
 GUIDE_ROWS = 7
 SLOT_S = 1800
@@ -25,6 +26,8 @@ AUTO_SKIP_S = 1.5
 MAX_AUTO_SKIPS = 5
 # mpvs eigene Kennung, für Sender ohne besondere.
 USER_AGENT = "libmpv"
+# Kacheln der Senderlogos: im Banner und in der Programmübersicht.
+BIG, SMALL = (230, 138), (100, 60)
 
 
 def hhmm(ts: int) -> str:
@@ -51,7 +54,11 @@ class LivePlayer:
         self.cursor: int = self.index
         self.sock: socket.socket | None = None
         self.buffer = b""
-        self.state: dict = {"pause": False, "track-list": [], "volume": 100.0, "idle-active": False}
+        self.state: dict = {"pause": False, "track-list": [], "volume": 100.0, "idle-active": False, "osd-dimensions": {}}
+        self.logos = Logos(job["logos"]) if job.get("logos") else None
+        # Eingeblendete Logos: Nummer -> (x, y, Datei, Breite, Höhe), gewünscht und gezeigt.
+        self.wanted: dict[int, tuple] = {}
+        self.shown: dict[int, tuple] = {}
         self.until = 0.0
         self.note = ""
         self.error = ""
@@ -253,7 +260,43 @@ class LivePlayer:
         elif action in ("zeigen", "vor", "zurück"):
             self.show()
 
+    def screen(self) -> tuple[float, float]:
+        """Echte Bildpunkte je Zeichenpunkt, waagerecht und senkrecht."""
+        size = self.state["osd-dimensions"]
+        return (size.get("w") or 1920) / 1920, (size.get("h") or 1080) / 1080
+
+    def logo(self, slot: int, channel: dict, x: float, y: float, size: tuple[int, int]) -> tuple[float, list[str]]:
+        """Kachel mit Logo, sonst mit Kürzel. Gibt ihre Breite in Zeichenpunkten und die Zeichnung zurück."""
+        sx, sy = self.screen()
+        width, height = round(size[0] * sy), round(size[1] * sy)
+        wide = width / sx
+        path = self.logos.get(channel.get("logo") or "", width, height) if self.logos else None
+        if path:
+            self.wanted[slot] = (round(x * sx), round(y * sy), path, width, height)
+            return wide, []
+        return wide, [box(x, y, x + wide, y + size[1], "FFFFFF", "D8"), line(x + wide / 2, round(y + size[1] * 0.68), 2, round(size[1] * 0.45), clean(channel["name"][:3].strip()))]
+
+    def prepare(self):
+        """Holt die Logos der Nachbarn, damit sie beim Umschalten und Blättern schon da sind."""
+        if not self.logos:
+            return
+        _, sy = self.screen()
+        middle, size, reach = (self.cursor, SMALL, 2 * GUIDE_ROWS) if self.menu else (self.index, BIG, 3)
+        for step in range(min(reach, len(self.channels) // 2), 0, -1):
+            for at in (middle - step, middle + step):
+                self.logos.get(self.channels[at % len(self.channels)].get("logo") or "", round(size[0] * sy), round(size[1] * sy))
+
+    def place(self):
+        for slot in [n for n in self.shown if n not in self.wanted]:
+            self.send("overlay-remove", slot)
+        for slot, (x, y, path, width, height) in self.wanted.items():
+            if self.shown.get(slot) != self.wanted[slot]:
+                self.send("overlay-add", slot, x, y, path, 0, "bgra", width, height, 4 * width)
+        self.shown = self.wanted
+
     def draw(self):
+        self.wanted = {}
+        self.prepare()
         stay = self.state["pause"] or bool(self.error) or self.state["idle-active"]
         if not stay and time.monotonic() >= self.until:
             self.note = ""
@@ -261,6 +304,7 @@ class LivePlayer:
         if text != self.drawn:
             self.drawn = text
             self.send("osd-overlay", 1, "ass-events" if text else "none", text, 1920, 1080)
+        self.place()
 
     def bar(self) -> str:
         """Live-Banner unten mit Sender, laufender Sendung, Fortschritt und Tasten."""
@@ -272,8 +316,11 @@ class LivePlayer:
         status_right = self.error or self.note or ("Pause" if self.state["pause"] else f"● LIVE   {time.strftime('%H:%M')}")
         status_color = "4B5EFF" if self.error else ACCENT
         heading = f"{self.index + 1}  ·  {ch['name']}"
+        wide, tile = self.logo(0, ch, left, 806, BIG)
+        left, width = left + wide + 36, width - wide - 36
         out = [
             box(0, 770, 1920, 1080, "0D0B0B", "45"),
+            *tile,
             line(left, 855, 1, 46, clean(shorten(heading, 42))),
             line(left + width, 855, 3, 30, clean(status_right), status_color),
         ]
@@ -320,7 +367,9 @@ class LivePlayer:
             out.append(line(grid + i * SLOT_S * scale + 10, top - 12, 1, 27, hhmm(int(start + i * SLOT_S)), MUTED))
         for i, ch in enumerate(self.channels[first : first + GUIDE_ROWS]):
             idx, y = first + i, top + row * i
-            out.append(line(left, y + 48, 1, 31, clean(("▶ " if idx == self.index else "") + shorten(ch["name"], 23)), "F4F1EE" if idx in (self.cursor, self.index) else MUTED))
+            wide, tile = self.logo(1 + i, ch, left, y + 7, SMALL)
+            out += tile
+            out.append(line(left + wide + 16, y + 48, 1, 31, clean(("▶ " if idx == self.index else "") + shorten(ch["name"], 18)), "F4F1EE" if idx in (self.cursor, self.index) else MUTED))
             shows = [p for p in ch.get("programme") or [] if p["stop"] > start and p["start"] < end]
             if idx == self.cursor and not show:
                 x = grid + (at - at % SLOT_S - start) * scale
