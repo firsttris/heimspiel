@@ -27,6 +27,8 @@ PRINTS = getattr(console, "PRINTS", [])
 # Der Raum, in dem gesucht wird, und wie viele Dreiecke ein Teil höchstens bekommt.
 BOUNDS = getattr(console, "BOUNDS", ((-1.62, 1.62), (-0.08, 0.86), (-1.32, 1.32)))
 FACES = getattr(console, "FACES", 36000)
+# Fürs Foto zählt jede Kante, da wird kaum zusammengefasst.
+if os.environ.get("NETZ"): FACES *= 10 * (0.003 / STEP) ** 2
 # Klappe oder Schublade: `lid` ist der Raum, der mitgeht, `bay` der Schacht dahinter. Aus den Teilen in `split` wird beides
 # herausgeschnitten, die in `whole` gehen ganz mit, die in `cut` bekommen nur den Schacht. `turn` klappt um die Querachse durch `pivot` (Grad), `slide` fährt nach vorn.
 MOVE = getattr(console, "MOVE", None)
@@ -50,7 +52,7 @@ def patch(solid, axis, at, w, h, turn, n=28):
     return p + g * 0.0016, g, np.stack([u, v], -1), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
 
 # ---------- Netz ----------
-def mesh(f, h, fine=0.08):
+def mesh(f, h, fine=0 if os.environ.get("NETZ") else 0.08):
     """Rechnet nur Würfel nahe der Oberfläche genau aus."""
     B = 8
     lo = np.array([b[0] for b in BOUNDS], np.float32)
@@ -213,6 +215,12 @@ for i, (name, f, color, rough, grain) in enumerate(parts):
     count += len(v)
     print("TEIL", name, len(v), len(t), round(time.time() - t0, 1), flush=True)
 P, N, C, S, T_, G = (np.concatenate(x) for x in (P, N, C, S, T_, G))
+
+# Für konsolenfoto.py reicht das Netz, dafür in voller Genauigkeit.
+if os.environ.get("NETZ"):
+    np.savez(os.environ["NETZ"], P=P, N=N, C=C, S=S, T=T_, G=G)
+    print("NETZ", len(P), len(T_), flush=True)
+    os._exit(0)
 
 # ---------- Schatten in den Fugen ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)

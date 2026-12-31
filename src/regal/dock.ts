@@ -102,6 +102,8 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
   // Mit Klappe oder Schublade dauert es etwas länger: Sie muss danach wieder zu.
   const hatch = DOCK_MS[player] > 2000;
   const slide = slot.slide ?? 0;
+  /** Unter einen Deckel kommt die Scheibe von vorn, sonst streift sie ihn. */
+  const front = hatch && !slide && slot.laid ? 0.62 : 0;
   /** Was vorn herauskommt oder hineingeht, braucht Platz über dem Bildrand. */
   const reach = slide ? slide * 0.85 : slot.flat && player !== "dos" ? 0.5 : 0;
   const along = new T.Vector3();
@@ -135,30 +137,38 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       device.lit(0.55 + 0.45 * come);
       // Erst über die Öffnung, dann hinein.
       const high = m.high * shrink;
-      const out = hatch ? smoother(0.4, 0.85, t) - smoother(1.5, 1.95, t) : 0;
+      // Ein Deckel ist schon offen, wenn die Scheibe kommt.
+      const out = hatch ? (!front ? smoother(0.4, 0.85, t) : smoother(0.1, 0.55, t)) - smoother(1.5, 1.95, t) : 0;
       device.open?.(out);
       way.set(0, Math.cos(slot.lean ?? 0), -Math.sin(slot.lean ?? 0));
       if (slot.flat) way.set(0, 0, 1);
       if (slot.way) way.copy(slot.way);
       // Der Weg führt von Anfang an dorthin, wo die Lade offen stehen wird.
       along.set(0, 0, slide).add(over.set(...slot.at));
-      over.copy(along).addScaledVector(way, slot.laid ? 0.5 : high * 0.5 + (slot.lean ? 0.12 : 0.28)).applyMatrix4(group.matrix);
+      over.copy(along).setZ(along.z + front).addScaledVector(way, front ? 0.8 : slot.laid ? 0.5 : high * 0.5 + (slot.lean ? 0.12 : 0.28)).applyMatrix4(group.matrix);
       into.copy(along.setZ(slot.at[2] + slide * out)).addScaledVector(way, slot.laid ? 0 : high * (0.5 - slot.deep)).applyMatrix4(group.matrix);
       if (slot.pose) tip.copy(slot.pose);
       else tip.setFromAxisAngle(X, slot.flat || slot.laid ? -Math.PI / 2 : -(slot.lean ?? 0));
       // Die Kontakte gehen voran.
       if (slot.flat) tip.multiply(HALF);
       turned.copy(group.quaternion).multiply(tip);
-      const fly = smoother(0.1, 0.95, t);
+      const fly = smoother(front ? 0.36 : 0.1, front ? 1 : 0.95, t);
       const push = smoother(1.02, 1.36, t);
       const { z } = media.position;
       media.position.lerp(over, fly);
       // Erst nach vorn, dann hinüber: So streift nichts die Front des Geräts.
       const ahead = smoother(0.05, slot.laid ? 0.6 : 0.95, t);
-      media.position.z = z + (over.z - z) * ahead + (slide ? 0.5 : 0.35) * Math.sin(Math.PI * ahead);
+      media.position.z = z + (over.z - z) * ahead + (front ? 1.3 : slide ? 0.5 : 0.35) * Math.sin(Math.PI * ahead);
+      if (front) {
+        // Erst flach nach hinten über die Mulde, dann hinunter.
+        over.copy(along).addScaledVector(way, 0.36).applyMatrix4(group.matrix);
+        media.position.lerp(over, smoother(0.95, 1.22, t));
+      }
       media.position.lerp(into, push);
-      media.quaternion.slerp(turned, fly);
-      media.scale.setScalar(m.scale + (shrink * k - m.scale) * fly);
+      // Vor dem Deckel liegt sie schon flach, bevor sie über dem Gerät ankommt.
+      const lay = front ? smoother(0.12, 0.72, t) : fly;
+      media.quaternion.slerp(turned, lay);
+      media.scale.setScalar(m.scale + (shrink * k - m.scale) * lay);
       // Was ganz verschwindet, soll nirgends durchscheinen.
       if (slot.deep >= 1 && push === 1 && !out) media.visible = false;
       // Beim Einrasten gibt die Konsole ein wenig nach.

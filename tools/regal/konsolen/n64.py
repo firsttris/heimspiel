@@ -1,5 +1,9 @@
 from formen import *
 
+# Geprägt wie am Original: Text, Richtung, Mitte, Höhe der Buchstaben
+LETTERS = [("POWER", "y", (-0.74, 0.445), 0.036), ("RESET", "y", (0.74, 0.40), 0.036), ("MEMORY EXPANSION", "y", (0, 0.475), 0.032),
+           ("ON", "y", (-0.915, 0.235), 0.022), ("OFF", "y", (-0.915, 0.30), 0.022)]
+LETTERS += [("." * (i + 1), "z", (x, 0.192), 0.05) for i, x in enumerate((-0.70, -0.415, 0.415, 0.70))]
 PRINTS = [("logo", "z", (0.0, 0.405), 0.43, 0.062, 0)]
 
 def parts():
@@ -33,7 +37,7 @@ def parts():
         d = cut(d, both(rect(x, z + 0.40, 0.63, 0.115, 0.03), -top - 0.075), 0.022)
         d = cut(d, both(vents(x, z), -top - 0.09), 0.004)
         lid = rect(x, z - 0.36, 0.37 + 0.06 * (z - 0.36), 0.20, 0.07)
-        d = groove(d, np.where(y > 0.4, lid, 1), 0.006, 0.012)
+        d = groove(d, np.where(y > 0.4, lid, 1), 0.009, 0.014)
         d = cut(d, both(rect(x, z - 0.205, 0.075, 0.026, 0.012), -top - 0.03), 0.006)
         for i in range(4):
             d = cut(d, both(hyp(x + 0.10 - i * 0.066, z - 0.275) - 0.006, -top - 0.01), 0.002)
