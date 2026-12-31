@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
 import { createDock, type Device } from "./dock";
-import { loadPhoto } from "./geraet";
+import { loadPhoto, loadShot } from "./geraet";
 import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
@@ -17,6 +17,8 @@ import { CABINET_VIEW, type Cabinet, createCabinet, grainMap, plastic as plastic
 /** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
 /** Die Geräte aus tools/regal/geraet.py. */
 const PHOTOS = new Set(["dvd", "bluray", "uhd", "pc"]);
+/** Konsolen, von denen es ein Foto aus tools/regal/konsolenfoto.py gibt. */
+const SHOTS = new Set("n64 snes genesis mastersystem sega32x gb gbc gba gamegear dos nes psx saturn dreamcast gc segacd ps2 3do wii wiiu ps3 psp switch switch2 nds n3ds".split(" "));
 const framing = (view: number, rest: { high: number; middle: number; lift: number; follow: number; rim: number; spinePx: number }) => ({ ...rest, view, distance: view / SLOPE });
 /** Vor dem ganzen Schrank oder nah vor einem einzelnen Brett. */
 const FAR = framing(6.1, { high: 1.75, middle: 1.06, lift: 1.66, follow: 0.1, rim: 1.15, spinePx: 300 });
@@ -696,14 +698,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const made = solid(`konsole-${name}`, 0.5, 512, (p, g) => () => {
       const ink = drawing(name, p);
       if (ink && (!ink.needs || picked)) ink.draw(g, g.canvas.width, g.canvas.height, picked);
-    });
+    }, SHOTS.has(name) ? name : undefined);
     if (logo) void picture([logo]).then((p) => {
       picked = p;
       made.refresh();
     });
     return made;
   };
-  function solid(file: string, bumps: number, px: number, painter: (p: Model["prints"][number], g: Ctx) => () => void): Cartridge {
+  function solid(file: string, bumps: number, px: number, painter: (p: Model["prints"][number], g: Ctx) => () => void, shot?: string): Cartridge {
     const group = new T.Group();
     const glow = { value: 1 };
     const inks: T.MeshStandardMaterial[] = [];
@@ -711,11 +713,17 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     let gone = false;
     let paint = () => {};
     let swingOpen = (_: number) => {};
-    const ready = model(file).then((m) => {
-      if (gone || closed) return m.size;
-      const skin = plastic3d(light, (grained ??= grainMap()), m.half, glow, bumps);
-      const solid = (shape: T.BufferGeometry, to: T.Object3D) => {
-        const o = new T.Mesh(shape, skin);
+    const plain = { value: 1 };
+    const ready = model(file).then(async (m) => {
+      const photo = shot ? await loadShot(view, base, shot, plain, m.half, m.hatch).catch(() => undefined) : undefined;
+      if (gone || closed) {
+        photo?.dispose();
+        return m.size;
+      }
+      if (photo) owned.push(photo);
+      const skin = photo?.still ?? plastic3d(light, (grained ??= grainMap()), m.half, glow, bumps);
+      const solid = (shape: T.BufferGeometry, to: T.Object3D, paint: T.Material = skin) => {
+        const o = new T.Mesh(shape, paint);
         o.scale.setScalar(m.half);
         o.renderOrder = 9;
         to.add(o);
@@ -730,8 +738,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         hinge.add(flap);
         group.add(hinge);
         solid(m.hatch.still, group);
-        solid(m.hatch.flap, flap);
+        solid(m.hatch.flap, flap, photo?.flap);
         swingOpen = (k) => {
+          photo?.open(k);
           hinge.rotation.x = turn * k;
           hinge.position.z = pivot[2] + slide * k;
         };
@@ -760,6 +769,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       group, ready,
       lit(k) {
         glow.value = k * CLOSE_UP;
+        plain.value = k;
         for (const m of inks) m.color.setScalar(k);
       },
       refresh: () => paint(),

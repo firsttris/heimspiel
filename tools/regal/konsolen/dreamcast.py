@@ -10,7 +10,7 @@ PRINTS = [("logo", "y", (0.0, -0.20), 0.42, 0.34, 0, {"color": "#d8692c"}), ("a"
 
 def plan(x, z):
     return hyp(x, z + 0.16) - 0.66
-MOVE = {"pivot": (0, 0.66, -0.80), "turn": -62, "split": ("shell",),
+MOVE = {"pivot": (0, 0.66, -0.80), "turn": -62, "split": ("shell", "wedge"),
         "lid": lambda p: both(plan(p[0], p[2]) + 0.004, roof(p[0], p[2]) - 0.06 - p[1]), "bay": lambda p: both(plan(p[0], p[2]), 0.42 - p[1])}
 
 def parts():

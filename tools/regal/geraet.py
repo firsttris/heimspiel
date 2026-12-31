@@ -8,15 +8,17 @@ Schatten. Ergebnis: geraet-<name>.bin (Form), geraet-<name>.webp (Gehäuse), ger
 Eine Einheit sind 10 cm, x nach rechts, y nach oben, z nach vorn; Boden bei 0.
 """
 import bpy, bmesh, sys, os, json, gzip, struct, math, numpy as np
-from mathutils import Vector, Matrix
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, WHAT = os.path.abspath(args[0]), args[1]
 PX = int(args[2]) if len(args) > 2 else 2400
 RAYS = int(args[3]) if len(args) > 3 else 256
 bpy.ops.wm.read_factory_settings(use_empty=True)
+import foto                                            # erst jetzt, die Szene ist sonst noch die alte
+from foto import V
 s = bpy.context.scene
-V = lambda x, y, z: Vector((x, -z, y))
 parts = {"haus": [], "lade": []}
 where = "haus"
 
@@ -164,122 +166,16 @@ source.loader.exec_module(kit)
 kit.body()
 where = "lade"
 kit.drawer()                                           # offen gebaut, um kit.SLIDE herausgefahren
+# ---------- Aufnehmen ----------
 W, H, D = kit.SIZE
-
-# ---------- Kamera wie beim Einlegen (src/regal/dock.ts) ----------
-k = min(2 / (W * 0.9 + D * 0.55), 1.45 / W, 1.2 / H) * getattr(kit, "SMALL", 1)
-tilt, yaw = 0.34, 0.16
-turn = Matrix.Rotation(tilt, 3, "X") @ Matrix.Rotation(yaw, 3, "Y")
-place = Vector((-0.53, -0.75 + math.sin(tilt) * (D / 2 + kit.SLIDE * 0.85) * k, 0.85 + D * k / 2))
-eye = turn.transposed() @ (Vector((0, 1.59, 6.822)) - place) / k
-aim = Vector((0, H / 2, D / 2 * 0.4 + 0.2))
-cam = bpy.data.cameras.new("c")
-co = bpy.data.objects.new("c", cam)
-s.collection.objects.link(co)
-s.camera = co
-co.location = V(*eye)
-co.rotation_euler = (V(*aim) - V(*eye)).to_track_quat("-Z", "Y").to_euler()
-bpy.context.view_layer.update()
-# So eng wie möglich um alles, was zu sehen ist
-local = co.matrix_world.inverted()
-pts = [local @ (o.matrix_world @ v.co) for g in parts.values() for o in g for v in o.data.vertices]
-u = [p.x / -p.z for p in pts]
-v = [p.y / -p.z for p in pts]
-left, right, low, high = min(u) - 0.004, max(u) + 0.004, min(v) - 0.004, max(v) + 0.004
-wide, tall = right - left, high - low
-s.render.resolution_x, s.render.resolution_y = (round(PX * side / max(wide, tall) / 4) * 4 for side in (wide, tall))
-big = max(wide, tall)
-cam.sensor_fit = "HORIZONTAL" if wide >= tall else "VERTICAL"
-cam.sensor_width = cam.sensor_height = 1
-cam.lens = 1 / big
-cam.shift_x, cam.shift_y = (left + right) / 2 / big, (low + high) / 2 / big
-cam.clip_start = 0.1
-
-# ---------- Licht ----------
-def lamp(at, size, power, aim=(0, 0.3, 0.4), color=(1, 1, 1), seen=True):
-    l = bpy.data.lights.new("l", "AREA")
-    l.shape, l.size, l.size_y, l.energy, l.color = "RECTANGLE", size[0], size[1], power, color
-    o = bpy.data.objects.new("l", l)
-    o.location = V(*at)
-    o.rotation_euler = (V(*aim) - V(*at)).to_track_quat("-Z", "Y").to_euler()
-    o.visible_glossy = seen
-    s.collection.objects.link(o)
-WARM, COOL = (1, 0.93, 0.85), (0.86, 0.93, 1)
-lamp((-1.2, 5.5, -6.5), (7, 1.6), getattr(kit, "BACK", 420), color=WARM)          # Lichtleiste hinten: läuft als Verlauf über den Deckel
-lamp((-5.5, 5, 4), (3, 3), 420, color=(1, 0.98, 0.95))      # großes weiches Licht von links
-lamp((5.5, 2.5, 3.5), (1, 4), 120, color=COOL)              # Kante rechts
-lamp((-2.6, 0.9, 9), (1.3, 3.2), 70, color=(1, 0.97, 0.92)) # spiegelt sich als Fenster in der Front
-# Die Front spiegelt, was tief vor ihr liegt: ein breites Licht mit weichem Rand
-front = getattr(kit, "FRONT", 150)
-for spread, share in ((9, 0.35), (6.5, 0.35), (4, 0.3)):
-    lamp((-0.6, -3.4, 7.6 - 0.02 * spread), (spread, spread * 0.42), front * share, color=(1, 0.98, 0.94))
-w = bpy.data.worlds.new("w")
-s.world = w
-w.use_nodes = True
-t = w.node_tree
-bg = next((n for n in t.nodes if n.type == "BACKGROUND"), None) or t.nodes.new("ShaderNodeBackground")
-out = next((n for n in t.nodes if n.type == "OUTPUT_WORLD"), None) or t.nodes.new("ShaderNodeOutputWorld")
-t.links.new(bg.outputs[0], out.inputs[0])
-# Ein Zimmer: unten dunkles Holz, oben hellere Wand
-co_ = t.nodes.new("ShaderNodeTexCoord"); sep = t.nodes.new("ShaderNodeSeparateXYZ"); ramp = t.nodes.new("ShaderNodeValToRGB")
-t.links.new(co_.outputs["Generated"], sep.inputs[0])
-r = t.nodes.new("ShaderNodeMapRange"); r.inputs[1].default_value, r.inputs[2].default_value = -1, 1
-t.links.new(sep.outputs[2], r.inputs[0]); t.links.new(r.outputs[0], ramp.inputs[0]); t.links.new(ramp.outputs[0], bg.inputs[0])
-e = ramp.color_ramp.elements
-e[0].position, e[0].color = 0.30, (0.016, 0.012, 0.009, 1)
-e[1].position, e[1].color = 0.75, (0.25, 0.235, 0.22, 1)
-n = ramp.color_ramp.elements.new(0.47); n.color = (0.060, 0.046, 0.035, 1)
-bg.inputs[1].default_value = 0.9
-
-# ---------- Rechnen ----------
-s.render.engine = "CYCLES"
-s.cycles.device = "CPU"
-s.render.threads_mode, s.render.threads = "FIXED", 8
-s.cycles.samples, s.cycles.use_denoising = RAYS, True
-s.cycles.use_adaptive_sampling, s.cycles.adaptive_threshold = True, 0.015
-s.cycles.sample_clamp_indirect = 6
-s.render.film_transparent = True
-s.view_settings.view_transform = "AgX"
-s.view_settings.look = "AgX - Medium High Contrast"
-s.view_settings.exposure = getattr(kit, "LIGHT", 0.0)
-s.render.image_settings.file_format = "PNG"
-s.render.image_settings.color_mode = "RGBA"
-def shoot(name, show, gone=()):
-    for g, objects in parts.items():
-        for o in objects:
-            o.visible_camera = g == show
-            o.hide_render = g in gone
-    path = os.path.join(OUT, name + ".png")
-    s.render.filepath = path
-    bpy.ops.render.render(write_still=True)
-    im = bpy.data.images.load(path)
-    a = np.empty(len(im.pixels), np.float32)
-    im.pixels.foreach_get(a)
-    a = a.reshape(im.size[1], im.size[0], 4)
-    # Ränder nach außen verlängern, sonst scheint an den Kanten Schwarz durch.
-    full = a[..., 3] > 0.98
-    c = a[..., :3] * full[..., None]
-    n = full.astype(np.float32)
-    for step in (1, 1, 2, 2, 4, 8, 16, 32):
-        sc, sn = np.zeros_like(c), np.zeros_like(n)
-        for dy, dx in ((0, step), (0, -step), (step, 0), (-step, 0), (step, step), (-step, -step), (step, -step), (-step, step)):
-            sc += np.roll(c, (dy, dx), (0, 1)); sn += np.roll(n, (dy, dx), (0, 1))
-        new = (n == 0) & (sn > 0)
-        c[new] = sc[new] / sn[new][:, None]
-        n[new] = 1
-    a[..., :3], a[..., 3] = c, 1
-    im.pixels.foreach_set(a.ravel())
-    im.update()
-    s.render.image_settings.file_format, s.render.image_settings.quality, s.render.image_settings.color_mode = "WEBP", 90, "RGB"
-    # Das Bild ist schon fertig entwickelt.
-    look = s.view_settings.view_transform, s.view_settings.look, s.view_settings.exposure
-    s.view_settings.look, s.view_settings.view_transform, s.view_settings.exposure = "None", "Standard", 0
-    im.save_render(os.path.join(OUT, name + ".webp"), scene=s)
-    s.view_settings.view_transform, s.view_settings.look, s.view_settings.exposure = look
-    s.render.image_settings.file_format, s.render.image_settings.color_mode = "PNG", "RGBA"
+points = np.array([(o.matrix_world @ v.co)[:] for g in parts.values() for o in g for v in o.data.vertices])
+eye = foto.stand(kit.SIZE, 0.34, 0.16, small=getattr(kit, "SMALL", 1), reach=kit.SLIDE * 0.85)
+seen = foto.camera(points, kit.SIZE, PX, eye)
+foto.room(getattr(kit, "BACK", 420), getattr(kit, "FRONT", 150))
+foto.develop(RAYS, getattr(kit, "LIGHT", 0.0))
 if not os.environ.get("NUR_FORM"):
-    shoot(f"geraet-{WHAT}", "haus", ("lade",))
-    shoot(f"geraet-{WHAT}-lade", "lade")
+    foto.shoot(os.path.join(OUT, f"geraet-{WHAT}"), parts, "haus", ("lade",))
+    foto.shoot(os.path.join(OUT, f"geraet-{WHAT}-lade"), parts, "lade")
 if os.environ.get("GANZ"):
     for g in parts.values():
         for o in g: o.visible_camera, o.hide_render = True, False
@@ -306,11 +202,7 @@ for g in ("haus", "lade"):
     T = T[~((n[:, 1] < -0.9) | (n[:, 2] < -0.9))]
     blobs += [P.astype("<f4").tobytes(), T.astype("<u4").tobytes()]
     counts.append([len(P), len(T)])
-# Von einem Punkt des Geräts zur Stelle im Bild
-to = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)
-lens = np.array([[1 / wide, 0, left / wide, 0], [0, 1 / tall, low / tall, 0], [0, 0, 0, 0], [0, 0, -1, 0]], float)
-seen = lens @ np.array(co.matrix_world.inverted()) @ to
-head = json.dumps({"parts": counts, "size": [W, H, D], "slide": kit.SLIDE, "eye": list(eye), "seen": [float(x) for x in seen.T.ravel()]}).encode()
+head = json.dumps({"parts": counts, "size": [W, H, D], "slide": kit.SLIDE, "eye": eye, "seen": seen}).encode()
 head += b" " * (-len(head) % 4)
 with open(os.path.join(OUT, f"geraet-{WHAT}.bin"), "wb") as f:
     f.write(gzip.compress(struct.pack("<I", len(head)) + head + b"".join(blobs), 9, mtime=0))
