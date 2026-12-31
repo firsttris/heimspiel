@@ -67,6 +67,8 @@ const css = `
 .hsm-right .hsm-active:not(.gpfocus) { background: #232124 !important; color: var(--hs-acc) !important; }
 .hsm-art { position: relative; flex-shrink: 0; height: 27vh; margin: 0 -3vh; overflow: hidden; -webkit-mask-image: linear-gradient(#000 45%, transparent); }
 .hsm-art img { width: 100%; height: 100%; object-fit: cover; object-position: 26% 20%; }
+.hsm-logo { -webkit-mask-image: none; }
+.hsm-logo img { box-sizing: border-box; padding: 5vh 9vh 7vh; object-fit: contain; object-position: center; }
 .hsm-name { position: relative; flex-shrink: 0; margin: -3.4vh 0 2.4vh; font-size: 3.4vh; line-height: 1.15; font-weight: 700; text-shadow: 0 0.2vh 1.4vh #000; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hsm > div:has(> .hsm-list) { flex: 1 1 0 !important; min-height: 0; margin: 0 !important; height: auto !important; width: auto !important; display: flex; flex-direction: column; }
 .hsm-list { margin: 0 -1vh; padding: 1vh; width: auto !important; min-height: 0; overflow: hidden auto; }
@@ -163,7 +165,7 @@ function gameColumn(out: El, { app }: { app: App }): ReactNode {
   const action = (el: El, extra: object = {}, big = false) => cloneElement(el, { className: `hsm-do ${big ? "hsm-big" : ""} ${el.props.active ? "hsm-active" : ""}`, ...extra });
   return cloneElement(out, { className: `${out.props.className} hsm` }, (
     <>
-      <div className="hsm-art"><Art urls={[...heroUrls(overview), ...coverUrls(overview)]} /></div>
+      <div className={`hsm-art ${watching && started.page === "tv" ? "hsm-logo" : ""}`}><Art urls={[...heroUrls(overview), ...coverUrls(overview)]} /></div>
       <div className="hsm-name">{nameOf(app)}</div>
       {/* Alles in Steams Liste: Sie springt am Ende wieder nach oben, was darunter stünde, erreichte man nicht. */}
       {cloneElement(box, {}, (
