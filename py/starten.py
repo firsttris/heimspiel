@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+awake = time.monotonic()
 runtime = sys.argv[1]
 job_file = os.path.join(runtime, "start.json")
 try:
@@ -32,6 +33,9 @@ if os.access(hook, os.X_OK):
     except (OSError, subprocess.TimeoutExpired) as e:
         print(e, file=log, flush=True)
 
+print(f"Vorbereitet nach {time.monotonic() - awake:.2f} s", file=log, flush=True)
+# Startet etwas zu schnell, wäre das Ladebild nur kurz aufgeblitzt.
+time.sleep(max(0, job.get("hold", 0) - (time.monotonic() - awake)))
 begin = time.time()
 try:
     code = subprocess.run(job["argv"], env={**os.environ, **job["env"]}, cwd=job["cwd"], stdout=log, stderr=log).returncode
