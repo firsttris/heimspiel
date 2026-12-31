@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 
-from folgen import look_up, sections
+from folgen import sections, times
 from namarr import NamarrFehler, ask, full, read_config
 
 APP = "io.mpv.Mpv"
@@ -258,7 +258,7 @@ class Series:
             found = source_of(self.job).around(*self.job["series"]["args"])
             if found:
                 self.next = found["next"]
-                self.known = look_up(found["imdb"], found["season"], found["episode"])
+                self.known = times(found["imdb"], found["season"], found["episode"], found.get("segments"))
         except Exception as e:  # Ohne das alles läuft die Folge trotzdem.
             print(f"Folgen: {type(e).__name__}", file=sys.stderr, flush=True)
 
