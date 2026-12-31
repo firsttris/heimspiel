@@ -2,6 +2,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
+import { createMemory } from "./farben";
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
 import { createDock, type Device } from "./dock";
@@ -49,13 +50,30 @@ const STAGE_COVER_PX = 700;
 /** Für die Rücken reicht ein kleines Cover, auch auf einem breiten Schuber. */
 const SMALL_PX = 300;
 /** So oft erscheinen neue Bilder auf den Rücken, wenn sie einzeln eintreffen. */
-const ARRIVE_MS = 900;
+const ARRIVE_MS = 400;
+/** So lange wartet ein Brett außer Sicht auf seine Cover. */
+const PATIENCE_MS = 700;
+/** So lange blenden nachgeladene Cover ein. */
+const BLEND_S = 0.5;
+/** Pause zwischen zwei Covern, deren Farben im Voraus gelernt werden. */
+const STUDY_MS = 120;
 /** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
 const SPINES_PER_FRAME = 12;
+/** So viel kleiner ist das Bild eines Bretts, das im Voraus entsteht, und für so viele Bretter gibt es eines. */
+const SKETCH = 1 / 3;
+const MOST_SKETCHES = 120;
 /** So viele Bretter liegen über und unter dem gewählten bereit. */
 const ROWS_AHEAD = 3;
 /** Oberhalb dieser Geschwindigkeit warten die Bilder auf den Rücken. */
 const FAST = 5;
+/** So lange muss die Auswahl auf einem Brett stehen, bevor es scharf gezeichnet wird. */
+const REST_MS = 420;
+/** So viele Cover eines Bretts laden zugleich; alle auf einmal brächten die Fahrt ins Stocken. */
+const COVERS_AT_ONCE = 6;
+/** So lange wartet das nächste Brett höchstens auf die Cover des vorigen. */
+const ROW_WAIT_MS = 1500;
+/** So lange nach einem Sprung auf ein anderes Brett kommt die Hülle heraus. */
+const HOP_MS = 320;
 const MAX_PICTURES = 500;
 /** So lange wiegt sich die Hülle in der Hand; danach steht alles still und kostet nichts mehr. */
 const SWAY_S = 14;
@@ -79,8 +97,11 @@ interface Case3d extends Item {
   base: T.Matrix4;
 }
 interface Row { from: number; to: number; y: number }
-/** Bild und Netz eines Bretts; wird für das nächste wiederverwendet. */
-interface Slot { g: Ctx; texture: T.CanvasTexture; mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; shown: boolean }
+interface Sheet { g: Ctx; texture: T.CanvasTexture }
+/** Das kleine Bild eines Bretts; `done` Rücken sind schon gezeichnet. */
+interface Sketch extends Sheet { list: Case3d[]; at: number[]; done: number }
+/** Ein Brett, das gerade steht. `sheet`: sein scharfes Bild, `work`: das nächste, noch in Arbeit, `back`: das vorige, solange es verblasst. */
+interface Slot { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; list: Case3d[]; detailed: boolean; sheet?: Sheet; work?: Sheet; back?: Sheet; blend: number; loading?: number }
 interface Held {
   i: number;
   group: T.Group;
@@ -177,6 +198,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let passing = false;
   /** Wandert der Auswahl weich hinterher; die Hülle an dieser Stelle steht vor. */
   const finger = { at: 0, v: 0 };
+  /** Bilder für Bretter, die gerade keines brauchen. */
+  let spare: Sheet[] = [];
+  let sketches = new Map<number, Sketch>();
   let jobs: (() => void)[] = [];
   let settle = 0;
   let closed = false;
@@ -187,7 +211,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** Nach Cover, denn die Nummern beginnen in jedem Regal von vorn. */
   const colors = new Map<string, Colors>();
   const coverOf = (it: Item) => it.small[0] ?? it.name;
-  const colorsFor = (it: Item) => colors.get(coverOf(it)) ?? PLAIN;
+  const memory = createMemory();
+  const colorsFor = (it: Item) => colors.get(coverOf(it)) ?? memory.get(coverOf(it)) ?? PLAIN;
+  function study(it: Item, p: Picture) {
+    const cover = coverOf(it);
+    if (colors.has(cover)) return;
+    const found = colorsOf(scratch, p);
+    colors.set(cover, found);
+    memory.set(cover, found);
+  }
   /** Die Stores liefern riesige Cover. Aus der Datei entpackt und verkleinert sie der Browser nebenher, ohne dass die Fahrt stockt. */
   const shrink = async (i: HTMLImageElement, resizeWidth: number): Promise<Picture> => {
     try {
@@ -197,7 +229,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       return i;
     }
   };
-  const load = (url: string, most: number) =>
+  /** Was noch lädt; wer weit weiterspringt, wartet nicht auf die Cover dazwischen. */
+  interface Ticket { stop: boolean; image?: HTMLImageElement }
+  const pending = new Map<string, Ticket>();
+  const load = (url: string, most: number, ticket?: Ticket) =>
     new Promise<Picture | undefined>((done) => {
       const i = new view.Image();
       i.crossOrigin = "anonymous";
@@ -207,9 +242,20 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       i.onload = () => done(i.width > 1.3 * most ? shrink(i, most) : i);
       i.onerror = () => done(undefined);
       i.src = url;
+      if (ticket) ticket.image = i;
     });
+  const keyOf = (urls: string[], most: number) => `${most} ${urls.join("|")}`;
+  function cancel(it: Item) {
+    const key = keyOf(it.small, SMALL_PX);
+    const ticket = pending.get(key);
+    if (!ticket) return;
+    ticket.stop = true;
+    pending.delete(key);
+    pictures.delete(key);
+    if (ticket.image) ticket.image.src = "";
+  }
   function picture(urls: string[], most = Infinity): Promise<Picture | undefined> {
-    const key = `${most} ${urls.join("|")}`;
+    const key = keyOf(urls, most);
     const known = pictures.get(key);
     if (known) {
       // Zuletzt gebrauchte nach hinten, die ältesten fallen heraus.
@@ -217,12 +263,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       pictures.set(key, known);
       return known;
     }
+    const ticket: Ticket = { stop: false };
+    pending.set(key, ticket);
     const found = (async () => {
-      for (const url of urls) {
-        const i = await load(url, most);
-        if (i) return i;
-      }
-      return undefined;
+      let i: Picture | undefined;
+      for (const url of urls) if (!i && !ticket.stop) i = await load(url, most, ticket);
+      if (pending.get(key) === ticket) pending.delete(key);
+      return i;
     })();
     pictures.set(key, found);
     if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
@@ -230,9 +277,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   async function small(it: Case3d) {
     const p = (needsLarge(it.n) && (await picture(it.large, COVER_PX))) || (await picture(it.small, SMALL_PX));
-    if (p && !colors.has(coverOf(it))) {
+    if (p) {
       try {
-        colors.set(coverOf(it), colorsOf(scratch, p));
+        study(it, p);
       } catch {
         // Ein Bild ohne Freigabe dürfte auch nicht auf die Hülle.
         return undefined;
@@ -330,7 +377,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     } else place4.makeScale(0, 0, 0);
     bodies.setMatrixAt(i, place4);
     bodies.instanceMatrix.needsUpdate = true;
-    const slot = slots.find((s) => s.row === it.row && s.shown);
+    const slot = slots.find((s) => s.row === it.row);
     if (!slot) return;
     const position = slot.mesh.geometry.attributes.position;
     const at = (i - rows[it.row].from) * 4;
@@ -433,6 +480,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     jobs = [];
     for (const s of slots) retire(s);
     slots = [];
+    for (const s of sketches.values()) s.texture.dispose();
+    sketches = new Map();
     scene.remove(shelf);
     shelf.traverse((o) => {
       if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshBasicMaterial)) return;
@@ -478,132 +527,263 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     onHeld(free === undefined ? undefined : { id: selected, left: 0, right: (free * 0.5 + 0.5) * canvas.clientWidth });
   }
 
-  /* ---------- Rücken eines Bretts: ein Bild und ein Netz für alle zusammen ---------- */
-  function retire(s: Slot) {
-    s.mesh.removeFromParent();
-    s.glass.removeFromParent();
-    s.row = -1;
-    s.shown = false;
-    free.push(s);
+  /* ---------- Farben im Voraus lernen, solange niemand blättert ---------- */
+  let studying = 0;
+  function learn() {
+    view.clearTimeout(studying);
+    const all = items;
+    const todo = all.filter((it) => it.small.length && !colors.has(coverOf(it)) && !memory.get(coverOf(it)));
+    todo.sort((a, b) => Math.abs(b.row - all[selected].row) - Math.abs(a.row - all[selected].row));
+    const next = async () => {
+      if (closed || items !== all || !canvas.isConnected) return;
+      const busy = passing || jobs.length > 0 || pending.size > 0 || Math.abs(cam.vy) > 0.05;
+      const it = busy ? undefined : todo.pop();
+      if (it) {
+        for (const url of it.small) {
+          const p = await load(url, SMALL_PX);
+          if (!p) continue;
+          try {
+            study(it, p);
+            resketch(it, p);
+          } catch {
+            // Ohne Freigabe bleibt es bei der Notfarbe.
+          }
+          if ("close" in p) p.close();
+          break;
+        }
+      } else if (!busy) return;
+      studying = view.setTimeout(next, busy ? 600 : STUDY_MS);
+    };
+    // Zuerst alle Bretter klein vorzeichnen, die nächsten zuerst; das dauert nur Sekunden.
+    const blank = rows.map((_, r) => r).sort((a, b) => Math.abs(a - all[selected].row) - Math.abs(b - all[selected].row)).slice(0, MOST_SKETCHES);
+    const outline = () => {
+      if (closed || items !== all || !canvas.isConnected) return;
+      while (blank.length && sketch(blank[0], 0).done === sketch(blank[0], 0).list.length) blank.shift();
+      if (blank.length) sketch(blank[0], SPINES_PER_FRAME);
+      studying = blank.length ? view.setTimeout(outline, 16) : view.setTimeout(next, 1500);
+    };
+    studying = view.setTimeout(outline, 300);
   }
+
+  /* ---------- Rücken eines Bretts: ein Bild und ein Netz für alle zusammen ---------- */
   const sheet = () => {
     // In einer Reihe dünner Hüllen kämen sonst Bilder heraus, die keine Grafikkarte mehr annimmt.
     const k = Math.min(frame().spinePx, 8192 / width);
     return { k, w: Math.ceil(width * k), h: Math.round(1.9 * k) };
   };
-  function slotFor(row: number): Slot {
-    const { w, h } = sheet();
-    let s = free.pop();
-    if (s && (s.g.canvas.width !== w || s.g.canvas.height !== h)) {
-      [s, ...free].forEach(scrap);
-      free = [];
-      s = undefined;
-    }
+  function newSheet(w: number, h: number): Sheet {
+    const g = context(w, h);
+    const texture = new T.CanvasTexture(g.canvas);
+    texture.anisotropy = 8;
+    return { g, texture };
+  }
+  function sheetOf(w: number, h: number): Sheet {
+    const fits = spare.findIndex((x) => x.g.canvas.width === w && x.g.canvas.height === h);
+    if (fits >= 0) return spare.splice(fits, 1)[0];
+    spare.forEach((x) => x.texture.dispose());
+    spare = [];
+    return newSheet(w, h);
+  }
+  const listOf = (row: number) => items.slice(rows[row].from, rows[row].to + 1);
+  /** Linke Kanten der Rücken im gemeinsamen Bild. */
+  function edges(list: Case3d[]) {
+    let sum = 0;
+    return list.map((it) => {
+      const a = sum;
+      sum += it.case.width + 0.004;
+      return a;
+    });
+  }
+  function print(g: Ctx, it: Case3d, at: number, shot: Picture | undefined, small = 1) {
+    const { k } = sheet();
+    g.setTransform(small, 0, 0, (small * it.tall) / it.case.height, 0, 0);
+    spine(g, look(it, shot), at * k, k);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  /** Von jedem Brett entsteht im Voraus ein kleines Bild. Damit steht es auch bei weiten Sprüngen sofort bedruckt da. */
+  function sketch(row: number, most = Infinity): Sketch {
+    let s = sketches.get(row);
     if (!s) {
-      const g = context(w, h);
-      const texture = new T.CanvasTexture(g.canvas);
-      texture.anisotropy = 8;
-      const geometry = new T.BufferGeometry();
+      const { w, h } = sheet();
+      const list = listOf(row);
+      s = { ...newSheet(Math.ceil(w * SKETCH), Math.ceil(h * SKETCH)), list, at: edges(list), done: 0 };
+      sketches.set(row, s);
+    }
+    const end = Math.min(s.list.length, s.done + most);
+    if (s.done < end) s.texture.needsUpdate = true;
+    for (; s.done < end; s.done++) print(s.g, s.list[s.done], s.at[s.done], undefined, SKETCH);
+    return s;
+  }
+  function resketch(it: Case3d, shot: Picture) {
+    const s = sketches.get(it.row);
+    const j = s ? s.list.indexOf(it) : -1;
+    if (!s || j < 0 || j >= s.done) return;
+    print(s.g, it, s.at[j], shot, SKETCH);
+    s.texture.needsUpdate = true;
+  }
+
+  /** Ende einer Überblendung oder ihr Abbruch. */
+  function settled(s: Slot, map = s.sheet?.texture) {
+    s.blend = 1;
+    if (s.back) spare.push(s.back);
+    s.back = undefined;
+    for (const { material: { uniforms: u } } of [s.mesh, s.glass]) {
+      if (map) u.map.value = u.old.value = map;
+      u.blend.value = 1;
+    }
+  }
+  function retire(s: Slot) {
+    s.mesh.removeFromParent();
+    s.glass.removeFromParent();
+    if (s.detailed) s.list.forEach(cancel);
+    settled(s);
+    for (const x of [s.sheet, s.work]) if (x) spare.push(x);
+    s.sheet = s.work = undefined;
+    s.list = [];
+    s.row = -1;
+    s.detailed = false;
+    s.loading = undefined;
+    free.push(s);
+  }
+  function scrap(s: Slot) {
+    for (const x of [s.sheet, s.work, s.back]) x?.texture.dispose();
+    s.mesh.geometry.dispose();
+    s.mesh.material.dispose();
+    s.glass.material.dispose();
+  }
+  /** Stellt ein Brett auf, bedruckt mit seinem kleinen Bild. */
+  function mount(row: number): Slot {
+    const { list, at, texture } = sketch(row);
+    const { k, w, h } = sheet();
+    const [position, uv, normal, across, size, index] = [[], [], [], [], [], []] as number[][];
+    list.forEach((it, j) => {
+      const [u0, u1, v] = [(at[j] * k) / w, ((at[j] + it.case.width) * k) / w, 1 - (it.tall * k) / h];
+      corners(it).forEach((p) => position.push(p.x, p.y, p.z));
+      uv.push(u0, 1, u1, 1, u0, v, u1, v);
+      across.push(0, 1, 1, 1, 0, 0, 1, 0);
+      for (let q = 0; q < 4; q++) {
+        normal.push(0, 0, 1);
+        size.push(it.case.width, it.tall);
+      }
+      index.push(j * 4, j * 4 + 2, j * 4 + 1, j * 4 + 2, j * 4 + 3, j * 4 + 1);
+    });
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+    geometry.setAttribute("across", new T.Float32BufferAttribute(across, 2));
+    geometry.setAttribute("size", new T.Float32BufferAttribute(size, 2));
+    geometry.setIndex(index);
+    let s = free.pop();
+    if (s) {
+      s.mesh.geometry.dispose();
+      s.mesh.geometry = s.glass.geometry = geometry;
+    } else {
       const mesh = new T.Mesh(geometry, light.spine(texture, 0, false));
       const glass = new T.Mesh(geometry, light.spine(texture, 0, true));
       mesh.renderOrder = 3;
       glass.renderOrder = 2;
       glass.scale.y = -1;
       mesh.frustumCulled = glass.frustumCulled = false;
-      s = { g, texture, mesh, glass, row, shown: false };
+      s = { mesh, glass, row, list, detailed: false, blend: 1 };
     }
-    s.row = row;
+    Object.assign(s, { row, list });
+    settled(s, texture);
+    for (const m of [s.mesh, s.glass]) {
+      m.position.set(0, rows[row].y, 0.002);
+      m.material.uniforms.ground.value = rows[row].y;
+      shelf.add(m);
+    }
     slots.push(s);
+    for (const x of held) if (items[x.i].row === row) put(x.i, false);
+    for (const [i, x] of peeks) if (items[i].row === row) put(i, true, x.p);
     return s;
   }
-  function scrap(s: Slot) {
-    s.texture.dispose();
-    s.mesh.geometry.dispose();
-    s.mesh.material.dispose();
-    s.glass.material.dispose();
-  }
-  /** Stellt das Zeichnen eines Bretts in die Schlange; `now` zeichnet sofort. */
-  function fill(row: number, now = false) {
-    const s = slotFor(row);
-    const { from, to, y } = rows[row];
-    const list = items.slice(from, to + 1);
-    const { k, w, h } = sheet();
-    let sum = 0;
-    const at = list.map((it) => {
-      const a = sum;
-      sum += it.case.width + 0.004;
-      return a;
-    });
+  /** Stellt das scharfe Bild eines Bretts in die Schlange; `now` zeichnet sofort. */
+  function detail(s: Slot, now = false) {
+    s.detailed = true;
+    const { row, list } = s;
+    const { w, h } = sheet();
+    const at = edges(list);
     const shots: (Picture | undefined)[] = [];
-    const queue = (steps: (() => void)[]) => {
-      for (const step of steps) {
-        if (now) step();
-        else jobs.push(() => s.row === row && step());
-      }
-    };
-    const draw = () => {
-      const steps: (() => void)[] = [];
-      for (let a = 0; a < list.length; a += SPINES_PER_FRAME)
-        steps.push(() => list.slice(a, a + SPINES_PER_FRAME).forEach((it, j) => {
-          const scale = it.tall / it.case.height;
-          s.g.setTransform(1, 0, 0, scale, 0, 0);
-          spine(s.g, look(it, shots[a + j]), at[a + j] * k, k);
-          s.g.setTransform(1, 0, 0, 1, 0, 0);
-        }));
-      return steps;
-    };
-    const showRow = () => {
-      const [position, uv, normal, across, size, index] = [[], [], [], [], [], []] as number[][];
-      list.forEach((it, j) => {
-        const [u0, u1, v] = [(at[j] * k) / w, ((at[j] + it.case.width) * k) / w, 1 - (it.tall * k) / h];
-        corners(it).forEach((p) => position.push(p.x, p.y, p.z));
-        uv.push(u0, 1, u1, 1, u0, v, u1, v);
-        across.push(0, 1, 1, 1, 0, 0, 1, 0);
-        for (let q = 0; q < 4; q++) {
-          normal.push(0, 0, 1);
-          size.push(it.case.width, it.tall);
-        }
-        index.push(j * 4, j * 4 + 2, j * 4 + 1, j * 4 + 2, j * 4 + 3, j * 4 + 1);
-      });
-      const geometry = new T.BufferGeometry();
-      geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
-      geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-      geometry.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
-      geometry.setAttribute("across", new T.Float32BufferAttribute(across, 2));
-      geometry.setAttribute("size", new T.Float32BufferAttribute(size, 2));
-      geometry.setIndex(index);
-      s.mesh.geometry.dispose();
-      s.mesh.geometry = s.glass.geometry = geometry;
-      for (const m of [s.mesh, s.glass]) {
-        m.position.set(0, y, 0.002);
-        m.material.uniforms.ground.value = y;
-        shelf.add(m);
-      }
-      s.texture.needsUpdate = true;
-      s.shown = true;
-      for (const x of held) if (items[x.i].row === row) put(x.i, false);
-      for (const [i, x] of peeks) if (items[i].row === row) put(i, true, x.p);
-    };
-    s.g.clearRect(0, 0, w, h);
-    queue([...draw(), showRow]);
-    now = false;
-    // Beim ersten Besuch einer Konsole entstehen die kleinen Cover gerade erst; dann kommen sie in Schüben.
+    /** Womit jeder Rücken gedruckt ist; nur was sich ändert, wird neu gezeichnet. */
+    const printed: string[] = [];
+    const wants = (j: number) => `${colorsFor(list[j]).main}${colorsFor(list[j]).accent}${!!shots[j]}`;
+    const gone = () => closed || s.list !== list;
     let missing = list.length;
+    /** Zeichnet auf ein zweites Bild, das danach weich über das erste blendet. */
+    const renew = (which: number[], at_once = false) => {
+      const work = (s.work = sheetOf(w, h));
+      const steps = [
+        () => {
+          work.g.clearRect(0, 0, w, h);
+          if (s.sheet) work.g.drawImage(s.sheet.g.canvas, 0, 0);
+        },
+      ];
+      for (let a = 0; a < which.length; a += SPINES_PER_FRAME)
+        steps.push(() => which.slice(a, a + SPINES_PER_FRAME).forEach((j) => {
+          printed[j] = wants(j);
+          print(work.g, list[j], at[j], shots[j]);
+        }));
+      steps.push(() => {
+        work.texture.needsUpdate = true;
+        [s.back, s.sheet, s.work] = [s.sheet, work, undefined];
+        s.blend = 0;
+        for (const { material: { uniforms: u } } of [s.mesh, s.glass]) {
+          u.map.value = work.texture;
+          u.blend.value = 0;
+        }
+        if (at_once) settled(s);
+      });
+      if (!missing)
+        steps.push(() => {
+          // Kommt man wieder vorbei, stehen auch im kleinen Bild schon die Cover.
+          const small = sketches.get(row);
+          if (small?.list[0] !== list[0] || !s.sheet) return;
+          small.g.drawImage(s.sheet.g.canvas, 0, 0, w * SKETCH, h * SKETCH);
+          small.texture.needsUpdate = true;
+        });
+      for (const step of steps) {
+        if (at_once) step();
+        else jobs.push(() => !gone() && (s.work === work || s.sheet === work) && step());
+      }
+    };
+    const all = list.map((_, j) => j);
     let timer = 0;
     const redraw = () => {
       timer = 0;
-      if (closed || s.row !== row || items[from] !== list[0]) return;
-      queue([...draw(), () => void (s.texture.needsUpdate = true)]);
+      if (gone()) return;
+      // Solange das Regal hinter einem aufgeklappten Titel wartet.
+      if (!slots.includes(s)) return void (timer = view.setTimeout(redraw, 500));
+      const stale = all.filter((j) => printed[j] !== wants(j));
+      if (!stale.length) return;
+      if (s.work || s.back || s.blend < 1) return void (timer = view.setTimeout(redraw, 100));
+      renew(stale);
       wake();
     };
-    list.forEach((it, j) => void small(it).then((p) => {
-      shots[j] = p;
+    // Beim Öffnen gleich scharf, sonst erst mit den Covern; so lange steht das kleine Bild da.
+    if (now) renew(all, true);
+    else timer = view.setTimeout(redraw, PATIENCE_MS);
+    // Beim ersten Besuch einer Konsole entstehen die kleinen Cover gerade erst; dann kommen sie in Schüben.
+    // Die Cover neben der gewählten zuerst.
+    const middle = row === items[selected].row ? selected - rows[row].from : list.length / 2;
+    const queue = all.slice().sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+    s.loading = performance.now();
+    const fetchNext = async (): Promise<void> => {
+      const j = gone() ? undefined : queue.shift();
+      if (j === undefined) return;
+      shots[j] = await small(list[j]);
       if (!--missing) {
+        if (!gone()) s.loading = undefined;
         view.clearTimeout(timer);
         redraw();
       } else timer ||= view.setTimeout(redraw, ARRIVE_MS);
-    }));
+      return fetchNext();
+    };
+    for (let n = 0; n < COVERS_AT_ONCE; n++) void fetchNext();
   }
+  let aim = { row: -1, since: 0 };
   function stream(): boolean {
     const here = clamp(Math.round(-(cam.y - 1) / PITCH), 0, rows.length - 1);
     const goal = items[selected].row;
@@ -611,13 +791,17 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       slots.splice(slots.indexOf(s), 1);
       retire(s);
     }
-    const wanted = [goal, ...Array.from({ length: ROWS_AHEAD }, (_, d) => [goal + d + 1, goal - d - 1]).flat()];
-    const next = wanted.find((r) => r >= 0 && r < rows.length && !slots.some((s) => s.row === r));
-    // Was zu sehen sein wird, geht vor den Bildern, die auf ruhigere Zeiten warten können.
-    if (next !== undefined && jobs.length < 2 * Math.ceil(60 / SPINES_PER_FRAME)) fill(next);
-    const job = jobs.shift();
-    job?.();
-    return !!job || next !== undefined;
+    const around = (middle: number, far: number) => [middle, ...Array.from({ length: far }, (_, d) => [middle + d + 1, middle - d - 1]).flat()].filter((r) => r >= 0 && r < rows.length);
+    const next = [...around(here, 2), ...around(goal, ROWS_AHEAD)].filter((r) => !slots.some((s) => s.row === r));
+    next.slice(0, 2).forEach(mount);
+    // In voller Fahrt und zwischen zwei schnellen Sprüngen genügt das kleine Bild.
+    if (goal !== aim.row) aim = { row: goal, since: performance.now() };
+    const slow = Math.abs(cam.vy) < FAST && performance.now() - aim.since > REST_MS;
+    const rough = around(goal, ROWS_AHEAD).map((r) => slots.find((s) => s.row === r)).find((s) => s && !s.detailed);
+    const waiting = slots.some((s) => s.loading && performance.now() - s.loading < ROW_WAIT_MS);
+    if (slow && rough && !waiting && jobs.length < 2 * Math.ceil(60 / SPINES_PER_FRAME)) detail(rough);
+    if (slow) jobs.shift()?.();
+    return jobs.length > 0 || next.length > 0 || !!rough;
   }
 
   /* ---------- Eine herausgezogene Hülle ---------- */
@@ -1114,6 +1298,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       put(i, true, peeks.has(i) ? Math.max(0, x.p) : 0);
       if (!there) busy = true;
     }
+    for (const s of slots) {
+      if (s.blend >= 1) continue;
+      s.blend = Math.min(1, s.blend + dt / BLEND_S);
+      s.mesh.material.uniforms.blend.value = s.glass.material.uniforms.blend.value = s.blend;
+      if (s.blend === 1) settled(s);
+      busy = true;
+    }
     const now = held.find((h) => h.i === selected);
     uniforms.dim.value += ((now ? smooth(0.3, 1, now.p) : 0) - uniforms.dim.value) * Math.min(1, dt * 9);
     uniforms.focus.value = cam.y - 0.1;
@@ -1159,7 +1350,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (closed || !(items.length || stage || cabinet) || !canvas.isConnected) return void (running = false);
     const dt = last ? Math.min(0.034, (t - last) / 1000) : 0.016;
     last = t;
-    const working = !stage && !cabinet && (Math.abs(cam.vy) < FAST || slots.length < 2 * ROWS_AHEAD) ? stream() : false;
+    const working = !stage && !cabinet ? stream() : false;
     let busy = cabinet ? cabinet.step(selected, dt) : stage ? stepStage(stage, dt) : step(dt);
     if (cabinet) announce(cabinet);
     if (stepFlight(dt)) busy = true;
@@ -1177,18 +1368,19 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
    */
   function grab() {
     const { dim, focus, ends, rowsN, HW } = uniforms;
-    return { list, items, rows, selected, stage, cabinet, exhibits, lens: `${canvas.width}x${canvas.height}`, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, free, held, peeks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
+    return { list, items, rows, selected, stage, cabinet, exhibits, lens: `${canvas.width}x${canvas.height}`, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
   }
   type World = ReturnType<typeof grab>;
   let parked: World | undefined;
   function enter(w: World) {
-    ({ list, items, rows, selected, stage, cabinet, exhibits, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, free, held, peeks, jobs } = w);
+    ({ list, items, rows, selected, stage, cabinet, exhibits, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, jobs } = w);
     Object.assign(finger, w.finger);
     Object.assign(cam, w.cam);
     const { dim, focus, ends, rowsN, HW } = uniforms;
     [dim.value, focus.value, ends.value, rowsN.value, HW.value] = w.light;
     scene.add(shelf);
     lamps(!!cabinet);
+    if (items.length) learn();
   }
   /** Lässt die jetzige Welt stehen, wie sie ist, und beginnt eine leere. */
   function leave(): World {
@@ -1196,7 +1388,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     scene.remove(shelf);
     [items, rows, seasons, murals, slots, free, held, jobs] = [[], [], [], [], [], [], [], []];
     [stage, cabinet, still] = [undefined, undefined, undefined];
-    [shelf, peeks] = [new T.Group(), new Map()];
+    [shelf, peeks, sketches] = [new T.Group(), new Map(), new Map()];
     uniforms.ends.value = null;
     return old;
   }
@@ -1426,10 +1618,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function pull() {
     view.clearTimeout(settle);
     passing = false;
-    const far = Math.abs(cam.y - goalY()) > PITCH / 2;
-    const h = take(selected);
-    h.goal = 1;
-    if (far && h.p < 0.02) h.wait = 0.2;
+    take(selected).goal = 1;
     wake();
   }
   function choose(i: number, down = false) {
@@ -1450,7 +1639,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       view.clearTimeout(telling);
       telling = view.setTimeout(hang, TELL_MS);
     }
-    if (!down) return pull();
+    if (!down) {
+      if (Math.abs(cam.y - goalY()) < PITCH / 2) return pull();
+      // Erst hinfahren: Wer gleich weiterspringt, lädt die großen Cover dazwischen gar nicht erst.
+      passing = false;
+      view.clearTimeout(settle);
+      settle = view.setTimeout(pull, HOP_MS);
+      return wake();
+    }
     // Am Ende des Regals gibt es nichts mehr, woran man vorbeifahren könnte.
     if (held.some((h) => h.i === selected && h.goal === 1)) return;
     // Aus der Ruhe und beim Wechsel des Bretts beginnt der Finger gleich an der neuen Stelle.
@@ -1468,8 +1664,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (!items.length) return;
     selected = clamp(at, 0, items.length - 1);
     Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
-    for (const r of [0, 1, -1].map((d) => items[selected].row + d)) if (rows[r]) fill(r, true);
+    for (const r of [0, 1, -1].map((d) => items[selected].row + d)) if (rows[r]) detail(mount(r), true);
     choose(selected);
+    learn();
     if (board) hang();
   }
 
@@ -1606,6 +1803,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       view.clearTimeout(warming);
       warmed.forEach((f) => f());
       free.forEach(scrap);
+      spare.forEach((x) => x.texture.dispose());
+      view.clearTimeout(studying);
+      memory.dispose();
       light.dispose();
       shadow.dispose();
       plane.dispose();

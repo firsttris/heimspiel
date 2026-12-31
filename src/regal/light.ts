@@ -174,8 +174,8 @@ void main() {
 }`;
 
 const SPINE_SHADER = /* glsl */ `
-uniform sampler2D voll_spine, voll_lid, map;
-uniform float mirror, ground;
+uniform sampler2D voll_spine, voll_lid, map, old;
+uniform float mirror, ground, blend;
 varying vec2 A;
 varying vec2 S;
 void main() {
@@ -184,7 +184,10 @@ void main() {
   float o = length(max(e, 0.)) - ROUND, soft = clamp(.5 - o / max(fwidth(o), 1e-4), 0., 1.);
   if (soft <= 0.) discard;
   /* Die Umrechnung steht hier statt in der Grafikkarte: So lässt sich ein neues Brett schneller hochladen. */
-  vec3 t = pow(texture2D(map, V, mirror * 2.9 - .7).rgb, vec3(2.2));
+  vec3 t = texture2D(map, V, mirror * 2.9 - .7).rgb;
+  /* Nachgeladene Cover blenden ein, von links nach rechts durch das Brett. */
+  if (blend < 1.) t = mix(texture2D(old, V, mirror * 2.9 - .7).rgb, t, smoothstep(0., 1., blend * 1.6 - V.x * .6));
+  t = pow(t, vec3(2.2));
   float h = clamp(mirror > .5 ? ground - W.y : W.y - ground, 0., CH);
   vec3 L = texture2D(voll_spine, vec2(lu(), clamp(h / high(ground + .1), 0., 1.))).rgb * WB + .020;
   if (mirror > .5) {
@@ -312,7 +315,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     board: keep(material(BOARD_SHADER)),
     body: keep(material(BODY_SHADER, {}, { defines: { ROUND } })),
     spine: (map, ground, mirror) =>
-      material(SPINE_SHADER, { map: { value: map }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },
+      material(SPINE_SHADER, { map: { value: map }, old: { value: map }, blend: { value: 1 }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },
         mirror ? { side: T.DoubleSide, depthTest: false, depthWrite: false, blending: T.AdditiveBlending, defines: { ROUND } } : { alphaToCoverage: true, defines: { ROUND } }),
     film: tiled(canvas),
     studio: env.texture,
