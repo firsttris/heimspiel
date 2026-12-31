@@ -17,7 +17,7 @@ const SHORTCUT = 1073741824;
 const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2 };
 
 /** Was zuletzt über den Eintrag startete; Steam kehrt danach auf dessen Seite zurück. */
-export const started: { key?: string; page?: "rom" | "film" | "stremio" | "tv" | "mediathek" } = {};
+export const started: { key?: string; page?: "rom" | "film" | "stremio" | "tv" | "mediathek"; name?: string } = {};
 export const isJobRunning = (key: string) => started.key === key && Router.MainRunningApp?.display_name === ROM_LAUNCHER;
 
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
@@ -60,6 +60,7 @@ export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediat
     SteamClient.Apps.SetAppResolutionOverride(app.appid, page === "rom" ? "Default" : "Native");
     started.key = key;
     started.page = page;
+    started.name = name;
     play(app);
     return true;
   } catch (e) {
