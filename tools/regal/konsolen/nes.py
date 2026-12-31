@@ -3,6 +3,13 @@ from formen import *
 BOUNDS, FACES = ((-1.4, 1.4), (-0.05, 1.0), (-1.1, 1.15)), 22000
 PRINTS = [("logo", "z", (-0.93, 0.735), 0.40, 0.075, 0, {"color": "#b3211c"}), ("power", "z", (-0.99, 0.262), 0.11, 0.028, 0, {"text": "POWER", "color": "#a9231e"}), ("reset", "z", (-0.71, 0.262), 0.11, 0.028, 0, {"text": "RESET", "color": "#a9231e"})]
 
+def plan(x, y):
+    return rect(x + 0.42, y - 0.665, 0.80, 0.160, 0.012)
+# Die Klappe liegt vorn auf und reicht oben ein Stück nach hinten; dahinter der Schacht für das Modul.
+MOVE = {"pivot": (0, 0.83, 0.62), "turn": -58, "split": ("upper",),
+        "lid": lambda p: least(both(plan(p[0], p[1]) + 0.004, 0.90 - p[2]), both(np.abs(p[0] + 0.42) - 0.796, np.maximum(0.61 - p[2], 0.80 - p[1]))),
+        "bay": lambda p: least(both(rect(p[0] + 0.42, p[1] - 0.665, 0.795, 0.155, 0.01), -0.62 - p[2]), both(np.abs(p[0] + 0.42) - 0.80, np.maximum(0.60 - p[2], 0.66 - p[1])))}
+
 def parts():
     A, B = 0.44, 0.78                                  # der schwarze Streifen
     def upper(p):

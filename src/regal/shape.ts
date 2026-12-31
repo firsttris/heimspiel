@@ -1,3 +1,5 @@
+import type { Item } from "./types";
+
 /** Maße des Schranks, dieselben wie in tools/regal/licht.py. */
 export const PITCH = 2.74;
 export const BOARD = 0.13;
@@ -29,9 +31,17 @@ export const hash = (s: string) => {
   return h;
 };
 
-/** Bei diesen Konsolen steckt sich das Modul beim Start hinein (dock.ts); so lange dauert das. */
-export const DOCKED = ["n64", "snes", "genesis", "mastersystem", "sega32x", "gb", "gbc", "gba", "gamegear", "dos"];
-export const DOCK_MS = 1750;
+/** In diese Geräte wandert beim Start, was in der Hülle steckt (dock.ts); so viele Millisekunden dauert das, mit Klappe oder Schublade länger. */
+const every = (ms: number, names: string) => Object.fromEntries(names.split(" ").map((n) => [n, ms]));
+export const DOCK_MS: Record<string, number> = {
+  ...every(1750, "n64 snes genesis mastersystem sega32x gb gbc gba gamegear dos wii wiiu ps3 psp switch switch2 nds n3ds"),
+  ...every(2300, "nes psx saturn dreamcast gc segacd ps2 3do pc bluray"),
+};
+/** Womit etwas abgespielt wird: Konsolenspiele mit ihrer Konsole, andere Spiele am Rechner, Filme und Serien im Player. */
+export function playerOf({ player, case: box }: Pick<Item, "player" | "case">): string | undefined {
+  const model = player ? player.model : box.discless ? "pc" : "bluray";
+  return model && DOCK_MS[model] ? model : undefined;
+}
 
 /** So weit steht die Hülle vor, an der man gerade vorbeifährt (Teil des ganzen Weges). */
 export const PEEK = 0.27;

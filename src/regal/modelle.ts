@@ -4,10 +4,12 @@ import * as T from "three";
 import type { Ctx, Picture } from "./print";
 
 /** `half`: So viel ist ein voller Ausschlag der Eckpunkte; `prints`: leere Felder für Aufdrucke. */
-interface Head { points: number; faces: number; half: number; size: [number, number, number]; prints: (Ink & { points: number; faces: number })[] }
+interface Head { points: number; faces: number; half: number; size: [number, number, number]; prints: (Ink & { points: number; faces: number })[]; move?: Move & { faces: number } }
+/** Klappe oder Schublade: dreht sich um die Querachse durch `pivot` oder fährt nach vorn; ihre Dreiecke stehen am Ende. */
+export interface Move { pivot: [number, number, number]; turn: number; slide: number }
 /** Was ein Feld zeigt: `text`, ein Zeichen vom Controller oder, nur mit `color`, den Schriftzug vom Gerät. */
-interface Ink { name: string; ratio: number; text?: string; color?: string; symbol?: string }
-export interface Model { body: T.BufferGeometry; half: number; size: [number, number, number]; prints: (Ink & { shape: T.BufferGeometry })[] }
+interface Ink { name: string; ratio: number; text?: string; color?: string; symbol?: string; /** Sitzt auf der Klappe. */ moves?: boolean }
+export interface Model { body: T.BufferGeometry; half: number; size: [number, number, number]; prints: (Ink & { shape: T.BufferGeometry })[]; /** Alles, was steht, und was sich öffnet; teilt sich die Daten mit `body`. */ hatch?: Move & { still: T.BufferGeometry; flap: T.BufferGeometry } }
 
 export async function loadModel(view: Window & typeof globalThis, url: string): Promise<Model> {
   const answer = await view.fetch(url);
@@ -39,7 +41,17 @@ export async function loadModel(view: Window & typeof globalThis, url: string): 
     shape.setIndex(new T.BufferAttribute(next(Uint32Array, 4, p.faces * 3), 1));
     return { ...p, shape };
   });
-  return { body, half: head.half, size: head.size, prints };
+  const part = (from: number, count: number) => {
+    const g = new T.BufferGeometry();
+    for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, a);
+    g.setIndex(body.index);
+    g.setDrawRange(from * 3, count * 3);
+    g.boundingSphere = body.boundingSphere;
+    return g;
+  };
+  const { move, faces } = head;
+  const hatch = move && { ...move, still: part(0, faces - move.faces), flap: part(faces - move.faces, move.faces) };
+  return { body, half: head.half, size: head.size, prints, hatch };
 }
 
 type Draw = (g: Ctx, w: number, h: number, logo?: Picture) => void;

@@ -3,6 +3,11 @@ from formen import *
 BOUNDS, FACES = ((-0.85, 0.85), (-0.05, 1.3), (-1.25, 0.95)), 22000
 PRINTS = [("logo", "y", (0.0, -0.08), 0.42, 0.13, 0, {"color": "#d6d6dc"}), ("open", "y", (-0.56, 0.60), 0.09, 0.026, 0, {"text": "OPEN", "color": "#b7b3d8"})]
 
+def plan(x, z):
+    return hyp(x, z + 0.08) - 0.665
+MOVE = {"pivot": (0, 1.02, -0.73), "turn": -62, "split": ("shell",), "whole": ("cap",),
+        "lid": lambda p: both(plan(p[0], p[2]) + 0.004, 0.985 - p[1]), "bay": lambda p: both(plan(p[0], p[2]), 0.80 - p[1])}
+
 def parts():
     TOP = 1.06
     def shell(p):
@@ -36,7 +41,7 @@ def parts():
         return d
     def cap(p):
         x, y, z = p
-        return both(hyp(x, z + 0.08) - 0.378, slab(y, 0.9, TOP + 0.010), 0.010)
+        return both(hyp(x, z + 0.08) - 0.378, slab(y, 1.0, TOP + 0.010), 0.010)
     def knobs(p):
         x, y, z = p
         return both(hyp(x + 0.56, z + 0.58) - 0.082, slab(y, 0.9, TOP + 0.030), 0.012)
@@ -53,5 +58,5 @@ def parts():
         x, y, z = p
         return rise(rect(np.abs(x) - 0.55, np.abs(z) - 0.60, 0.07, 0.07, 0.02), y, 0, 0.07, 0.008)
     violet = "#4a3d94"
-    return [("shell", shell, violet, 0.40, 1), ("front", front, "#b9b9c0", 0.34, 0), ("ports", ports, "#17171a", 0.35, 0), ("cap", cap, "#0f0f12", 0.10, 0),
+    return [("well", well(0.0, -0.08, 0.80, 0.44), "#1b1b1f", 0.4, 0), ("shell", shell, violet, 0.40, 1), ("front", front, "#b9b9c0", 0.34, 0), ("ports", ports, "#17171a", 0.35, 0), ("cap", cap, "#0f0f12", 0.10, 0),
             ("knobs", knobs, "#c9c8d2", 0.35, 0), ("two", two, violet, 0.36, 0), ("handle", handle, "#1a1a1e", 0.4, 1), ("feet", feet, "#0e0e10", 0.8, 0)]
