@@ -26,6 +26,9 @@ PRINTS = getattr(console, "PRINTS", [])
 # Der Raum, in dem gesucht wird, und wie viele Dreiecke ein Teil höchstens bekommt.
 BOUNDS = getattr(console, "BOUNDS", ((-1.62, 1.62), (-0.08, 0.86), (-1.32, 1.32)))
 FACES = getattr(console, "FACES", 36000)
+# Klappe oder Schublade: `lid` ist der Raum, der mitgeht, `bay` der Schacht dahinter. Aus den Teilen in `split` wird beides
+# herausgeschnitten, die in `whole` gehen ganz mit, die in `cut` bekommen nur den Schacht. `turn` klappt um die Querachse durch `pivot` (Grad), `slide` fährt nach vorn.
+MOVE = getattr(console, "MOVE", None)
 
 # Aufdrucke: Name, von wo (y oben, z vorn), Mitte, Breite, Höhe, Drehung in Vierteln, dazu Text und Farbe (nur Farbe: der Schriftzug vom Gerät)
 def patch(solid, axis, at, w, h, turn, n=28):
@@ -155,12 +158,36 @@ def split(v, t, n, others, far=0.15, close=0.02):
     return v, t, n
 
 t0 = time.time()
+def swung(p):
+    """Punkte (n, 3) der Klappe, ganz geöffnet."""
+    at = np.array(MOVE.get("pivot", (0, 0, 0)), float)
+    y, z = (p - at)[:, 1], (p - at)[:, 2]
+    a = np.radians(MOVE.get("turn", 0))
+    return np.stack([p[:, 0], at[1] + y * np.cos(a) - z * np.sin(a), at[2] + y * np.sin(a) + z * np.cos(a) + MOVE.get("slide", 0)], -1)
+def apart(parts):
+    """Teilt das Gehäuse in das, was steht, und das, was sich öffnet; das Bewegliche steht am Ende."""
+    lid, bay = MOVE["lid"], MOVE["bay"]
+    stay, go = [], []
+    for name, f, *look in parts:
+        if name in MOVE.get("whole", ()):
+            go.append((name, f, *look))
+        elif name in MOVE.get("split", ()) or name in MOVE.get("cut", ()):
+            stay.append((name, lambda p, f=f: cut(f(p), bay(p), 0.004), *look))
+        else:
+            stay.append((name, f, *look))
+        if name in MOVE.get("split", ()):
+            go.append((name + "-klappe", lambda p, f=f: both(f(p), lid(p), 0.004), *look))
+    return stay + go, len(stay)
 parts = console.parts()
-P, N, C, S, T_ = [], [], [], [], []
+STAY = len(parts)
+if MOVE:
+    from formen import both, cut
+    parts, STAY = apart(parts)
+P, N, C, S, T_, G = [], [], [], [], [], []
 count = 0
 def srgb(c):
     return [int(c[i:i + 2], 16) for i in (1, 3, 5)]
-for name, f, color, rough, grain in parts:
+for i, (name, f, color, rough, grain) in enumerate(parts):
     v, t = mesh(f, STEP)
     v = fit(f, v, STEP)
     v, t = thin(v, t, max(0.2, min(1, FACES / len(t))))
@@ -174,11 +201,12 @@ for name, f, color, rough, grain in parts:
     if (np.einsum("ij,ij->i", face, n[t[:, 0]]) < 0).mean() > 0.5:
         t = t[:, ::-1]
     v, t, n = split(*crisp(f, v, t, n), [g for _, g, *_ in parts if g is not f])
+    G.append(np.full(len(v), i >= STAY))
     P.append(v); N.append(n); T_.append(t + count)
     C.append(np.tile(srgb(color), (len(v), 1))); S.append(np.tile([round(rough * 255), grain * 255], (len(v), 1)))
     count += len(v)
     print("TEIL", name, len(v), len(t), round(time.time() - t0, 1), flush=True)
-P, N, C, S, T_ = (np.concatenate(x) for x in (P, N, C, S, T_))
+P, N, C, S, T_, G = (np.concatenate(x) for x in (P, N, C, S, T_, G))
 
 # ---------- Schatten in den Fugen ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -191,24 +219,36 @@ s.cycles.samples = 48
 w = bpy.data.worlds.new("w")
 s.world = w
 w.light_settings.distance = 0.7
-me = bpy.data.meshes.new(WHAT)
-q = np.stack([P[:, 0], -P[:, 2], P[:, 1]], -1)
-me.from_pydata(q, [], T_.tolist())
-o = bpy.data.objects.new(WHAT, me)
-s.collection.objects.link(o)
 mat = bpy.data.materials.new("m")
 mat.use_nodes = True
-me.materials.append(mat)
-me.shade_smooth()
-me.normals_split_custom_set_from_vertices(np.stack([N[:, 0], -N[:, 2], N[:, 1]], -1))
-layer = me.color_attributes.new("ao", "FLOAT_COLOR", "POINT")
-me.color_attributes.active_color = layer
-o.select_set(True)
-bpy.context.view_layer.objects.active = o
-bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
-ao = np.empty(len(P) * 4, np.float32)
-me.color_attributes["ao"].data.foreach_get("color", ao)
-ao = np.clip(ao.reshape(-1, 4)[:, 0], 0, 1)
+def shade(P, N):
+    me = bpy.data.meshes.new(WHAT)
+    me.from_pydata(np.stack([P[:, 0], -P[:, 2], P[:, 1]], -1), [], T_.tolist())
+    o = bpy.data.objects.new(WHAT, me)
+    s.collection.objects.link(o)
+    me.materials.append(mat)
+    me.shade_smooth()
+    me.normals_split_custom_set_from_vertices(np.stack([N[:, 0], -N[:, 2], N[:, 1]], -1))
+    layer = me.color_attributes.new("ao", "FLOAT_COLOR", "POINT")
+    me.color_attributes.active_color = layer
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+    ao = np.empty(len(P) * 4, np.float32)
+    me.color_attributes["ao"].data.foreach_get("color", ao)
+    return np.clip(ao.reshape(-1, 4)[:, 0], 0, 1), o
+ao, o = shade(P, N)
+if MOVE:
+    # Was erst offen zu sehen ist, bekommt auch den Schatten von dort.
+    bpy.data.objects.remove(o)
+    at = P.copy()
+    at[G] = swung(P[G])
+    n = N.copy()
+    n[G] = swung(P[G] + N[G]) - at[G]
+    wide, o = shade(at, n)
+    inner = np.where(G, N[:, 1] < 0.5 if MOVE.get("turn") else False, MOVE["bay"](P.T) < 0.03)
+    ao = np.where((ao < 0.05) | inner, np.maximum(ao, wide), ao)
 print("AO", ao.min(), ao.mean(), round(time.time() - t0, 1), flush=True)
 
 # Neben einer Fuge liegen oft lange flache Dreiecke; ohne das hier zöge sich der Schatten der Fuge als Zacke hinein.
@@ -224,7 +264,8 @@ used = np.unique(T_)
 index = np.full(len(P), -1)
 index[used] = np.arange(len(used))
 T_ = index[T_]
-P, N, C, S, ao = (x[used] for x in (P, N, C, S, ao))
+P, N, C, S, ao, G = (x[used] for x in (P, N, C, S, ao, G))
+T_ = T_[np.argsort(G[T_[:, 0]], kind="stable")]
 os.makedirs(OUT, exist_ok=True)
 half = float(np.abs(P).max())
 size = [float(P[:, k].max() - P[:, k].min()) for k in range(3)]
@@ -232,9 +273,11 @@ solid = lambda p: np.min([f(p) for _, f, *_ in parts], axis=0)
 prints, blobs = [], []
 for name, axis, at, pw, ph, turn, *ink in PRINTS:
     p, n, uv, t = patch(solid, axis, at, pw, ph, turn)
+    moves = {"moves": True} if MOVE and MOVE["lid"](p.mean(0)[:, None])[0] < 0.01 else {}
     blobs.append(np.concatenate([p, n, uv], 1).astype("<f4").tobytes() + t.astype("<u4").tobytes())
-    prints.append({"name": name, "points": len(p), "faces": len(t), "ratio": pw / ph, **(ink[0] if ink else {})})
-head = json.dumps({"points": len(P), "faces": len(T_), "half": half, "size": size, "prints": prints}).encode()
+    prints.append({"name": name, "points": len(p), "faces": len(t), "ratio": pw / ph, **moves, **(ink[0] if ink else {})})
+move = {"move": {"faces": int(G[T_[:, 0]].sum()), "pivot": MOVE.get("pivot", (0, 0, 0)), "turn": np.radians(MOVE.get("turn", 0)), "slide": MOVE.get("slide", 0)}} if MOVE else {}
+head = json.dumps({"points": len(P), "faces": len(T_), "half": half, "size": size, "prints": prints, **move}).encode()
 head += b" " * (-len(head) % 4)
 raw = [struct.pack("<I", len(head)), head,
        np.concatenate([np.round(P / half * 32767), np.zeros((len(P), 1))], 1).astype("<i2").tobytes(),
@@ -292,6 +335,14 @@ if SHOT:
     far = 0.12 + half / 1.75
     for k, at in (("a", (-3.4 * far, -6.6 * far, 5.0 * far)), ("b", (1.2 * far, -8 * far, 2.2 * far))):
         co.location = at
+        if MOVE and k == "b":
+            q = P.copy()
+            q[G] = swung(P[G])
+            m = N.copy()
+            m[G] = swung(P[G] + N[G]) - q[G]
+            me.vertices.foreach_set("co", np.stack([q[:, 0], -q[:, 2], q[:, 1]], -1).astype(np.float32).ravel())
+            me.normals_split_custom_set_from_vertices(np.stack([m[:, 0], -m[:, 2], m[:, 1]], -1))
+            co.location = at = (2.2 * far, -7 * far, 5.2 * far)
         co.rotation_euler = (Vector((0, 0, size[1] / 2 if KIND == "konsole" else 0)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
         s.render.filepath = SHOT.replace(".png", f"-{k}.png")
         bpy.ops.render.render(write_still=True)

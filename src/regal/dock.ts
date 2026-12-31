@@ -1,13 +1,13 @@
-// Beim Start kommt die Konsole dazu, das Modul steckt sich hinein, und ihre Lampe geht an.
+// Beim Start kommt das Gerät dazu, Modul oder Scheibe wandert hinein, und seine Lampe geht an.
 import * as T from "three";
 
-import { smoother } from "./shape";
+import { DOCK_MS, smoother } from "./shape";
 import type { Media } from "./unfold";
 
 type Three = [number, number, number];
 /** Alles in Maßen des Konsolenmodells: Boden bei 0, vorn ist +z. */
 interface Slot {
-  /** Mitte der Öffnung. */
+  /** Mitte der Öffnung; bei Deckel und Schublade die Stelle, an der die Scheibe liegt. */
   at: Three;
   /** So breit ist das Modul darin, und so tief verschwindet es (Anteil seiner Höhe). */
   wide: number;
@@ -16,6 +16,12 @@ interface Slot {
   lean?: number;
   /** Kommt flach von vorn statt aufrecht von oben. */
   flat?: boolean;
+  /** Wird unter den Deckel oder auf die Schublade gelegt; die fährt so weit heraus. */
+  laid?: boolean;
+  slide?: number;
+  /** Sonst eine eigene Lage und Richtung nach außen. */
+  pose?: T.Quaternion;
+  way?: T.Vector3;
   /** Kleiner als sonst, damit alles im Bild bleibt. */
   small?: number;
   lamp?: Three;
@@ -24,7 +30,15 @@ interface Slot {
 const LEAN = (12 * Math.PI) / 180;
 /** Ein Punkt auf einem geneigten Handheld: rechts, hoch ab der Mitte, nach vorn; wie `spot` in tools/regal/formen.py. */
 const spot = (high: number, u: number, v: number, w: number): Three => [u, 0.03 + (v + high / 2) * Math.cos(LEAN) + w * Math.sin(LEAN), w * Math.cos(LEAN) - (v + high / 2) * Math.sin(LEAN)];
-const RED = "#ff3a22";
+const [RED, GREEN, AMBER, BLUE] = ["#ff3a22", "#5dff4a", "#ffa02e", "#4a9bff"];
+const X = new T.Vector3(1, 0, 0);
+const Y = new T.Vector3(0, 1, 0);
+const HALF = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI);
+/** Die Wii steht gekippt und gedreht in ihrem Ständer, siehe `world` in tools/regal/konsolen/wii.py. */
+const WII = new T.Quaternion().setFromAxisAngle(Y, (-32 * Math.PI) / 180).multiply(new T.Quaternion().setFromAxisAngle(X, (-7 * Math.PI) / 180));
+const wii = (x: number, y: number, z: number): Three => new T.Vector3(x, y, z).applyQuaternion(WII).add(new T.Vector3(0, 0.3, 0)).toArray();
+/** Hinter dem Bildschirm von DS und 3DS. */
+const BEHIND: Pick<Slot, "at" | "wide" | "deep" | "lean" | "small"> = { small: 0.8, at: [0, 0.8, -0.75], wide: 0.42, deep: 1.05, lean: (22 * Math.PI) / 180 };
 const SLOTS: Record<string, Slot> = {
   n64: { at: [0, 0.66, -0.385], wide: 1.16, deep: 0.3, lamp: [0, 0.165, 0.78], color: RED },
   snes: { at: [0, 0.665, -0.3], wide: 1.16, deep: 0.3, lamp: [0.53, 0.63, 0.92], color: RED },
@@ -33,13 +47,31 @@ const SLOTS: Record<string, Slot> = {
   sega32x: { at: [0, 0.92, -0.46], wide: 0.82, deep: 0.3, small: 0.95, lamp: [0, 0.485, 0.66], color: RED },
   gb: { at: spot(1.48, 0, 0.74, -0.08), wide: 0.62, deep: 0.8, small: 0.88, lean: LEAN, lamp: spot(1.48, -0.315, 0.37, 0.155), color: RED },
   gbc: { at: spot(1.335, 0, 0.667, -0.07), wide: 0.58, deep: 0.8, small: 0.88, lean: LEAN, lamp: spot(1.335, -0.282, 0.37, 0.13), color: RED },
-  gba: { at: spot(0.82, 0, 0.395, -0.05), wide: 0.62, deep: 0.62, lean: LEAN, lamp: spot(0.82, 0.6, 0.215, 0.135), color: "#5dff4a" },
+  gba: { at: spot(0.82, 0, 0.395, -0.05), wide: 0.62, deep: 0.62, lean: LEAN, lamp: spot(0.82, 0.6, 0.215, 0.135), color: GREEN },
   gamegear: { at: spot(1.12, 0, 0.555, -0.09), wide: 0.66, deep: 0.7, lean: LEAN, lamp: spot(1.12, -0.44, 0.4, 0.18), color: RED },
   dos: { at: [0.65, 0.335, 0.352], wide: 0.5, deep: 0.86, flat: true, lamp: [0.42, 0.17, 0.36], color: RED },
+  nes: { at: [-0.42, 0.63, 0.9], small: 0.9, wide: 1.3, deep: 1.05, flat: true, lamp: [-1.185, 0.262, 0.93], color: RED },
+  psx: { at: [0, 0.285, 0.02], wide: 1.2, deep: 1, laid: true, lamp: [-0.98, 0.505, 0.66], color: GREEN },
+  saturn: { at: [0, 0.415, -0.02], wide: 1.2, deep: 1, laid: true, lamp: [0.7, 0.63, 0.86], color: GREEN },
+  dreamcast: { at: [0, 0.455, -0.16], wide: 1.2, deep: 1, laid: true, lamp: [0, 0.65, 0.5], color: AMBER },
+  gc: { at: [0, 0.835, -0.08], wide: 0.82, deep: 1, laid: true, small: 0.8, lamp: [0, 1.065, 0.66], color: AMBER },
+  segacd: { at: [1.05, 0.435, -0.17], wide: 0.94, deep: 1, laid: true, lamp: [0.6, 0.33, 0.99], color: RED },
+  ps2: { at: [0.375, 0.545, 0.2], wide: 1.18, deep: 1, laid: true, slide: 1.24, lamp: [1.32, 0.661, 0.92], color: GREEN },
+  "3do": { at: [-0.02, 0.53, 0.38], wide: 1.18, deep: 1, laid: true, slide: 1.24, lamp: [0.72, 0.325, 1.06], color: AMBER },
+  pc: { at: [0, 2.075, 0.4], wide: 1.18, deep: 1, laid: true, slide: 1.2, small: 0.95, lamp: [0.62, 2.39, 0.86], color: BLUE },
+  bluray: { at: [-0.42, 0.35, 0.27], wide: 1.18, deep: 1, laid: true, slide: 1.2, lamp: [-1.32, 0.135, 0.92], color: BLUE },
+  wii: { at: wii(0.082, 0.8, 0.98), small: 0.9, wide: 1.08, deep: 1.05, pose: WII.clone().multiply(new T.Quaternion().setFromAxisAngle(Y, Math.PI / 2)), way: new T.Vector3(0, 0, 1).applyQuaternion(WII), lamp: wii(-0.185, 1.385, 1.03), color: GREEN },
+  wiiu: { at: [1.13, 0.355, 0.45], wide: 0.82, deep: 1.05, flat: true, lamp: [0.7, 0.2, 0.45], color: BLUE },
+  ps3: { at: [1.02, 0.468, 1.31], wide: 0.98, deep: 1.05, flat: true, lamp: [1.48, 0.345, 1.29], color: BLUE },
+  psp: { at: spot(0.74, 0, 0.36, -0.03), wide: 0.62, deep: 1.05, lean: LEAN, lamp: spot(0.74, 0.8, 0.02, 0.1), color: GREEN },
+  switch: { at: spot(1.02, 0.55, 0.5, 0), wide: 0.3, deep: 1.05, lean: LEAN },
+  switch2: { at: spot(1.16, 0.6, 0.57, 0), wide: 0.3, deep: 1.05, lean: LEAN },
+  nds: { ...BEHIND, lamp: [0.6, 0.13, -0.22], color: GREEN },
+  n3ds: { ...BEHIND, lamp: [0.6, 0.13, 0.31], color: BLUE },
 };
 
-export interface Device { group: T.Group; ready: Promise<Three>; lit: (k: number) => void; dispose: () => void }
-export interface Dock { /** `t`: Sekunden seit dem Start. */ step: (t: number) => void; dispose: () => void }
+export interface Device { group: T.Group; ready: Promise<Three>; lit: (k: number) => void; open?: (k: number) => void; dispose: () => void }
+export interface Dock { /** `t`: Sekunden seit dem Start. */ step: (t: number) => void; /** Bis alles steht, in Sekunden. */ long: number; dispose: () => void }
 
 /** `middle`: wo die Konsole steht, `room`: wie breit es dort ist; `mediaOf` wird aus seiner jetzigen Lage geholt. */
 export function createDock(root: T.Group, player: string, device: Device, mediaOf: () => Media | undefined, tall: number, middle: number, room: number, spark: T.Texture): Dock {
@@ -58,11 +90,20 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
   const [way, over, into] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
   const turned = new T.Quaternion();
   const tip = new T.Quaternion();
-  const X = new T.Vector3(1, 0, 0);
+  // Mit Klappe oder Schublade dauert es etwas länger: Sie muss danach wieder zu.
+  const hatch = DOCK_MS[player] > 2000;
+  const slide = slot.slide ?? 0;
+  /** Was vorn herauskommt oder hineingeht, braucht Platz über dem Bildrand. */
+  const reach = slide ? slide * 0.85 : slot.flat && player !== "dos" ? 0.5 : 0;
+  const along = new T.Vector3();
   return {
+    long: DOCK_MS[player] / 1000 + 0.45,
     step(t) {
       const m = mediaOf();
-      if (m) m.object.scale.setScalar(m.scale);
+      if (m) {
+        m.object.scale.setScalar(m.scale);
+        m.object.visible = true;
+      }
       group.visible = t > 0 && !!size && !!m;
       if (!group.visible || !size || !m) return;
       const media = m.object;
@@ -70,20 +111,28 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       const [w, h, d] = size;
       // Auch tiefe Konsolen bleiben ganz im Bild, mit Platz für das Modul darüber.
       const k = Math.min(Math.min(2, room * 0.97) / (w * 0.9 + d * 0.55), 1.45 / w, 1.2 / h) * (slot.small ?? 1);
-      const tilt = slot.flat ? 0.3 : 0.42;
+      const tilt = slide ? 0.34 : slot.flat || slot.pose ? 0.3 : slot.laid ? 0.5 : 0.42;
       const come = smoother(0, 0.75, t);
       group.scale.setScalar(k);
-      group.rotation.set(tilt, -0.5 + 0.22 * come, 0);
-      group.position.set(middle, Math.max(-tall / 2, -0.78) + 0.03 + (Math.sin(tilt) * d * k) / 2 - 2.6 * (1 - come), 0.85 + (d * k) / 2);
+      // Was von vorn hineinkommt, soll auch von vorn zu sehen sein.
+      group.rotation.set(tilt, -0.5 + (slide || slot.flat ? 0.66 : slot.pose ? 0.5 : 0.22) * come, 0);
+      group.position.set(middle, Math.max(-tall / 2, -0.78) + 0.03 + Math.sin(tilt) * (d / 2 + reach) * k - 2.6 * (1 - come), 0.85 + (d * k) / 2);
       group.updateMatrix();
       device.lit(0.55 + 0.45 * come);
       // Erst über die Öffnung, dann hinein.
       const high = m.high * shrink;
+      const out = hatch ? smoother(0.4, 0.85, t) - smoother(1.5, 1.95, t) : 0;
+      device.open?.(out);
       way.set(0, Math.cos(slot.lean ?? 0), -Math.sin(slot.lean ?? 0));
       if (slot.flat) way.set(0, 0, 1);
-      over.set(...slot.at).addScaledVector(way, high * 0.5 + (slot.lean ? 0.12 : 0.28)).applyMatrix4(group.matrix);
-      into.set(...slot.at).addScaledVector(way, high * (0.5 - slot.deep)).applyMatrix4(group.matrix);
-      tip.setFromAxisAngle(X, slot.flat ? -Math.PI / 2 : -(slot.lean ?? 0));
+      if (slot.way) way.copy(slot.way);
+      along.set(0, 0, slide * out).add(over.set(...slot.at));
+      over.copy(along).addScaledVector(way, slot.laid ? 0.5 : high * 0.5 + (slot.lean ? 0.12 : 0.28)).applyMatrix4(group.matrix);
+      into.copy(along).addScaledVector(way, slot.laid ? 0 : high * (0.5 - slot.deep)).applyMatrix4(group.matrix);
+      if (slot.pose) tip.copy(slot.pose);
+      else tip.setFromAxisAngle(X, slot.flat || slot.laid ? -Math.PI / 2 : -(slot.lean ?? 0));
+      // Die Kontakte gehen voran.
+      if (slot.flat) tip.multiply(HALF);
       turned.copy(group.quaternion).multiply(tip);
       const fly = smoother(0.1, 0.95, t);
       const push = smoother(1.02, 1.36, t);
@@ -91,9 +140,11 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       media.position.z += 0.35 * Math.sin(Math.PI * fly);
       media.quaternion.slerp(turned, fly);
       media.scale.setScalar(m.scale + (shrink * k - m.scale) * fly);
+      // Was ganz verschwindet, soll nirgends durchscheinen.
+      if (slot.deep >= 1 && push === 1 && !out) media.visible = false;
       // Beim Einrasten gibt die Konsole ein wenig nach.
       group.position.y -= 0.03 * Math.sin(Math.PI * smoother(1.24, 1.5, t));
-      lamp.material.opacity = slot.lamp ? smoother(1.42, 1.52, t) : 0;
+      lamp.material.opacity = slot.lamp ? smoother(0, 0.1, t - (hatch ? 1.95 : 1.42)) : 0;
     },
     dispose() {
       group.removeFromParent();

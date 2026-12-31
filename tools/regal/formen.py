@@ -81,3 +81,20 @@ def poly(x, y, pts):
 def ring(q, w):
     """Schmaler Streifen entlang eines Umrisses."""
     return np.abs(q) - w
+def well(x0, z0, floor, r):
+    """Grund eines Laufwerks von oben: ein Teller mit dem Dorn für die Scheibe."""
+    def f(p):
+        x, y, z = p
+        q = hyp(x - x0, z - z0)
+        d = both(q - r - 0.02, slab(y, floor - 0.06, floor + 0.012), 0.004)
+        d = cut(d, both(q - r, floor - 0.012 - y), 0.004)
+        return least(d, both(q - 0.17, slab(y, floor - 0.03, floor + 0.012), 0.006), both(q - 0.065, slab(y, floor - 0.03, floor + 0.05), 0.012))
+    return f
+def drawer(x, y, z, at, r=0.61):
+    """Schublade mit runder Mulde; at: Mitte der Scheibe von oben gesehen."""
+    def f(p):
+        d = both(both(slab(p[0], *x), slab(p[2], *z), 0.02), slab(p[1], *y), 0.006)
+        q = hyp(p[0] - at[0], p[2] - at[1])
+        d = cut(d, both(q - r, y[1] - 0.016 - p[1]), 0.004)
+        return cut(d, q - 0.12, 0.004)
+    return f

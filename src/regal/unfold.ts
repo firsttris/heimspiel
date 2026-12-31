@@ -34,6 +34,8 @@ export interface Cartridge {
   lit: (k: number) => void;
   /** Das Cover ist erst jetzt angekommen. */
   refresh: () => void;
+  /** Klappe oder Schublade: 0 zu, 1 offen. */
+  open?: (k: number) => void;
   dispose: () => void;
 }
 /** Höhe zu Breite der gerechneten Schalen. */
@@ -150,22 +152,29 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   // Die Scheibe: unten der Druck, der sich dreht, darüber der Glanz, der stehen bleibt.
   const r = (0.6 * d) / 1.32;
   const rings = small || cartridge ? [] : [new T.RingGeometry(r * PRINT, r * 0.985, 128), new T.RingGeometry(r * HOLE, r, 128)];
-  const [plate]: (T.Mesh | undefined)[] = small ? [flat(group, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)] : rings.map((ring, i) => {
+  /** Scheibe oder Spielkarte; so lässt sie sich auch herausnehmen. */
+  const loose = new T.Group();
+  if (!cartridge) group.add(loose);
+  const [plate]: (T.Mesh | undefined)[] = small ? [flat(loose, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)] : rings.map((ring, i) => {
     const o = new T.Mesh(ring, i ? glared : printed);
-    o.position.z = 0.014 + i * 0.002;
+    o.position.z = i * 0.002;
     o.renderOrder = 8 + i;
-    group.add(o);
+    loose.add(o);
     return o;
   });
-  if (small && plate) plate.position.y = SLOT.y * tall;
+  if (small && plate) plate.position.set(0, 0, 0);
   /** Das Modul liegt im Schacht, zur Hälfte versenkt. */
   const lay = (out: number) => {
     cartridge?.group.position.set(0, BED.y * tall + 0.1 * out, 0.045 + 0.3 * out);
     cartridge?.group.rotation.set(0, 0, 0);
+    loose.rotation.set(0, 0, 0);
+    if (small) loose.position.set(0, SLOT.y * tall + 0.2 * out * tall, 0.012 + 0.22 * out);
+    else loose.position.set(0, 0, 0.014);
   };
   let media: Media | undefined;
-  if (cartridge) {
-    lay(0);
+  lay(0);
+  if (!cartridge) media = small ? { object: loose, wide: SLOT.w * d, high: SLOT.h * tall, scale: 1 } : { object: loose, wide: 2 * r, high: 2 * r, scale: 1 };
+  else {
     group.add(cartridge.group);
     void cartridge.ready.then(([wide, high]) => {
       const scale = (BED.w * d * 0.985) / wide;
@@ -201,7 +210,6 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
     spin(by, out) {
       turned += by;
       lay(out);
-      if (small && plate) plate.position.set(0, SLOT.y * tall + 0.2 * out * tall, 0.012 + 0.22 * out);
     },
     dispose() {
       gone = true;

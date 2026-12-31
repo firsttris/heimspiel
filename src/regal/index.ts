@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
 import { createDock } from "./dock";
-import { BOARD, CLEAR, DOCKED, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing } from "./shape";
+import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
@@ -676,14 +676,32 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const owned: { dispose: () => void }[] = [];
     let gone = false;
     let paint = () => {};
+    let swingOpen = (_: number) => {};
     const ready = model(file).then((m) => {
       if (gone || closed) return m.size;
       const skin = plastic3d(light, (grained ??= grainMap()), m.half, glow, bumps);
-      const body = new T.Mesh(m.body, skin);
-      body.scale.setScalar(m.half);
-      body.renderOrder = 9;
+      const solid = (shape: T.BufferGeometry, to: T.Object3D) => {
+        const o = new T.Mesh(shape, skin);
+        o.scale.setScalar(m.half);
+        o.renderOrder = 9;
+        to.add(o);
+      };
       owned.push(skin);
-      group.add(body);
+      const flap = new T.Group();
+      if (m.hatch) {
+        const { pivot, turn, slide } = m.hatch;
+        const hinge = new T.Group();
+        hinge.position.set(...pivot);
+        flap.position.set(-pivot[0], -pivot[1], -pivot[2]);
+        hinge.add(flap);
+        group.add(hinge);
+        solid(m.hatch.still, group);
+        solid(m.hatch.flap, flap);
+        swingOpen = (k) => {
+          hinge.rotation.x = turn * k;
+          hinge.position.z = pivot[2] + slide * k;
+        };
+      } else solid(m.body, group);
       const jobs = m.prints.flatMap((p) => {
         const wide = p.name === "label" || p.name === "logo" ? px : 256;
         const g = context(wide, Math.round(wide / p.ratio));
@@ -692,7 +710,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         const ink = new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.34, envMap: light.studio, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
         const o = new T.Mesh(p.shape, ink);
         o.renderOrder = 10;
-        group.add(o);
+        (p.moves ? flap : group).add(o);
         inks.push(ink);
         owned.push(map, ink);
         const draw = painter(p, g);
@@ -711,6 +729,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         for (const m of inks) m.color.setScalar(k);
       },
       refresh: () => paint(),
+      open: (k) => swingOpen(k),
       dispose() {
         gone = true;
         group.removeFromParent();
@@ -817,9 +836,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function unfolded(x: Item, tall: number, parts: Parts, cover: () => Picture | undefined) {
     const kit = { plane, context, colored, inside, module, wake, fibers: fibers.canvas };
     const made = x.case.card ? unpack(kit, x, tall, parts.prints, parts.body, cover) : unfold(kit, x, tall, parts.prints[0], parts.body, parts.label, cover, () => still);
-    const { model: player, logo } = x.player ?? {};
-    if (!player || !made.media || !x.case.module || !DOCKED.includes(player)) return made;
-    const dock = createDock(made.group, player, device(player, logo), made.media, tall, x.case.card ? 0.08 - 0.21 * x.case.depth : -0.35 * x.case.depth, made.across, spark());
+    const player = playerOf(x);
+    if (!player || !made.media) return made;
+    const dock = createDock(made.group, player, device(player, x.player?.logo), made.media, tall, x.case.card ? 0.08 - 0.21 * x.case.depth : -0.35 * x.case.depth, made.across, spark());
     const { dispose } = made;
     return Object.assign(made, { dock, dispose: () => (dock.dispose(), dispose()) });
   }

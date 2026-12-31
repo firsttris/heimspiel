@@ -6,6 +6,12 @@ PRINTS = [("logo", "y", (0.0, 0.30), 0.30, 0.24, 0, {"color": "#3a3a40"}), ("mak
           ("power", "y", (-0.98, 0.42), 0.13, 0.034, 0, {"text": "POWER", "color": "#4f9f8c"}), ("reset", "y", (-0.98, 0.06), 0.09, 0.026, 0, {"text": "RESET", "color": "#5f6f9c"}),
           ("open", "y", (0.98, 0.46), 0.12, 0.034, 0, {"text": "OPEN", "color": "#5f7fa8"}), ("one", "z", (-0.33, 0.445), 0.04, 0.045, 0, {"text": "1", "color": "#4a4a50"}), ("two", "z", (0.33, 0.445), 0.04, 0.045, 0, {"text": "2", "color": "#4a4a50"})]
 
+def plan(x, z):
+    """Der Deckel von oben: vorn rund, hinten gerade bis ans Scharnier."""
+    return least(hyp(x, z - 0.02) - 0.655, both(np.abs(x) - 0.62, slab(z, -0.93, 0.0)))
+MOVE = {"pivot": (0, 0.44, -0.90), "turn": -62, "cut": ("shell",), "whole": ("cover",),
+        "lid": lambda p: both(plan(p[0], p[2]) + 0.004, 0.40 - p[1]), "bay": lambda p: both(plan(p[0], p[2]) - 0.004, np.maximum(0.25 - p[1], np.minimum(-0.86 - p[2], 0.395 - p[1])))}
+
 def parts():
     lid = lambda x, z: hyp(x, z - 0.02) - 0.66
     def shell(p):
@@ -28,7 +34,7 @@ def parts():
         r = hyp(x, z - 0.02)
         disc = both(r - 0.65, y - TOP - 0.035 + 0.05 * ss(0.2, 0.66, r) ** 2, 0.022)
         tail = both(both(np.abs(x) - 0.615, slab(z, -0.925, 0.0)), y - TOP + 0.004, 0.012)
-        d = both(np.minimum(disc, tail), 0.40 - y)
+        d = both(np.minimum(disc, tail), 0.403 - y, 0.006)
         # Mulde vorn zum Anheben
         return groove(d, np.where(z < -0.3, np.abs(r - 0.655), 1), 0.004, 0.012)
     def knobs(p):
@@ -62,5 +68,5 @@ def parts():
         x, y, z = p
         return rise(hyp(np.abs(x) - 1.12, np.abs(z) - 0.72) - 0.09, y, 0, 0.07, 0.008)
     grey = "#a5a4a8"
-    return [("shell", shell, grey, 0.5, 1), ("cover", cover, grey, 0.48, 1), ("knobs", knobs, "#9c9ba0", 0.42, 1), ("bays", bays, "#96959a", 0.5, 0),
+    return [("well", well(0.0, 0.02, 0.25, 0.635), "#6f6e73", 0.5, 0), ("shell", shell, grey, 0.5, 1), ("cover", cover, grey, 0.48, 1), ("knobs", knobs, "#9c9ba0", 0.42, 1), ("bays", bays, "#96959a", 0.5, 0),
             ("plugs", plugs, "#57575c", 0.45, 0), ("lamp", lamp, "#2f6e3a", 0.2, 0), ("feet", feet, "#3a3a3e", 0.8, 0)]

@@ -2,6 +2,14 @@ from formen import *
 
 PRINTS = [("logo", "y", (0.08, 0.0), 1.24, 0.213, 1), ("power", "z", (1.32, 0.661), 0.055, 0.055, 1), ("eject", "z", (1.32, 0.365), 0.085, 0.085, 1)]
 
+# Die Schublade: drei Rippen breit zwischen den beiden Fugen im Laufwerk
+def front(p):
+    return both(slab(p[0], -0.262, 1.012), slab(p[1], 0.452, 0.625))
+def tongue(p):
+    return both(slab(p[0], -0.23, 0.98), slab(p[1], 0.50, 0.545))
+MOVE = {"slide": 1.24, "split": ("shell",), "whole": ("tray",),
+        "lid": lambda p: both(front(p), 0.80 - p[2]), "bay": lambda p: both(both(slab(p[0], -0.27, 1.02), slab(p[1], 0.447, 0.630)), -0.55 - p[2])}
+
 def parts():
     black = "#29292d"
     FIN, PITCH, LOW = 0.047, 0.0868, 0.298
@@ -66,5 +74,5 @@ def parts():
     def feet(p):
         x, y, z = p
         return both(rect(np.abs(x + 0.19) - 1.1, np.abs(z + 0.05) - 0.62, 0.09, 0.05, 0.05), slab(y, 0, 0.04), 0.008)
-    return [("shell", shell, black, 0.42, 1), ("lower", lower, "#242428", 0.5, 1), ("tail", tail, black, 0.45, 1), ("cards", cards, "#1b1b1e", 0.35, 0),
+    return [("tray", drawer((-0.225, 0.975), (0.505, 0.540), (-0.42, 0.82), (0.375, 0.20)), "#1c1c1f", 0.4, 0), ("shell", shell, black, 0.42, 1), ("lower", lower, "#242428", 0.5, 1), ("tail", tail, black, 0.45, 1), ("cards", cards, "#1b1b1e", 0.35, 0),
             ("keys", keys, "#202024", 0.28, 0), ("sockets", sockets, "#26379c", 0.4, 0), ("holes", holes, "#08080a", 0.5, 0), ("feet", feet, "#0c0c0d", 0.8, 0)]

@@ -20,7 +20,6 @@ const LEAN = -0.07;
 /** So schnell dreht sich die Scheibe höchstens. */
 const SPEED = 9;
 /** Danach bewegt sich beim Einlegen nichts mehr. */
-const DOCKED_S = 2.2;
 interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; wait: number; z: number; turning: number; playing: boolean; /** Seit wann es startet; danach läuft es zurück. */ docking: number }
 export interface Stage { step: (selected: number, dt: number) => boolean; /** `wait`: erst nach so vielen Sekunden. */ unfold: (i: number, x: number, z: number, page?: Page, wait?: number) => void; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; /** Die Hüllen kommen angeflogen, statt schon dazustehen. */ arrive: () => void; /** 1: Alle sind in der Luft und werfen keinen Schatten auf das Brett. */ aloft: (k: number) => void; dispose: () => void; boxes: Box[] }
 
@@ -136,11 +135,11 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         // Die Scheibe läuft an, wenn eine Folge startet.
         o.turning += ((o.playing ? SPEED : 0) - o.turning) * Math.min(1, dt * 2);
         const { dock } = o.model;
-        o.docking = o.playing ? Math.min(DOCKED_S, o.docking + dt) : Math.max(0, Math.min(1.5, o.docking) - 1.6 * dt);
+        o.docking = o.playing ? Math.min(dock?.long ?? 0, o.docking + dt) : Math.max(0, Math.min((dock?.long ?? 0) - 0.7, o.docking) - 1.6 * dt);
         o.model.spin(o.turning * dt, dock ? 0 : o.turning / SPEED);
         o.model.set(clamp(o.p, 0, 1));
         dock?.step(o.docking);
-        if (dock && o.docking > 0 && o.docking < DOCKED_S) busy = true;
+        if (dock && o.docking > 0 && o.docking < dock.long) busy = true;
         if (Math.abs(o.p - (o.wanted ? 1 : 0)) > 0.0008 || Math.abs(o.vp) > 0.002 || o.turning > 0.01) busy = true;
         else if (!o.wanted) scrap();
       }

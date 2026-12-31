@@ -6,6 +6,11 @@ C, UP = -0.62, 0.22
 PRINTS = [("logo", "y", (1.05, -0.72), 0.58, 0.11, 0, {"color": "#d5d6da"}), ("disc", "y", (0.72, 0.15), 0.16, 0.05, 0, {"text": "DISC", "color": "#8f9095"}),
           ("access", "z", (0.72, 0.33), 0.14, 0.032, 0, {"text": "ACCESS", "color": "#a9aab0"}), ("sega", "y", (C, 0.42), 0.26, 0.075, 0, {"text": "SEGA", "color": "#d5d6da"})]
 
+def plan(x, z):
+    return np.where(z > -0.1, rect(x - 1.05, z + 0.17, 0.51, 0.68, 0.40), rect(x - 1.05, z + 0.17, 0.51, 0.68, 0.10))
+MOVE = {"pivot": (1.05, 0.59, -0.82), "turn": -62, "split": ("drive",), "whole": ("grip",),
+        "lid": lambda p: both(plan(p[0], p[2]) + 0.004, 0.545 - p[1]), "bay": lambda p: both(plan(p[0], p[2]), 0.40 - p[1])}
+
 def parts():
     def plan(x, z, g=0.0):
         """Rechts vorn ein großer Bogen."""
@@ -41,4 +46,4 @@ def parts():
         x, y, z = p
         return rise(rect(x - 0.60, y - 0.33, 0.022, 0.012, 0.004), z, 0.7, 0.99, 0.002)
     black = "#1e1f22"
-    return [("tray", tray, black, 0.42, 1), ("drive", drive, "#232428", 0.24, 0), ("grip", grip, "#141517", 0.18, 0), *md2(C, UP, 1.0)]
+    return [("well", well(1.05, -0.17, 0.40, 0.49), "#17181a", 0.45, 0), ("tray", tray, black, 0.42, 1), ("drive", drive, "#232428", 0.24, 0), ("grip", grip, "#141517", 0.18, 0), *md2(C, UP, 1.0)]

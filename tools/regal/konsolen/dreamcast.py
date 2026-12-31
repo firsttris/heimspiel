@@ -8,6 +8,11 @@ PRINTS = [("logo", "y", (0.0, -0.20), 0.42, 0.34, 0, {"color": "#d8692c"}), ("a"
           ("c", "z", (0.17, 0.355), 0.03, 0.03, 0, {"text": "C", "color": "#9a9a9c"}), ("d", "z", (0.51, 0.355), 0.03, 0.03, 0, {"text": "D", "color": "#9a9a9c"}),
           ("power", "y", (-0.76, 0.70), 0.10, 0.028, 0, {"text": "POWER", "color": "#b4b4b6"}), ("open", "y", (0.76, 0.70), 0.09, 0.028, 0, {"text": "OPEN", "color": "#b4b4b6"})]
 
+def plan(x, z):
+    return hyp(x, z + 0.16) - 0.66
+MOVE = {"pivot": (0, 0.66, -0.80), "turn": -62, "split": ("shell",),
+        "lid": lambda p: both(plan(p[0], p[2]) + 0.004, roof(p[0], p[2]) - 0.06 - p[1]), "bay": lambda p: both(plan(p[0], p[2]), 0.42 - p[1])}
+
 def parts():
     lid = lambda x, z: hyp(x, z + 0.16) - 0.66
     tri = lambda x, z: poly(x, z, [(-0.17, 0.40), (0.17, 0.40), (0.0, 0.70)])
@@ -58,5 +63,5 @@ def parts():
         x, y, z = p
         return rise(hyp(np.abs(x) - 0.65, np.abs(z) - 0.70) - 0.08, y, 0, 0.05, 0.008)
     white = "#dcdcda"
-    return [("shell", shell, white, 0.45, 1), ("wedge", wedge, "#c9c9c9", 0.4, 0), ("knobs", knobs, "#d3d3d2", 0.35, 0), ("panel", panel, "#d2d2d0", 0.42, 0),
+    return [("well", well(0.0, -0.16, 0.42, 0.63), "#a9a9a8", 0.45, 0), ("shell", shell, white, 0.45, 1), ("wedge", wedge, "#c9c9c9", 0.4, 0), ("knobs", knobs, "#d3d3d2", 0.35, 0), ("panel", panel, "#d2d2d0", 0.42, 0),
             ("ports", ports, "#1b1b1d", 0.4, 0), ("feet", feet, "#4a4a4c", 0.8, 0)]
