@@ -75,7 +75,6 @@ export const MEDIATHEK_CHANNELS = [
   { id: "ORF", label: "ORF" },
   { id: "SRF", label: "SRF" },
 ] as const;
-export type MediaSub = (typeof MEDIATHEK_CHANNELS)[number]["id"];
 
 let shows: Show[] = [];
 let watching: MediathekItem[] = [];
@@ -85,6 +84,9 @@ let stands: MediathekStand[] = [];
 let channel = "";
 /** Unser eigener Bilderdienst; er sucht das Vorschaubild auf der Seite des Senders. */
 let base = "";
+export const mediathekBase = async () => (base ||= await api.base());
+/** Was von MediathekViewWeb kommt, hat nur einen Pfad zu unserem Bilderdienst. */
+export const picture = (url: string) => (url.startsWith("/") ? (base ? base + url : "") : url);
 let error: string | undefined;
 let waiting = true;
 let reqSeq = 0;

@@ -24,6 +24,8 @@ import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
 import { musicOn, setMusicOn } from "./musik";
+import { SENDUNG_ROUTE, startRubriken, stopRubriken } from "./rubriken";
+import { SendungPage } from "./SendungPage";
 import { MEDIATHEK_ROUTE, REIHE_ROUTE, startMediathek, stopMediathek } from "./mediathek";
 import { REIHE_STREMIO_ROUTE, STREMIO_ROUTE, setupStremio, startStremio, stopStremio } from "./stremio";
 import { watchLaunchers } from "./steam";
@@ -45,7 +47,7 @@ const PATCHES: [string, Patch][] = [
   ["/apprunning", (props) => ({ ...props, children: loadingScreen(props.children as ReactNode) })],
 ];
 const StremioFilmPage = () => <FilmPage stremio />;
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [REIHE_STREMIO_ROUTE, StremioReihePage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage]] as const;
+const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [REIHE_STREMIO_ROUTE, StremioReihePage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage], [SENDUNG_ROUTE, SendungPage]] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 
@@ -198,6 +200,7 @@ export default definePlugin(() => {
   startFilme();
   startTv();
   startMediathek();
+  startRubriken();
   startStremio();
   startApps();
   startFps();
@@ -213,6 +216,7 @@ export default definePlugin(() => {
       stopRegal();
       stopTv();
       stopMediathek();
+      stopRubriken();
       stopStremio();
       stopApps();
       stopFps();

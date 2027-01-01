@@ -25,6 +25,9 @@ function rank(name: string, wanted: string): number | undefined {
   return w.length > 2 && n.includes(w) ? 2 : undefined;
 }
 
+/** Aus der Mediathek heraus wird nur dort gesucht, dafür bei allen Sendern. */
+export const searchPlace: { media?: boolean } = {};
+
 export interface Hits {
   text: string;
   apps: App[];
@@ -79,6 +82,11 @@ export function remember(text: string) {
 export const field = {
   get: (): string => searchstore.GetSearchText().Value,
   set: (text: string) => searchstore.SetSearchText(text),
+  /** Öffnet die Suche mit Cursor im Feld und der Bildschirmtastatur. */
+  open() {
+    Navigation.Navigate("/search");
+    window.setTimeout(() => (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.HeaderStore?.ActivateSearchBox?.(), 150);
+  },
   onChange(cb: () => void): () => void {
     const sub = searchstore.GetSearchText().Subscribe(cb);
     return () => sub?.Unsubscribe?.();
