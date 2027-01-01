@@ -30,6 +30,9 @@ export interface Rom {
   name: string;
   favorite?: boolean;
   last?: number;
+  /** In Prozent. */
+  rating?: number;
+  year?: string;
 }
 interface RomDetails {
   text: string;
@@ -264,7 +267,7 @@ export function romApp(r: Rom, note?: string, mixed = false): App {
     shelf: () => {
       const c = consoles.find((x) => x.id === r.system);
       const player = { model: MODELS[r.system], logo: c?.art ? `${base}/schrift/${c.art}` : undefined };
-      return { player, case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], facts: note ? [note] : [] };
+      return { player, case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], rating: r.rating ? String(r.rating) : undefined, year: r.year, facts: note ? [note] : [] };
     },
     direct: false,
     open: () => {
@@ -357,6 +360,14 @@ export async function infoFromConsole(name: string): Promise<Info | undefined> {
   if (!base) base = await api.base();
   const { info } = await romInfo(rom);
   return { ...info, emulator: undefined, hero: media("fanart", rom), notes: [`Angaben von der Fassung für ${rom.console}`] };
+}
+
+/** Bewertung und Jahr der Konsolenfassung. */
+export async function printFromConsole(name: string): Promise<{ rating?: number; year?: string } | undefined> {
+  const { result: rom } = await api.same(name);
+  if (!rom) return undefined;
+  const { result: d } = await api.details(rom.system, rom.path);
+  return d && { rating: d.rating ? Math.round(d.rating * 100) : undefined, year: d.release ? d.release.slice(0, 4) : undefined };
 }
 
 export async function launchRom(r: Rom) {

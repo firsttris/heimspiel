@@ -322,6 +322,14 @@ class Konsolen:
             last = max(stamp(text("lastplayed")), (played.get(key) or {}).get("last", 0))
             if last:
                 entry["last"] = last
+            try:
+                rating = round(float(text("rating") or 0) * 100)
+            except ValueError:
+                rating = 0
+            if 0 < rating <= 100:
+                entry["rating"] = rating
+            if re.match(r"(19|20)\d\d", released := text("releasedate") or ""):
+                entry["year"] = released[:4]
             out.append(entry)
         return out
 

@@ -37,10 +37,11 @@ export interface Item {
   case: Case;
   /** Bestimmt die Schrift auf dem Rücken. */
   genre?: string;
-  /** Kleingedrucktes auf dem Rücken, von unten nach oben: Jahr, Qualität, „Staffel 1–4“ … */
+  /** Kleingedrucktes über dem Feld mit der Bewertung: Staffeln oder Fassung. */
   facts?: string[];
-  /** Bewertung auf dem Rücken, etwa „7,4“. */
+  /** Bewertung auf dem Rücken: bei Spielen in Prozent, bei Filmen und Serien etwa „7,4“. */
   rating?: string;
+  year?: string;
   /** Die Konsole, in die es beim Start wandert. */
   player?: Pick<Exhibit, "model" | "logo">;
   /** Steht groß auf dem Cover, etwa „Staffel 2“. */

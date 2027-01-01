@@ -8,6 +8,7 @@ import type { StremioSub } from "./stremio";
 import type { MediaSub } from "./mediathek";
 import type { TvSub } from "./tv";
 import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, entryOf, openStoreGame } from "./laufzeit";
+import { printOf, printOfSteam } from "./noten";
 
 export interface App {
   appid: number;
@@ -239,11 +240,14 @@ export function shelfOf(a: App): Shelved | undefined {
   const covers = coverUrls(a);
   // Steam selbst hält nur kleine Cover bereit; ein selbst gewähltes geht vor.
   const chosen = custom("GetCustomVerticalCapsuleURLs", a);
+  const entry = a.store ?? (isShortcut(a) ? entryOf(a.appid) : undefined);
+  const print = entry ? printOf(entry.key) : !isShortcut(a) && !(released && a.review_percentage_with_bombs) ? printOfSteam(a.appid, a.display_name) : undefined;
+  const percent = a.review_percentage_with_bombs || print?.rating;
   return {
-    case: gameCase(a.display_name, a.store?.source ?? (isShortcut(a) ? (entryOf(a.appid)?.source ?? "local") : "steam")),
+    case: gameCase(a.display_name, entry?.source ?? (isShortcut(a) ? "local" : "steam")),
     large: chosen.length ? covers : [...asset(a, "library_600x900_2x.jpg").slice(-1), ...covers],
-    facts: released ? [String(new Date(released * 1000).getFullYear())] : [],
-    rating: a.review_percentage_with_bombs ? `${a.review_percentage_with_bombs}%` : undefined,
+    year: released ? String(new Date(released * 1000).getFullYear()) : print?.year,
+    rating: percent ? String(percent) : undefined,
     genre: TAG_GENRES.find(([id]) => tags.includes(id))?.[1],
   };
 }

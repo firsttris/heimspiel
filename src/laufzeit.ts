@@ -3,6 +3,8 @@ import { callable, toaster } from "@decky/api";
 import { Navigation, Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 
+import { learnPrints } from "./noten";
+
 declare const SteamClient: any;
 declare const appStore: any;
 
@@ -177,6 +179,7 @@ export async function refresh() {
       }
       await syncShortcuts();
       changed();
+      void learnPrints(entries, () => stopped);
     }
   } finally {
     syncing = false;

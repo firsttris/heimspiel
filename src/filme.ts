@@ -334,7 +334,8 @@ function filmShelf(t: Title) {
     ...boxCovers(t),
     genre: t.genres[0],
     case: t.kind === "series" ? seriesCase(t.title, seasons || Math.ceil((t.episodes ?? 0) / 12), t.year, shortSharp(t.quality)) : filmCase(t.title, t.year, shortSharp(t.quality)),
-    facts: [t.year && String(t.year), seasons > 1 ? `1–${seasons}` : t.kind === "movie" && shortSharp(t.quality)].filter((x): x is string => !!x),
+    year: t.year ? String(t.year) : undefined,
+    facts: seasons > 1 ? [`1–${seasons}`] : [],
     rating: t.rating ? t.rating.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : undefined,
   };
 }
