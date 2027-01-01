@@ -54,6 +54,7 @@ interface Props {
   ratio?: number;
   /** Favoriten mit Stern markieren; überflüssig, wo nur Favoriten stehen. */
   stars?: boolean;
+  mixed?: boolean;
   /** Es wird gerade getippt: kein großes Bild, die Treffer stehen über der Bildschirmtastatur. */
   typing?: boolean;
   /** Mit Leiste darüber: B und Hoch führen hinauf. */
@@ -64,7 +65,7 @@ interface Props {
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout: wanted = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, typing, home, board, onBoard }: Props) {
+export function Browse({ apps, gridKey, start, letters, front, layout: wanted = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, mixed, typing, home, board, onBoard }: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
   /** Ohne 3D-Grafik bleibt es beim Raster. */
@@ -156,7 +157,7 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
         ) : apps.length === 0 ? (
           loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
         ) : (
-          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars, home }} passive={typing} start={app?.appid ?? start} onPick={pick} />
+          <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars, mixed, home }} passive={typing} start={app?.appid ?? start} onPick={pick} />
         )}
       </Focusable>
     </div>

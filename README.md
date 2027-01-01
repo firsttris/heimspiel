@@ -6,7 +6,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
 - Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
 - Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Mediathek), darunter die Auswahl daraus
-- Start zeigt unter Zuletzt die letzten 30 Spiele von PC und Konsolen gemeinsam. Auch Favoriten mischt alles
+- Start zeigt unter „Zuletzt gespielt“ die letzten 30 Spiele von PC und Konsolen gemeinsam, daneben „Weiterschauen“ für angefangene Filme und
+  Serien. Auch Favoriten mischt alle Spiele
 - Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam
 - Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
   Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
@@ -34,7 +35,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn (bei vielen Staffeln mit dem Rücken), dahinter das Szenenbild. Filme und Spiele klappen gleich
   in der Hand auf, ohne Schnitt. Rechts liegt die Scheibe (bei Switch, DS und Vita die Spielkarte), links steckt das Heft mit den Folgen oder der Beschreibung, daneben stehen Bewertungen, Trailer und Bilder
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
-- **Zuletzt** und **Weiterschauen** auch als **Brett**: dasselbe Regal aus der Nähe, an der Rückwand hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
+- **Zuletzt gespielt** und **Weiterschauen** auch als **Brett**: dasselbe Regal aus der Nähe, an der Rückwand hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
 - Konsolen als Karussell, **Vitrine** (ein Schrank in 3D, jede Konsole als Modell, nach Hersteller sortiert, die gewählte Konsole kommt nach vorn, mit A fährt die Kamera in ihr Spieleregal und mit B wieder heraus) oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
 - YouTube, Netflix und Prime Video öffnen die Symbole daneben, sobald [Brave](https://flathub.org/apps/com.brave.Browser) da ist
   (`flatpak install --user flathub com.brave.Browser`). Die Seiten laufen bildschirmfüllend in einem eigenen Profil und sind für
