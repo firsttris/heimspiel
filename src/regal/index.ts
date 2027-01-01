@@ -74,8 +74,6 @@ const REST_MS = 420;
 const COVERS_AT_ONCE = 6;
 /** So lange wartet das nächste Brett höchstens auf die Cover des vorigen. */
 const ROW_WAIT_MS = 1500;
-/** So lange nach einem Sprung auf ein anderes Brett kommt die Hülle heraus. */
-const HOP_MS = 320;
 /** Kommen die Schritte schneller, fährt man am Regal entlang: Dann rücken nur einfache Hüllen vor, und die echte kommt, sobald man steht. */
 const STRIDE_MS = 230;
 const MAX_PICTURES = 500;
@@ -1732,7 +1730,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     Object.assign(take(selected), { goal: 0, near: 1 });
     wake();
   }
-  function choose(i: number, down = false) {
+  function choose(i: number) {
     if (returning) land();
     if (cabinet) {
       selected = clamp(i, 0, exhibits.length - 1);
@@ -1749,14 +1747,6 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (board) {
       view.clearTimeout(telling);
       telling = view.setTimeout(hang, TELL_MS);
-    }
-    if (!down) {
-      if (Math.abs(cam.y - goalY()) < PITCH / 2) return pull();
-      // Erst hinfahren: Wer gleich weiterspringt, lädt die großen Cover dazwischen gar nicht erst.
-      passing = false;
-      view.clearTimeout(settle);
-      settle = view.setTimeout(pull, HOP_MS);
-      return wake();
     }
     // Am Ende des Regals gibt es nichts mehr, woran man vorbeifahren könnte.
     if (held.some((h) => h.i === selected && h.goal === 1)) return;
@@ -1782,7 +1772,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     selected = clamp(at, 0, items.length - 1);
     Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
     for (const r of [0, 1, -1].map((d) => items[selected].row + d)) if (rows[r]) detail(mount(r), true);
-    choose(selected);
+    // Wie beim Blättern: Die erste kippt nur an, heraus kommt sie mit A.
+    Object.assign(finger, { at: selected, v: 0 });
+    nudge();
     learn();
     if (board) hang();
   }

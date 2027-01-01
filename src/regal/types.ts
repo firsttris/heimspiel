@@ -105,7 +105,7 @@ export interface Regal {
   /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
   carries(items: Item[], at: number, inside: boolean): boolean;
   /** `down`: Es wird geblättert. Die Hülle steht nur ein Stück vor, damit man die Rücken daneben lesen kann. */
-  choose(index: number, down?: boolean): void;
+  choose(index: number): void;
   /** Holt die vorstehende Hülle ganz heraus; `false`, wenn sie schon draußen ist. */
   pull(): boolean;
   /** Steckt die Hülle wieder zurück. */

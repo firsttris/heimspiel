@@ -6,6 +6,7 @@ import { FaHome } from "react-icons/fa";
 import { ConsolePage, RomPage } from "./ConsolePage";
 import { DetailPage } from "./Detail";
 import { FilmPage } from "./FilmPage";
+import { startFps, stopFps } from "./fps";
 import { Home } from "./Home";
 import { loadingScreen, startLaden } from "./Laden";
 import { MediathekPage } from "./MediathekPage";
@@ -199,6 +200,7 @@ export default definePlugin(() => {
   startMediathek();
   startStremio();
   startApps();
+  startFps();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
@@ -213,6 +215,7 @@ export default definePlugin(() => {
       stopMediathek();
       stopStremio();
       stopApps();
+      stopFps();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },
