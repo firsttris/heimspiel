@@ -1,4 +1,4 @@
-"""Die Mediathek nach Themen: Reihen, Serien und Videos direkt von ARD und ZDF, dazu ARTE, Pluto TV und Red Bull TV (quellen.py).
+"""Die Mediathek nach Themen: Reihen, Serien und Videos direkt von ARD und ZDF, dazu ARTE, Pluto TV, Red Bull TV, ServusTV und SRF (quellen.py).
 
 Die Schnittstellen sind öffentlich, aber nicht versprochen. Antworten sie nicht, bleibt das zuletzt Gelesene stehen,
 und die Ansicht „Von A bis Z“ kommt weiter von MediathekViewWeb (mediathek.py).
@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from ablage import read as _read, write as _write
 from konsolen import Fehler
 from mediathek import Mediathek
-from quellen import Arte, Pluto, RedBull
+from quellen import Arte, Pluto, RedBull, Servus, Srf
 from titel import ID, POSTER, TILE, WIDE, _age, _get, _iso, _key, _plain, _title, _try
 
 ARD = "https://api.ardmediathek.de/page-gateway/"
@@ -35,38 +35,47 @@ EPISODES_MAX = 200
 
 # Je Bereich: Seiten der ARD, Seiten des ZDF, die übrigen Quellen, was hineingehört und wie lang es mindestens ist.
 AREAS = {
-    "filme": (["filme"], ["filme-104"], ["arte", "pluto"], {"film"}, 55 * 60),
+    "filme": (["filme"], ["filme-104"], ["arte", "pluto", "servus"], {"film"}, 55 * 60),
     "serien": (["serien"], ["serien-100", "krimi-102"], ["arte", "pluto"], {"series"}, 0),
-    "dokus": (["dokus"], ["doku-wissen-104"], ["arte", "pluto", "redbull"], {"film", "series"}, 10 * 60),
-    "sport": (["sport"], ["sport-106"], ["redbull", "pluto"], {"film", "series"}, 2 * 60),
+    "dokus": (["dokus"], ["doku-wissen-104"], ["arte", "pluto", "redbull", "servus", "srf"], {"film", "series"}, 10 * 60),
+    "sport": (["sport"], ["sport-106"], ["redbull", "servus", "pluto"], {"film", "series"}, 2 * 60),
     "kinder": (["kinderfamilie"], ["zdftivi-fuer-kinder-100"], ["arte", "pluto"], {"film", "series"}, 4 * 60),
     "shows": (["shows_comedy"], ["comedy-102"], ["pluto"], {"film", "series"}, 15 * 60),
     "nachrichten": (["tagesschau"], ["app-sendungen-cluster-100", "politik-gesellschaft-102"], [], {"film", "series"}, 90),
 }
-OTHERS = ("arte", "pluto", "redbull")
+OTHERS = ("arte", "pluto", "redbull", "servus")
 # Reihen, die bei mehreren Sendern dasselbe meinen, werden eine; die Reihenfolge hier ist auch die auf der Seite.
 SAME = {
     "filme": [
-        ("Gerade beliebt", r"beliebte filme"), ("Neu dabei", r"^neu |aktuelle filme"), ("Komödien", r"komödie"), ("Krimis und Thriller", r"krimi|thriller|spannende filme"),
+        ("Neu dabei", r"^neu |aktuelle filme"), ("Gerade beliebt", r"beliebte filme"), ("Komödien", r"komödie"), ("Krimis und Thriller", r"krimi|thriller|spannende filme"),
         ("Dramen", r"^dram"), ("Romantisch", r"romantisch"), ("Klassiker und Kultfilme", r"klassiker"), ("Für die ganze Familie", r"familie"),
     ],
     "serien": [("Top-Serien", r"top-serien"), ("Krimiserien", r"krimi|crime|soko"), ("Internationale Serien", r"international"), ("Dramen", r"^drama"), ("Zum Lachen", r"comedy|dramedy")],
     "dokus": [
-        ("Gerade beliebt", r"beliebte dokus"), ("Neu dabei", r"^neu "), ("Spannende Dokus und Reportagen", r"dokus und reportagen"), ("Dokuserien", r"dokuserien$"),
+        ("Neu dabei", r"^neu "), ("Gerade beliebt", r"beliebte dokus"), ("Spannende Dokus und Reportagen", r"dokus und reportagen"), ("Dokuserien", r"dokuserien$"),
         ("Tiere und Natur", r"tiere"), ("Geschichte", r"^geschichte"), ("Wissen", r"^wissen"), ("Reisen", r"^reise"), ("Menschen", r"^menschen"), ("True Crime", r"true crime"),
         ("Kultur", r"^kultur"), ("Sport", r"^sport"),
     ],
     "sport": [
-        ("Aktuell im Fokus", r"aktuell im fokus"), ("Sport-Dokus", r"sport-?dokus"), ("Fußball", r"fußball|bundesliga|dfb|bolzplatz"), ("Wintersport", r"wintersport"), ("Motorsport", r"motorsport|motogp|formel"),
-        ("Extremsport", r"actionsport|extremsport"), ("Red Bull TV", r"^red bull"), ("Sportserien", r"doku-serien"), ("Ganze Spiele und Wettkämpfe", r"re-live"), ("Sendungen", r"sportschau|sport-sendungen"), ("Legenden und Archiv", r"legenden|sportgeschichte|retro"),
+        ("Aktuell im Fokus", r"aktuell im fokus"), ("Extremsport", r"actionsport|extremsport"), ("Motorsport", r"motorsport|motogp|formel"), ("Wintersport", r"wintersport"), ("Red Bull TV", r"^red bull"),
+        ("Sport-Dokus", r"sport-?dokus"), ("Sportserien", r"doku-serien"), ("Ganze Spiele und Wettkämpfe", r"re-live"), ("Sendungen", r"sportschau|sport-sendungen"), ("Legenden und Archiv", r"legenden|sportgeschichte|retro"),
     ],
     "kinder": [("Kindersendungen", r"kindersendungen|unsere tipps"), ("Filme und Märchen", r"filme|märchen"), ("Zeichentrick", r"zeichentrick|animation"), ("Für die Kleinsten", r"vorschul|kleinkinder|gute-nacht")],
     "shows": [("Beliebt", r"best-of"), ("Comedy und Satire", r"^comedy|satire|stand-?up"), ("Talk", r"talk")],
     "nachrichten": [],
 }
+# Filme von früher stehen nur noch unter den Klassikern; ist das Jahr unbekannt, bleiben sie.
+OLD_YEAR, CLASSICS = 1990, "Klassiker und Kultfilme"
+# Was Pluto TV selbst auswählt, steht zwischen den anderen Sendern, der Rest dahinter.
+PLUTO_PICKS = ("Gerade beliebt", "Neu dabei", CLASSICS)
+# Fußball bleibt beim Sport und bei den Dokus draußen; gesucht findet man ihn weiter.
+FOOTBALL_ROW = re.compile(r"fu(?:ß|ss)ball|(?<!handball-)bundesliga|\bdfb|bolzplatz|champions league", re.I)
+FOOTBALL = re.compile(r"fu(?:ß|ss)ball|football|soccer|(?<!handball-)bundesliga|\bdfb|\bfc\b|\bbvb\b|\bzwwdf\b|champions league|premier league|regionalliga|spieltag|nationalelf|torwart|\bkick(?:en|er|ers)\b|werder bremen|holstein kiel|real madrid|bundestrainer|groundho|hoeneß|neymar|\bmessi\b|ronaldo|maradona|kimmich|matthäus|netzer|seeler|herberger|fritz walter|philipp lahm|frings|odonkor|özil|gerland|streich\b", re.I)
+# So alt darf ein Video beim Sport sein, bevor es hinter das Neuere rückt.
+SPORT_FRESH_S = 365 * 24 * 3600
 # Trailer, Ausschnitte, Fassungen für Ohr oder Hand und Werbung für andere Seiten.
 NO_ROW = re.compile(r"trailer|rubriken|livestream|live schauen|originalversion|clips|^sport ·|unbesorgt|barrierefrei|gebärden|könnte dich", re.I)
-NO_TITLE = re.compile(r"audiodeskription|gebärdensprache|hörfassung|originalversion|\(ov\)|\bomu\b|klare sprache|^podcast|^trailer|\btrailer$|^teaser\b", re.I)
+NO_TITLE = re.compile(r"audiodeskription|gebärdensprache|hörfassung|originalversion|\(ov\)|\bomu\b|klare sprache|\|\s?OT$|^ES: |^podcast|^trailer|\btrailer$|^teaser\b", re.I)
 NUMBER = re.compile(r"\s*\(?\bS(\d{1,4})\s*/\s*E(\d{1,4})\)?", re.I)
 EPISODE = re.compile(r"^(?:Folge|Episode|Teil)\s+(\d{1,4})\s*(?:[:·|–-]\s*|$)", re.I)
 TAIL = re.compile(r"\s*\((?:Vorab|FSK ?\d+|mit Untertitel|UT)\)", re.I)
@@ -144,7 +153,7 @@ def _from_ard(raw: dict) -> dict | None:
     title = (EPISODE.sub("", title) or title) if number or counted else title
     show_title = _plain(show.get("title"))
     return _title(
-        f"ard:{item}", title=title, line=line, duration=int(raw["duration"]), until=_iso(raw.get("availableTo")), date=_iso(raw.get("broadcastedOn")), fsk=_age(raw.get("maturityContentRating")),
+        f"ard:{item}", year=_made(re.sub(r"\+\+\+.*", "", str(show.get("descriptionSeo") or "")) if str(show.get("descriptionSeo") or "").startswith("Spielfilm") else "", *(x.get("producerName") for x in images.values() if isinstance(x, dict))), title=title, line=line, duration=int(raw["duration"]), until=_iso(raw.get("availableTo")), date=_iso(raw.get("broadcastedOn")), fsk=_age(raw.get("maturityContentRating")),
         season=int(number[1]) if number else 0, episode=int(number[2]) if number else int(counted[1]) if counted else 0,
         show=f"ard-serie:{_urlid(show['id'])}" if show.get("id") else "", showTitle=show_title,
         showPoster=_ard_picture(show.get("images"), ("3x4",), POSTER), showTile=_ard_picture(show.get("images"), ("16x9",), TILE), showPicture=_ard_picture(show.get("images"), ("16x9",), WIDE), **common,
@@ -195,7 +204,7 @@ def _from_zdf(raw: dict) -> dict | None:
     brand = raw.get("brandId") or ""
     show_title = _plain(raw.get("brandTitle") or raw.get("headline"))
     return _title(
-        f"zdf:{item}", duration=int(raw["length"]), until=_german(raw.get("timetolive")), date=_german(raw.get("visibleFrom")) or _named_day(title), fsk=_age(raw.get("fsk")),
+        f"zdf:{item}", year=_age(((raw.get("contentAttributes") or {}).get("productionYear") or {}).get("title")), duration=int(raw["length"]), until=_german(raw.get("timetolive")), date=_german(raw.get("visibleFrom")) or _named_day(title), fsk=_age(raw.get("fsk")),
         season=_age(raw.get("seasonNumber")), episode=_age(raw.get("episodeNumber")), show=f"zdf-serie:{brand}" if ID.fullmatch(brand) else "", showTitle=show_title, **common,
     )
 
@@ -247,6 +256,30 @@ def _row_name(title: str) -> str:
     return re.split(r"\s+[|I]\s+", title)[0].strip()
 
 
+def _made(*texts) -> int:
+    """Das Jahr aus „Spielfilm USA 2018“ oder „Orion Pictures 1986“. Im Fließtext wäre es oft das der Handlung."""
+    found = [int(y) for text in texts for y in re.findall(r"\b(19[2-9]\d|20\d\d)\b", str(text or ""))]
+    return min(found, default=0)
+
+
+def _closing_year(text: str) -> int:
+    """Manchmal steht das Jahr nur am Ende der Beschreibung: „Film-noir-Erfolg von Billy Wilder (1950)“."""
+    found = re.search(r"\((19[2-9]\d|20\d\d)\)\s*$", text or "")
+    return int(found[1]) if found else 0
+
+
+def _football(t: dict, deep: bool) -> bool:
+    """`deep`: auch in der Beschreibung; außerhalb des Sports ist Fußball dort oft nur ein Nebensatz."""
+    return bool(FOOTBALL.search(f"{t['title']} {t['line']} {t['showTitle']}") or (deep and FOOTBALL_ROW.search(t["text"])))
+
+
+def _picked(area: str, sources: list[list[dict]], sports: bool) -> tuple[set[str], set[str]]:
+    """Was Pluto TV selbst empfiehlt und was ein Sender unter Fußball führt."""
+    good = {t["ref"] for rows in sources for r in rows if r["title"] in PLUTO_PICKS for t in r["titles"] if t["ref"].startswith("pluto")} if area == "filme" else set()
+    ball = {t["ref"] for rows in sources for r in rows if FOOTBALL_ROW.search(r["title"]) for t in r["titles"]} if sports else set()
+    return good, ball
+
+
 def _only_show(titles: list[dict]) -> dict | None:
     """Die Sendung, wenn fast alle Videos zu ihr gehören."""
     videos = [t for t in titles if t["kind"] == "film" and t["show"]]
@@ -263,17 +296,20 @@ def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict
     """Aus den Seiten der Sender die Reihen eines Bereichs, dazu die Folgen der Sendungen, die nur noch eine Kachel sind."""
     _, _, _, kinds, shortest = AREAS[area]
     # Ohne Längenangabe sind es Aufzeichnungen ganzer Wettkämpfe. Bei den Kindern bleibt draußen, was erst ab 12 ist.
-    fits = lambda t: t["kind"] in kinds and (t["kind"] == "series" or not t["duration"] or t["duration"] >= shortest) and (area != "kinder" or t["fsk"] < 12)
+    sports = area in ("sport", "dokus")
+    good, ball = _picked(area, sources, sports)
+    old = lambda t: area == "filme" and 0 < (t.get("year") or _closing_year(t["text"])) < OLD_YEAR
+    fits = lambda t: not NO_TITLE.search(t["title"]) and not (sports and (t["ref"] in ball or t["show"] in ball or _football(t, area == "sport"))) and t["kind"] in kinds and (t["kind"] == "series" or not t["duration"] or t["duration"] >= shortest) and (area != "kinder" or t["fsk"] < 12)
     merged: dict[str, list[list[dict]]] = {name: [] for name, _ in SAME[area]}
     alone: list[dict] = []
     parts: dict[str, list[dict]] = {}
     for i in range(max(map(len, sources), default=0)):
         for rows in sources:
-            if i >= len(rows) or NO_ROW.search(rows[i]["title"]):
+            if i >= len(rows) or NO_ROW.search(rows[i]["title"]) or (sports and FOOTBALL_ROW.search(rows[i]["title"])):
                 continue
             name = _row_name(rows[i]["title"])
             same = name if name in merged else next((n for n, pattern in SAME[area] if re.search(pattern, rows[i]["title"], re.I)), name)
-            titles = [t for t in rows[i]["titles"] if fits(t) and (not t["until"] or t["until"] > now)]
+            titles = [t for t in rows[i]["titles"] if fits(t) and (same == CLASSICS or not old(t)) and (not t["until"] or t["until"] > now)]
             # Eine Reihe aus lauter Folgen derselben Sendung wird zu deren Kachel.
             if show := _only_show(titles):
                 alone.append(show)
@@ -284,7 +320,14 @@ def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict
         merged["Sendungen"].append(alone)
     elif "series" in kinds and alone:
         merged = {"Sendungen": [alone], **merged} if area == "nachrichten" else {**dict(list(merged.items())[:3]), "Sendungen": [alone], **dict(list(merged.items())[3:])}
-    rows = [{"id": name, "title": name, "titles": _once(_mixed(sorted(lists, key=_has_ads)))} for name, lists in merged.items()]
+    def order(name: str, titles: list[dict]) -> list[dict]:
+        if area == "filme":
+            return sorted(titles, key=lambda t: t["ref"].startswith("pluto") and t["ref"] not in good)
+        if area == "sport" and not name.startswith("Legenden"):
+            return sorted(titles, key=lambda t: 0 < t["date"] < now - SPORT_FRESH_S)
+        return titles
+
+    rows = [{"id": name, "title": name, "titles": order(name, _once(_mixed(sorted(lists, key=_has_ads))))} for name, lists in merged.items()]
     rows = [r for r in rows if len(r["titles"]) >= ROW_MIN]
     every = _once([t for r in rows for t in r["titles"]])
     extra = []
@@ -298,7 +341,7 @@ def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict
                 latest.append(t)
         extra.append({"id": "aktuell", "title": "Die neuesten Ausgaben", "titles": latest})
     elif "film" in kinds:
-        leaving = sorted((t for t in every if t["kind"] == "film" and now < t["until"] < now + SOON_S), key=lambda t: t["until"])
+        leaving = sorted((t for t in every if t["kind"] == "film" and not old(t) and now < t["until"] < now + SOON_S), key=lambda t: t["until"])
         extra.append({"id": "bald-weg", "title": "Nicht mehr lange da", "titles": leaving})
         rows = [r for r in rows if not r["title"].startswith("Nicht mehr lange")]
     at = 0 if area == "nachrichten" else min(2, len(rows))
@@ -314,7 +357,7 @@ class Rubriken:
         self.marked_path = os.path.join(settings, "mediathek-merkliste.json")
         self.lock = threading.Lock()
         self.pages: dict[str, dict] = _read(self.pages_path, {})
-        self.others = {"arte": Arte(), "pluto": Pluto(runtime), "redbull": RedBull()}
+        self.others = {"arte": Arte(), "pluto": Pluto(runtime), "redbull": RedBull(), "servus": Servus(), "srf": Srf(self.mediathek, self._as_title)}
         self.seen_series: dict[str, tuple[float, dict]] = {}
 
     # ---------- Seiten ----------
@@ -339,7 +382,7 @@ class Rubriken:
         sources = [x for x in found if x]
         rows, parts = arrange(area, sources, time.time())
         # Beim ZDF bleiben Serien stehen, von denen nur noch der Trailer da ist, bei Red Bull ganz leere.
-        shows = {t["ref"] for r in rows for t in r["titles"] if t["ref"].startswith(("zdf-serie:", "redbull-serie:") if area in ("serien", "sport") else "redbull-serie:")}
+        shows = {t["ref"] for r in rows for t in r["titles"] if t["ref"].startswith(("redbull-serie:", "servus-serie:", *(("zdf-serie:",) if area in ("serien", "sport") else ())))}
         if shows:
             with ThreadPoolExecutor(6) as pool:
                 empty = {ref for ref, there in zip(shows, pool.map(self._has_episodes, shows)) if not there}

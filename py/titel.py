@@ -58,5 +58,5 @@ def _plain(text) -> str:
 def _title(ref: str, **rest) -> dict:
     return {
         "id": _key(ref), "ref": ref, "kind": "film", "title": "", "line": "", "text": "", "sender": "", "poster": "", "tile": "", "picture": "", "duration": 0,
-        "until": 0, "date": 0, "fsk": 0, "season": 0, "episode": 0, "show": "", "showTitle": "", "showPoster": "", "showTile": "", "showPicture": "", **rest,
+        "until": 0, "date": 0, "year": 0, "fsk": 0, "season": 0, "episode": 0, "show": "", "showTitle": "", "showPoster": "", "showTile": "", "showPicture": "", **rest,
     }

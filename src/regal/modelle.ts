@@ -4,12 +4,12 @@ import * as T from "three";
 import type { Ctx, Picture } from "./print";
 
 /** `half`: So viel ist ein voller Ausschlag der Eckpunkte; `prints`: leere Felder für Aufdrucke. */
-interface Head { points: number; faces: number; half: number; size: [number, number, number]; prints: (Ink & { points: number; faces: number })[]; move?: Move & { faces: number } }
+interface Head { points: number; faces: number; half: number; size: [number, number, number]; prints: (Ink & { points: number; faces: number })[]; move?: Move & { faces: number }; /** So viele Dreiecke am Ende sind der Halter. */ holder?: number }
 /** Klappe oder Schublade: dreht sich um die Querachse durch `pivot` oder fährt nach vorn; ihre Dreiecke stehen am Ende. */
 export interface Move { pivot: [number, number, number]; turn: number; slide: number }
 /** Was ein Feld zeigt: `text`, ein Zeichen vom Controller oder, nur mit `color`, den Schriftzug vom Gerät. */
 interface Ink { name: string; ratio: number; text?: string; color?: string; symbol?: string; /** Sitzt auf der Klappe. */ moves?: boolean }
-export interface Model { body: T.BufferGeometry; half: number; size: [number, number, number]; prints: (Ink & { shape: T.BufferGeometry })[]; /** Alles, was steht, und was sich öffnet; teilt sich die Daten mit `body`. */ hatch?: Move & { still: T.BufferGeometry; flap: T.BufferGeometry } }
+export interface Model { body: T.BufferGeometry; half: number; size: [number, number, number]; prints: (Ink & { shape: T.BufferGeometry })[]; /** Alles, was steht, und was sich öffnet; teilt sich die Daten mit `body`. */ hatch?: Move & { still: T.BufferGeometry; flap: T.BufferGeometry }; /** Controller und Handhelds stehen in einem Halter, der auf dem Brett bleibt; `body` ist dann nur das Gerät. */ holder?: T.BufferGeometry }
 
 export async function loadModel(view: Window & typeof globalThis, url: string): Promise<Model> {
   const answer = await view.fetch(url);
@@ -51,7 +51,8 @@ export async function loadModel(view: Window & typeof globalThis, url: string): 
   };
   const { move, faces } = head;
   const hatch = move && { ...move, still: part(0, faces - move.faces), flap: part(faces - move.faces, move.faces) };
-  return { body, half: head.half, size: head.size, prints, hatch };
+  const { holder } = head;
+  return { body: holder ? part(0, faces - holder) : body, half: head.half, size: head.size, prints, hatch, holder: holder ? part(faces - holder, holder) : undefined };
 }
 
 type Draw = (g: Ctx, w: number, h: number, logo?: Picture) => void;

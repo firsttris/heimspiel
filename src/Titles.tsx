@@ -31,7 +31,7 @@ export function Backdrop({ url }: { url: string }) {
   useEffect(() => setShown((old) => (old[old.length - 1] === url ? old : [...(url ? old.slice(-1) : []), url])), [url]);
   return (
     <div className="hs-back">
-      {shown.map((u) => <div className="hs-backdrop" key={u}>{u && <Art urls={[u]} />}</div>)}
+      {shown.map((u) => <div className="hs-backdrop" key={u}>{u && <Art urls={[u]} fallback={<div className="hs-nopic" />} />}</div>)}
       <div className="hs-stshade" />
     </div>
   );
@@ -57,11 +57,14 @@ export function Stage({ title: t, kicker, word = "Serie", children }: { title: T
   );
 }
 
+/** Keine Sendung, nur ein Sammelname des Senders. */
+const COLLECTION = /^sport.?dokus?$/i;
+
 /** Unter dem Bild: bei Folgen die Sendung, sonst der Name. */
 function Card({ title: t, poster, chosen, numbered }: { title: Title; poster: boolean; chosen: boolean; numbered?: boolean }) {
   const stand = standOf(t);
   const progress = stand && (stand.seen ? 1 : stand.position / stand.duration);
-  const name = numbered ? `${t.episode && !/^(Teil|Folge) \d/.test(t.title) ? `${t.episode}. ` : ""}${t.title}` : t.episode && t.showTitle ? t.showTitle : t.title;
+  const name = numbered ? `${t.episode && !/^(Teil|Folge) \d/.test(t.title) ? `${t.episode}. ` : ""}${t.title}` : t.episode && t.showTitle && !COLLECTION.test(t.showTitle) ? t.showTitle : t.title;
   const note = numbered ? [restOf(t), t.episode ? "" : dayOf(t)] : [numberOf(t), t.kind === "series" ? t.sender : restOf(t)];
   const hot = curfew(t) || leaving(t);
   const images = (poster ? [t.poster, t.tile] : [t.tile, t.picture]).map(picture).filter(Boolean);

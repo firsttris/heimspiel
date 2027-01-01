@@ -3,7 +3,7 @@ import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { FOCUSED } from "./common";
-import { engineFor, isStopped, listen, release, stopRegal, way } from "./Regal";
+import { again, engineFor, isStopped, listen, release, stopRegal, way } from "./Regal";
 import { MAKERS } from "./konsolen";
 import type { Held, Regal as Engine, Setup } from "./regal/types";
 import { App, play, statusText } from "./steam";
@@ -36,6 +36,7 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
   const [engine, setEngine] = useState<Engine>();
   const [shown, setShown] = useState(() => way.inside && !isStopped());
   const leaving = useRef(false);
+  const [round, setRound] = useState(0);
   const [held, setHeld] = useState<Held>();
   const at = useRef(Math.max(0, apps.findIndex((a) => a.appid === start)));
   const ids = apps.map((a) => a.appid).join();
@@ -52,7 +53,12 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
       if (alive) onFail();
     };
     // Beim Neuladen des Plugins räumt es selbst auf; das ist kein Fehler.
-    const lost = () => void (isStopped() || fail("Grafik verloren"));
+    const lost = () => {
+      if (!alive || isStopped()) return;
+      if (!again()) return onFail();
+      setEngine(undefined);
+      setRound((n) => n + 1);
+    };
     const resize = () => made?.resize();
     listen(setHeld);
     way.inside = way.moving = false;
@@ -70,7 +76,7 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
       made?.canvas.removeEventListener("webglcontextlost", lost);
       release(setHeld, place, made?.canvas);
     };
-  }, []);
+  }, [round]);
   useEffect(() => {
     if (!engine || !apps.length) return;
     let alive = true;

@@ -97,6 +97,8 @@ export interface Exhibit {
 }
 export interface Regal {
   readonly canvas: HTMLCanvasElement;
+  /** Die Grafikkarte hat alles verloren; zu retten ist nichts, es braucht ein neues. */
+  readonly lost: boolean;
   show(items: Item[], at: number, options?: Options): void;
   /** Die Vitrine mit den Konsolen statt des Regals. */
   exhibit(list: Exhibit[], at: number): Promise<void>;
@@ -104,6 +106,8 @@ export interface Regal {
   approach(near: boolean): void;
   /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
   carries(items: Item[], at: number, inside: boolean): boolean;
+  /** Stellt ungesehen das Regal bereit, in das die offene Hülle zurückgeht, falls es nicht mehr dasteht. */
+  behind(items: Item[], at: number, stage?: Options["stage"]): void;
   /** `down`: Es wird geblättert. Die Hülle steht nur ein Stück vor, damit man die Rücken daneben lesen kann. */
   choose(index: number): void;
   /** Holt die vorstehende Hülle ganz heraus; `false`, wenn sie schon draußen ist. */

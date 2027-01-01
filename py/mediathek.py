@@ -211,6 +211,14 @@ class Mediathek:
             raise Fehler(f"Mediathek-Fehler: {data['err']}")
         return (data.get("result") or {}).get("results") or []
 
+    def latest(self, channel: str, topics: set[str]) -> list[dict]:
+        """Das Neueste eines Senders aus diesen Reihen."""
+        found = self._query([{"fields": ["channel"], "query": channel}], PAGE, BROWSE_MIN_S)
+        items = _dedup([x for x in found if x.get("topic") in topics], 40)
+        # Ihre Bilder und Adressen werden darüber gefunden.
+        self._remember(items)
+        return items
+
     def _remember(self, items: list[dict]):
         with self.writing:
             known = _read(self.known_path, {})

@@ -1,6 +1,6 @@
-"""Freie Mediatheken neben ARD und ZDF: ARTE, Pluto TV und Red Bull TV.
+"""Freie Mediatheken neben ARD und ZDF: ARTE, Pluto TV, Red Bull TV, ServusTV und SRF.
 
-Alle drei gehen ohne Anmeldung. Pluto TV zeigt Werbung, sie steckt schon im Stream.
+Alle gehen ohne Anmeldung. Pluto TV zeigt Werbung, sie steckt schon im Stream.
 """
 import os
 import re
@@ -155,11 +155,13 @@ PLUTO_START = "https://boot.pluto.tv/v4/start?"
 PLUTO = "https://service-vod.clusters.pluto.tv/v4/vod/"
 PLUTO_SESSION_S = 3 * 3600
 PLUTO_AGE_S = 6 * 3600
+# Das Erscheinungsjahr steht nur in der Adresse: „rounders-de-1998-1-1“.
+PLUTO_YEAR = re.compile(r"-((?:19|20)\d\d)-\d+-\d+")
 # Je Bereich: wie die Reihe hier heißt und woraus sie bei Pluto TV kommt.
 PLUTO_ROWS = {
     "filme": {
         "Gerade beliebt": ("Beliebte Filme",), "Neu dabei": ("Neue Filme",), "Komödien": ("Komödien", "Deutsche Komödien", "Kultkomödien"), "Krimis und Thriller": ("Thriller", "Crime"), "Dramen": ("Drama",),
-        "Romantisch": ("Rom-Coms", "Romantische Filme", "Romantisches Drama"), "Klassiker und Kultfilme": ("Kultfilme", "Deutsche Kultfilme", "Filmgold", "Film-Ikonen"), "Für die ganze Familie": ("Familienfilme", "Tierfilme"),
+        "Romantisch": ("Rom-Coms", "Romantische Filme", "Romantisches Drama"), "Klassiker und Kultfilme": ("Kultfilme", "Deutsche Kultfilme"), "Für die ganze Familie": ("Familienfilme", "Tierfilme"),
         "Action und Abenteuer": ("Action", "Abenteuer"), "Science-Fiction und Fantasy": ("Sci-Fi & Fantasy",), "Western": ("Western-Filme",), "Historische Filme": ("Historische Filme",), "Horror": ("Horror",), "Musikfilme": ("Musikfilme",),
     },
     "serien": {
@@ -170,7 +172,7 @@ PLUTO_ROWS = {
         "Gerade beliebt": ("Verborgene Schätze",), "Neu dabei": ("Neue Dokus & Magazine",), "Tiere und Natur": ("Tierdokus", "Naturfilme"), "Geschichte": ("Geschichte & Weltgeschehen", "Deutsche Geschichte"), "Wissen": ("Wissenschaft",),
         "Reisen": ("Reisen", "Abenteuerreisen", "Marco Polo TV"), "Menschen": ("Biografien",), "True Crime": ("True Crime",), "Kultur": ("Popkultur", "Snobkultur"),
     },
-    "sport": {"Motorsport": ("Motorsport",), "Extremsport": ("Extremsport",), "Red Bull TV": ("Red Bull TV presents",), "Fußball": ("BVB  Frauen", "The Yellow Couch Mit Patrick Owomoyela"), "Sportfilme": ("Sportfilme",), "Darts": ("Pluto liebt darts",)},
+    "sport": {"Motorsport": ("Motorsport",), "Extremsport": ("Extremsport",), "Red Bull TV": ("Red Bull TV presents",), "Sportfilme": ("Sportfilme",), "Darts": ("Pluto liebt darts",)},
     "kinder": {"Kindersendungen": ("Kids",)},
     "shows": {"Reality": ("Reality",), "Unterhaltung": ("Entertainment", "Lifestyle")},
 }
@@ -223,7 +225,8 @@ class Pluto:
         if show:
             common["picture"] = common["picture"] or show["picture"]
             return _title(f"pluto:{item}", duration=long, season=_age(raw.get("season")), episode=_age(raw.get("number")), show=show["ref"], showTitle=show["title"], **common)
-        return _title(f"pluto:{item}", line=_plain(raw.get("genre")), duration=long, **common)
+        made = PLUTO_YEAR.search(str(raw.get("slug") or ""))
+        return _title(f"pluto:{item}", line=_plain(raw.get("genre")), duration=long, year=int(made[1]) if made else 0, **common)
 
     def catalog(self) -> dict:
         """Alles, was Pluto TV auf Abruf hat: die Titel und die Reihen daraus."""
@@ -291,7 +294,7 @@ REDBULL_SOON = re.compile(r"demnächst|upcoming|athlet", re.I)
 
 
 class RedBull:
-    name = "Red Bull TV"
+    name, prefix, space = "Red Bull TV", "redbull", "rbtv"
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -300,13 +303,12 @@ class RedBull:
     def _ask(self, path: str, must: bool = True) -> dict:
         with self.lock:
             if time.time() - self.session[0] > REDBULL_SESSION_S:
-                self.session = (time.time(), str(_get(f"{REDBULL}session?category=personal_computer&os_family=http&locale=de_DE").get("token") or ""))
-        return (_get if must else _try)(REDBULL + path, {"Authorization": self.session[1]}, **({} if must else {"quiet": True}))
+                self.session = (time.time(), str(_get(f"{REDBULL}session?namespace={self.space}&category=personal_computer&os_family=http&locale=de_DE").get("token") or ""))
+        return (_get if must else _try)(f"{REDBULL}{path}{'&' if '?' in path else '?'}namespace={self.space}", {"Authorization": self.session[1]}, **({} if must else {"quiet": True}))
 
-    @staticmethod
-    def _picture(item: str, there: list, shape: str, width: int) -> str:
+    def _picture(self, item: str, there: list, shape: str, width: int) -> str:
         name = next((n for n in (f"rbtv_{kind}_{shape}" for kind in ("display_art", "cover_art", "background")) if n in there), None)
-        return f"https://resources.redbull.tv/{item}/{name}/im:i:w_{width},q_80" if name else ""
+        return f"https://resources.redbull.tv/{item}/{name}/im:i:w_{width},q_80?namespace={self.space}" if name else ""
 
     def _from(self, raw: dict, show: dict | None = None) -> dict | None:
         item, kind = str(raw.get("id") or "").removeprefix("page:"), raw.get("content_type")
@@ -315,16 +317,16 @@ class RedBull:
             return None
         there = raw.get("resources") or []
         common = {
-            "title": name, "text": _plain(raw.get("long_description") or raw.get("short_description")), "sender": "Red Bull TV",
+            "title": name, "text": _plain(raw.get("long_description") or raw.get("short_description")), "sender": self.name,
             "poster": self._picture(item, there, "portrait", 480), "tile": self._picture(item, there, "landscape", 720), "picture": self._picture(item, there, "landscape", 1600),
         }
         if kind == "show":
-            return _title(f"redbull-serie:{item}", kind="series", **common)
+            return _title(f"{self.prefix}-serie:{item}", kind="series", **common)
         if kind not in ("film", "clip", "video", "episode", "live_program") or (kind == "live_program" and not raw.get("playable", True)):
             return None
-        parent = show["ref"] if show else f"redbull-serie:{raw['parent_id']}" if str(raw.get("parent_id") or "").startswith("rrn:content:shows:") else ""
+        parent = show["ref"] if show else f"{self.prefix}-serie:{raw['parent_id']}" if str(raw.get("parent_id") or "").startswith("rrn:content:shows:") else ""
         return _title(
-            f"redbull:{item}", duration=int((raw.get("duration") or 0) / 1000), season=int(raw.get("season_number") or 0), episode=int(raw.get("episode_number") or 0),
+            f"{self.prefix}:{item}", date=_iso((raw.get("status") or {}).get("start_time")), year=_age(raw.get("year")), duration=int((raw.get("duration") or 0) / 1000), season=int(raw.get("season_number") or 0), episode=int(raw.get("episode_number") or 0),
             show=parent, showTitle=show["title"] if show else _plain(raw.get("show_name")), **common,
         )
 
@@ -339,7 +341,7 @@ class RedBull:
 
     def series(self, ref: str, item: str) -> dict:
         raw = self._ask(f"products/{urllib.parse.quote(item)}")
-        about = self._from({**raw, "id": item, "content_type": "show"}) or _title(ref, kind="series", title="Serie", sender="Red Bull TV")
+        about = self._from({**raw, "id": item, "content_type": "show"}) or _title(ref, kind="series", title="Serie", sender=self.name)
         episodes = []
         # Wie viele Staffeln es gibt, steht nirgends; eine fehlende antwortet mit einem Fehler.
         for n in range(1, REDBULL_SEASONS + 1):
@@ -358,3 +360,69 @@ class RedBull:
     def search(self, term: str) -> list[dict]:
         found = self._ask(f"search?q={urllib.parse.quote(term)}", must=False)
         return [t for c in found.get("collections") or [] for t in map(self._from, c.get("items") or []) if t]
+
+
+# ---------- ServusTV ----------
+
+SERVUS_STREAM = "https://play.redbull.com/main/v1/stv/de/de/personal_computer/http/{}.m3u8"
+# Je Bereich: die Seiten von ServusTV und wie ihre Reihen hier heißen; was fehlt, bleibt weg, vor allem Talk und Nachrichten.
+SERVUS_ROWS = {
+    "filme": (("AA-1U4EBFXK52111",), {"Spielfilme": "Krimis und Thriller", "ServusTV Krimi-Highlights": "Krimis und Thriller"}),
+    "dokus": (("PN-discover", "sendungen"), {"Natur": "Tiere und Natur", "Doku-Serien": "Dokuserien", "Natur & Abenteuer": "Dokuserien", "Reportagen & Dokus": "Spannende Dokus und Reportagen", "Wissen": "Wissen"}),
+    "sport": (("PN7TCNATC1Q2LSY",), {"Sport-Highlights": "Extremsport", "MotoGP: Neueste Videos": "Motorsport", "Wintersport: Neueste Videos": "Wintersport", "Sport: Die besten Dokus": "Sport-Dokus"}),
+}
+# Kürzeres sind Schnipsel aus Gesprächen.
+SERVUS_MIN_S = 8 * 60
+
+
+class Servus(RedBull):
+    """ServusTV gehört zu Red Bull und hat dieselbe Schnittstelle."""
+    name, prefix, space = "ServusTV", "servus", "stv"
+
+    def _from(self, raw: dict, show: dict | None = None) -> dict | None:
+        title = super()._from(raw, show)
+        if not title or title["kind"] == "series":
+            return title
+        if raw.get("content_type") == "live_program" or title["duration"] < SERVUS_MIN_S:
+            return None
+        parent, chapter = str(raw.get("parent_id") or ""), re.match(r"(?:Episode|Folge|EP)\s*(\d+)", str(raw.get("chapter") or raw.get("title") or ""))
+        if not show and raw.get("content_type") == "episode" and ID.fullmatch(parent):
+            title["show"], title["showTitle"] = f"servus-serie:{parent}", _plain(raw.get("subheading"))[:60]
+        return {**title, "season": title["season"] or _age(raw.get("season")), "episode": title["episode"] or (int(chapter[1]) if chapter else 0)}
+
+    def rows(self, area: str) -> list[dict]:
+        pages, names = SERVUS_ROWS[area]
+        found = [c for p in pages for c in self._ask(f"products/{p}", must=False).get("collections") or [] if c.get("id") and _plain(c.get("label")) in names]
+        with ThreadPoolExecutor(5) as pool:
+            items = pool.map(lambda c: self._ask(f"collections/{urllib.parse.quote(c['id'])}?limit=40", must=False).get("items") or [], found)
+            return [_row(names[_plain(c["label"])], map(self._from, there)) for c, there in zip(found, items)]
+
+    def series(self, ref: str, item: str) -> dict:
+        raw = self._ask(f"products/{urllib.parse.quote(item)}")
+        about = self._from({**raw, "id": item, "content_type": "show"}) or _title(ref, kind="series", title="Sendung", sender=self.name)
+        there = self._ask(f"collections/{urllib.parse.quote(item)}:all_episodes?limit=100", must=False).get("items") or []
+        return {"title": about, "episodes": [t for t in (self._from(x, about) for x in there) if t], "endless": False}
+
+    def stream(self, item: str) -> tuple[str, list[dict]]:
+        return SERVUS_STREAM.format(urllib.parse.quote(item)), []
+
+
+# ---------- SRF ----------
+
+# Was davon Doku und Reportage ist; der Rest sind Nachrichten, Talk und Unterhaltung auf Schweizerdeutsch.
+SRF_SHOWS = {"DOK", "NZZ Format", "Reporter", "Einstein", "Dokumentationen aus aller Welt", "rec.", "Impact Reportage", "Impact Investigativ", "Inside High Society St. Moritz", "True Crime Schweiz"}
+
+
+class Srf:
+    """Das SRF kommt über MediathekViewWeb; `form` macht daraus einen Titel dieser Ansicht."""
+    name = "SRF"
+
+    def __init__(self, mediathek, form):
+        self.mediathek, self.form = mediathek, form
+
+    def rows(self, area: str) -> list[dict]:
+        return [_row("Dokus aus der Schweiz", map(self.form, self.mediathek.latest("SRF", SRF_SHOWS)))]
+
+    def search(self, term: str) -> list[dict]:
+        """Darin sucht schon das Verzeichnis."""
+        return []

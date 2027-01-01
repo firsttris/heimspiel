@@ -501,6 +501,9 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-tposter small { margin-top: 1.1vh; font-weight: 600; } .hs-tcard small.hs-hot { color: #ffb48a; }
 .hs-tname { position: absolute; left: 0; right: 0; bottom: 0; padding: 5vh 1.3vh 1.3vh; border-radius: 0 0 1.4vh 1.4vh; background: linear-gradient(transparent, #0b0b0de8 62%); text-align: left; font-size: 1.85vh; line-height: 1.2; font-weight: 800; }
 .hs-tposter .hs-timg:has(.hs-stand) .hs-tname { padding-bottom: 2.4vh; }
+/* Fehlt das Bild, steht der Name schon groß in der Kachel, und hinten bleibt es dunkel statt beim Bild von vorher. */
+.hs-timg:has(> .hs-noart) .hs-tname { display: none; }
+.hs-nopic { position: absolute; inset: 0; background: #0b0b0d; }
 .hs-mfilters ~ .hs-info .hs-text { -webkit-line-clamp: 2; }
 .hs-mfilters ~ .hs-info > * { flex: none; }
 .hs-tstar { position: absolute; right: 0.9vh; top: 0.9vh; width: 3vh; height: 3vh; display: grid; place-items: center; border-radius: 50%; background: #0b0b0dc8; color: var(--hs-acc); font-size: 1.7vh; }
