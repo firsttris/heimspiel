@@ -16,7 +16,7 @@ export const CSS = `
 .hs-shade { position: absolute; inset: 0; background: linear-gradient(#0b0b0dcc, transparent 15%, transparent 32%, #0b0b0de0 56%, #0b0b0d 72%); }
 @keyframes hs-in { from { opacity: 0; } to { opacity: 1; } }
 
-.hs-tabs { position: absolute; top: 1.4vh; left: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 0.8vh; }
+.hs-tabs { position: absolute; top: 1.4vh; left: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 1.1vh; }
 .hs-tab { padding: 0.9vh 2.2vh; border-radius: 99px; font-size: 2.1vh; font-weight: 600; color: #cfc9c4; white-space: nowrap; }
 .hs-tab.hs-on { background: var(--hs-acc); color: #140800; }
 .hs-tab.hs-focused { box-shadow: 0 0 0 0.35vh #fff; }
@@ -117,7 +117,7 @@ export const CSS = `
 .hs-note { font-size: 1.9vh; color: #b9b2ac; display: grid; place-items: center; }
 
 /* ---------- Laufzeit: Auswahl und Store-Spiele ---------- */
-.hs-subs { position: absolute; top: 7.4vh; left: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 0.6vh; }
+.hs-subs { position: absolute; top: 7.4vh; left: var(--hs-pad); z-index: 5; display: flex; align-items: center; gap: 1vh; }
 .hs-sub { padding: 0.5vh 1.7vh; border-radius: 99px; font-size: 1.75vh; font-weight: 600; color: #b9b2ac; white-space: nowrap; }
 .hs-sub.hs-on { background: #ffffff26; color: #fff; }
 .hs-sub.hs-focused { box-shadow: 0 0 0 0.3vh #fff; }
@@ -254,12 +254,13 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-stream.hs-focused { background: var(--hs-acc); box-shadow: 0 0 0 0.35vh #fff; transform: scale(1.03); }
 .hs-stream.hs-focused b, .hs-stream.hs-focused span { color: #140800; }
 /* Auf dem Deck wird die Reiterzeile sonst breiter als der Bildschirm. */
-@media (max-aspect-ratio: 2/1) { .hs-tab { padding: 0.9vh 1.2vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
+@media (max-aspect-ratio: 2/1) { .hs-tab { padding: 0.9vh 1.2vh; font-size: 1.95vh; } }
 
 /* ---------- Regal ---------- */
 .hs-asregal { background: #060608; }
 .hs-regal { position: absolute; inset: 0; }
-.hs-asregal .hs-content::before { content: ""; position: absolute; inset: 0 0 auto; height: 12vh; z-index: 4; background: linear-gradient(#060608d9, #06060800); pointer-events: none; }
+/* Dicht genug, dass die beleuchteten Regalkanten nicht durch die Schrift der Leiste laufen. */
+.hs-asregal .hs-content::before { content: ""; position: absolute; inset: 0 0 auto; height: 15.5vh; z-index: 4; background: linear-gradient(#0b0b0df7 70%, #0b0b0db0 82%, #0b0b0d00); pointer-events: none; }
 .hs-stage3d { position: absolute; inset: 0; opacity: 1; transition: opacity 180ms ease; }
 .hs-stage3d.hs-gone { opacity: 0; }
 .hs-stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
