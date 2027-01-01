@@ -8,6 +8,8 @@
   gerechnet, `blender -b -P tools/regal/schale.py -- 64 regal schale dvd` und so weiter
 - **Konsolen** (`konsole-*.bin`): selbst modelliert und mit Blender gerechnet, `blender -b -P tools/regal/konsole.py -- regal snes` und so
   weiter. Die Schriftzüge der Hersteller liegen nicht bei, sie kommen auf dem Gerät aus dem Theme von ES-DE
+- **Controller** (`controller-*.bin`): ebenso, `blender -b -P tools/regal/konsole.py -- regal controller/snes`, der vom N64 mit `0.0035` dahinter.
+  Der Halter ist bei Controllern und Handhelds ein eigenes Teil und verschwindet, wenn das Gerät nach vorn kommt
 - **Fotos der Konsolen** (`foto-*`): dieselben Modelle feiner gerechnet und beim Einlegen mit Blender durchgerechnet, erst
   `NETZ=n64.npz blender -b -P tools/regal/konsole.py -- /dev/null n64 0.002`, dann `blender -b -P tools/regal/konsolenfoto.py -- regal n64 n64.npz 1800 64`
 - **Player und Rechner** (`geraet-*`): selbst modelliert, das Bild darauf mit Blender durchgerechnet, `blender -b -P tools/regal/geraet.py -- regal dvd 2000 160`

@@ -27,6 +27,8 @@ PRINTS = getattr(console, "PRINTS", [])
 # Der Raum, in dem gesucht wird, und wie viele Dreiecke ein Teil höchstens bekommt.
 BOUNDS = getattr(console, "BOUNDS", ((-1.62, 1.62), (-0.08, 0.86), (-1.32, 1.32)))
 FACES = getattr(console, "FACES", 36000)
+# So lang darf eine Kante sein, ehe sie geteilt wird.
+FAR = getattr(console, "FAR", 0.15)
 # Fürs Foto zählt jede Kante, da wird kaum zusammengefasst.
 if os.environ.get("NETZ"): FACES *= 10 * (0.003 / STEP) ** 2
 # Klappe oder Schublade: `lid` ist der Raum, der mitgeht, `bay` der Schacht dahinter. Aus den Teilen in `split` wird beides
@@ -208,7 +210,7 @@ for i, (name, f, color, rough, grain) in enumerate(parts):
     t, face = t[keep], face[keep]
     if (np.einsum("ij,ij->i", face, n[t[:, 0]]) < 0).mean() > 0.5:
         t = t[:, ::-1]
-    v, t, n = split(*crisp(f, v, t, n), [g for _, g, *_ in parts if g is not f])
+    v, t, n = split(*crisp(f, v, t, n), [g for _, g, *_ in parts if g is not f], FAR)
     G.append(np.full(len(v), i >= STAY))
     P.append(v); N.append(n); T_.append(t + count)
     C.append(np.tile(srgb(color), (len(v), 1))); S.append(np.tile([round(rough * 255), grain * 255], (len(v), 1)))
@@ -216,9 +218,9 @@ for i, (name, f, color, rough, grain) in enumerate(parts):
     print("TEIL", name, len(v), len(t), round(time.time() - t0, 1), flush=True)
 P, N, C, S, T_, G = (np.concatenate(x) for x in (P, N, C, S, T_, G))
 
-# Für konsolenfoto.py reicht das Netz, dafür in voller Genauigkeit.
+# Für konsolenfoto.py reicht das Netz, dafür in voller Genauigkeit und ohne den Halter. Dessen Punkte zählen weiter zur Größe.
 if os.environ.get("NETZ"):
-    np.savez(os.environ["NETZ"], P=P, N=N, C=C, S=S, T=T_, G=G)
+    np.savez(os.environ["NETZ"], P=P, N=N, C=C, S=S, T=T_[T_[:, 0] < len(P) - len(v)] if parts[-1][0] == "holder" else T_, G=G)
     print("NETZ", len(P), len(T_), flush=True)
     os._exit(0)
 
@@ -235,7 +237,7 @@ s.world = w
 w.light_settings.distance = 0.7
 mat = bpy.data.materials.new("m")
 mat.use_nodes = True
-def shade(P, N):
+def shade(P, N, T_):
     me = bpy.data.meshes.new(WHAT)
     me.from_pydata(np.stack([P[:, 0], -P[:, 2], P[:, 1]], -1), [], T_.tolist())
     o = bpy.data.objects.new(WHAT, me)
@@ -252,7 +254,15 @@ def shade(P, N):
     ao = np.empty(len(P) * 4, np.float32)
     me.color_attributes["ao"].data.foreach_get("color", ao)
     return np.clip(ao.reshape(-1, 4)[:, 0], 0, 1), o
-ao, o = shade(P, N)
+ao, o = shade(P, N, T_)
+# Der Halter bleibt zurück, wenn das Gerät vom Brett nach vorn kommt: Das wird also ohne ihn gerechnet.
+HOLDER = parts[-1][0] == "holder"
+if HOLDER:
+    first = len(P) - len(v)
+    body = T_[T_[:, 0] < first]
+    bpy.data.objects.remove(o)
+    alone, o = shade(P[:first], N[:first], body)
+    ao[:first] = alone
 if MOVE:
     # Was erst offen zu sehen ist, bekommt auch den Schatten von dort.
     bpy.data.objects.remove(o)
@@ -260,7 +270,7 @@ if MOVE:
     at[G] = swung(P[G])
     n = N.copy()
     n[G] = swung(P[G] + N[G]) - at[G]
-    wide, o = shade(at, n)
+    wide, o = shade(at, n, T_)
     inner = np.where(G, N[:, 1] < 0.5 if MOVE.get("turn") else False, MOVE["bay"](P.T) < 0.03)
     ao = np.where((ao < 0.05) | inner, np.maximum(ao, wide), ao)
 print("AO", ao.min(), ao.mean(), round(time.time() - t0, 1), flush=True)
@@ -280,6 +290,7 @@ index[used] = np.arange(len(used))
 T_ = index[T_]
 P, N, C, S, ao, G = (x[used] for x in (P, N, C, S, ao, G))
 T_ = T_[np.argsort(G[T_[:, 0]], kind="stable")]
+held = {"holder": int((used[T_[:, 0]] >= first).sum())} if HOLDER else {}
 os.makedirs(OUT, exist_ok=True)
 half = float(np.abs(P).max())
 size = [float(P[:, k].max() - P[:, k].min()) for k in range(3)]
@@ -291,7 +302,7 @@ for name, axis, at, pw, ph, turn, *ink in PRINTS:
     blobs.append(np.concatenate([p, n, uv], 1).astype("<f4").tobytes() + t.astype("<u4").tobytes())
     prints.append({"name": name, "points": len(p), "faces": len(t), "ratio": pw / ph, **moves, **(ink[0] if ink else {})})
 move = {"move": {"faces": int(G[T_[:, 0]].sum()), "pivot": MOVE.get("pivot", (0, 0, 0)), "turn": np.radians(MOVE.get("turn", 0)), "slide": MOVE.get("slide", 0)}} if MOVE else {}
-head = json.dumps({"points": len(P), "faces": len(T_), "half": half, "size": size, "prints": prints, **move}).encode()
+head = json.dumps({"points": len(P), "faces": len(T_), "half": half, "size": size, "prints": prints, **held, **move}).encode()
 head += b" " * (-len(head) % 4)
 raw = [struct.pack("<I", len(head)), head,
        np.concatenate([np.round(P / half * 32767), np.zeros((len(P), 1))], 1).astype("<i2").tobytes(),

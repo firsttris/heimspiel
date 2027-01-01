@@ -64,9 +64,11 @@ export interface Cabinet {
 type Shade = T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
 interface Seat {
   group: T.Group;
+  /** Bleibt auf dem Brett und versinkt darin, sobald das Gerät nach vorn kommt. */
+  holder?: T.Mesh;
   shade: Shade;
   /** Der Controller daneben; `x` ist sein Platz auf dem Brett. */
-  pad?: { group: T.Group; shade: Shade; size: Model["size"]; x: number };
+  pad?: { group: T.Group; holder?: T.Mesh; shade: Shade; size: Model["size"]; x: number };
   glow: T.IUniform<number>;
   size: [number, number, number];
   /** Wie weit sie sich vorn zu einem neigt. */
@@ -264,6 +266,12 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     body.renderOrder = 6;
     group.add(body);
     print(m, x, model, group, glow);
+    if (!m.holder) return undefined;
+    const holder = new T.Mesh(keep(m.holder), body.material);
+    holder.scale.setScalar(m.half * SCALE);
+    holder.castShadow = holder.receiveShadow = true;
+    holder.renderOrder = 6;
+    return holder;
   };
   const shaded = (size: Model["size"]): Shade => {
     const shade = new T.Mesh(plane, keep(new T.MeshBasicMaterial({ map: shadow(size), transparent: true, depthWrite: false })));
@@ -281,19 +289,20 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
       const w = size[0] * SCALE;
       const glow = { value: 1 };
       const group = new T.Group();
-      if (m) solid(m, list[i], list[i].model!, group, glow);
-      else card(list[i], group, glow);
+      const holder = m && solid(m, list[i], list[i].model!, group, glow);
+      if (holder) root.add(holder);
+      if (!m) card(list[i], group, glow);
       const shade = shaded(size);
       root.add(group, shade);
       const own = pads[i];
       let pad: Seat["pad"];
       if (own) {
         pad = { group: new T.Group(), shade: shaded(own.size), size: own.size, x: x + free + span[i] - (own.size[0] * SCALE) / 2 };
-        solid(own, { logo: list[i].logo }, `controller-${list[i].pad}`, pad.group, glow);
-        root.add(pad.group, pad.shade);
+        pad.holder = solid(own, { logo: list[i].logo }, `controller-${list[i].pad}`, pad.group, glow);
+        root.add(pad.group, pad.shade, ...(pad.holder ? [pad.holder] : []));
       }
       const on = +(i === start);
-      seats[i] = { group, shade, pad, glow, size, tilt: m ? TILT : 0.02, row: r, x: x + free + w / 2, p: on, vp: 0, q: on, vq: 0, bright: on, vbright: 0, rest: 0, yaw: (i % 2 ? -1 : 1) * 0.05 };
+      seats[i] = { group, holder, shade, pad, glow, size, tilt: m ? TILT : 0.02, row: r, x: x + free + w / 2, p: on, vp: 0, q: on, vq: 0, bright: on, vbright: 0, rest: 0, yaw: (i % 2 ? -1 : 1) * 0.05 };
       x += free + span[i];
     }
   });
@@ -344,16 +353,25 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     group.rotation.set(s.tilt * show, s.yaw * (1 - show) + (-0.42 + 0.72 * Math.sin(s.rest * 0.32) * spin) * show, 0);
     group.scale.setScalar(SCALE + (front.hold - SCALE) * out);
     ground(shade, group, s.size, y, lift);
+    rest(s.holder, s.x, y, s.yaw, p);
     if (!s.pad) return;
     const { pad } = s;
     const w = pad.size[0];
     const to = front.x + front.reach + 0.2 + (w * HOLD) / 2;
-    // Erst vor das Brett, dann hinunter, sonst ginge er hindurch.
-    const up = (PAD_TOP - pad.size[1] * HOLD) * smoother(0.45, 1, p);
-    pad.group.position.set(pad.x + (to - pad.x) * over, y + up + Math.sin(time * 0.9 + 1) * 0.012 * spin, DEEP + (NEAR - DEEP) * out);
+    // Erst nach oben aus dem Halter, dann vor das Brett und hinunter, sonst ginge er hindurch.
+    const up = (PAD_TOP - pad.size[1] * HOLD) * smoother(0.45, 1, p) + 0.14 * smoother(0, 0.16, p) * (1 - smoother(0.4, 0.8, p));
+    pad.group.position.set(pad.x + (to - pad.x) * over, y + up + Math.sin(time * 0.9 + 1) * 0.012 * spin, DEEP + (NEAR - DEEP) * smoother(0.1, 0.72, p));
     pad.group.rotation.set(0, -s.yaw * (1 - show) + (-0.12 + 0.2 * Math.sin(s.rest * 0.32 + 1) * spin) * show, 0);
     pad.group.scale.setScalar(SCALE + (HOLD - SCALE) * out);
+    rest(pad.holder, pad.x, y, -s.yaw, p);
     ground(pad.shade, pad.group, pad.size, y, Math.max(Math.abs(up), out));
+  }
+  function rest(holder: T.Mesh | undefined, x: number, y: number, yaw: number, p: number) {
+    if (!holder) return;
+    const gone = smoother(0.12, 0.5, p);
+    holder.position.set(x, y - 0.075 * gone, DEEP);
+    holder.rotation.y = yaw;
+    holder.visible = gone < 0.999;
   }
   function ground(shade: Shade, group: T.Group, size: Model["size"], y: number, lift: number) {
     shade.position.set(group.position.x, y + 0.001, group.position.z + 0.03);
