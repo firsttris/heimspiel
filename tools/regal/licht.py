@@ -52,11 +52,18 @@ def run(state,obs):
         keep(f"{state}-{ob['im']}",a[...,:3])
         print("FERTIG",state,ob["im"],a[...,:3].max().round(3),np.median(a[...,1]).round(4),flush=True)
 info={}; packed=[]
+def calm(a):
+    """Die Rückwand ist glatt, dort sähe man das Rauschen."""
+    for ax,n,sp in ((1,8,32),(0,3,4)):
+        k=np.exp(-np.arange(-n,n+1)**2/sp); f=lambda v:np.convolve(v,k,"same")
+        a=np.apply_along_axis(f,ax,a)/np.apply_along_axis(f,ax,np.ones_like(a))
+    return a
 def keep(name,a):
     """Halbe Auflösung genügt für weiches Licht; Kante und Pfosten sehen mit und ohne Hüllen gleich aus."""
     if name in ("voll-edge","voll-post"): return
     h,w,_=a.shape
     if w>16 and h>16: a=a.reshape(h//2,2,w//2,2,3).mean((1,3))
+    if name.endswith("-wall"): a=calm(a)
     info[name]=[sum(len(p) for p in packed)//2,a.shape[1],a.shape[0]]; packed.append(np.minimum(a,60).astype(np.float16).tobytes())
 run("leer",bake)
 x0=.09
