@@ -21,11 +21,15 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück. */
 float eye() { return mix(.42, 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
-/* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht. Hinter Hüllen ist es dunkel, durch Lücken fällt Licht. */
-vec2 stock(float y, float x) {
+/* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht, z die Höhe der Hülle genau hier, w die Höhe ringsum. */
+vec4 around(float y, float x) {
   float r = -floor(y / P);
-  return r < 0. || r >= rowsN ? vec2(CH, 0.) : texture2D(ends, vec2(x / (2. * HW) + .5, (r + .5) / rowsN)).xy;
+  return r < 0. || r >= rowsN ? vec4(CH, 0., 0., CH) : texture2D(ends, vec2(x / (2. * HW) + .5, (r + .5) / rowsN));
 }
+/* Hinter Hüllen ist es dunkel, durch Lücken fällt Licht. */
+vec2 stock(float y, float x) { return around(y, x).xy; }
+/* Bis zur Rückwand verläuft der Schatten weich, und etwas Licht kommt immer hin. */
+vec2 behind(float y, float x) { vec4 s = around(y, x); return vec2(s.w, s.y * .94); }
 /* Gerechnet ist das Licht für hohe Hüllen; bei niedrigen wird es passend gestaucht. */
 float lit(float h, float t) { return clamp((h < t ? h * CH / t : CH + (h - t) * (H - CH) / (H - t)) / H, 0., 1.); }
 float lu() { return clamp((HW - abs(W.x)) / ${LIT_REACH.toFixed(1)}, .002, .998); }
@@ -105,7 +109,7 @@ void main() {
   float h = mod(W.y, P), ro;
   vec2 nn;
   vec3 w = wood(W.xy, floor(W.y / P), ro, nn);
-  vec3 L = lh(leer_wall, voll_wall, lu(), h, stock(W.y, W.x)) * (1. + nn.y * .55);
+  vec3 L = lh(leer_wall, voll_wall, lu(), h, behind(W.y, W.x)) * (1. + nn.y * .55);
   show((w * L * EX + strip(normalize(vec3(nn, 1.)), ro, W.y - h) * smoothstep(.0, .6, L.g * 20.)) * eye());
 }`;
 
@@ -150,15 +154,26 @@ void main() {
 }`;
 
 const BODY_SHADER = /* glsl */ `
-uniform sampler2D voll_lid;
+uniform sampler2D voll_lid, leer_wall, voll_wall;
 varying vec3 C;
+/* Die beleuchtete Rückwand, flach im Kunststoff gespiegelt: Davon leben schwarze Hüllen, die sonst nur ein Loch wären. */
+vec3 back(vec3 n, float base) {
+  vec3 v = normalize(cameraPosition - W), r = reflect(-v, n);
+  float h = W.y - base + r.y * (W.z + ZD - ZF) / max(-r.z, .05);
+  float f = .05 + .95 * pow(1. - max(dot(n, v), 0.), 5.);
+  return vec3(.17, .105, .066) * lh(leer_wall, voll_wall, lu(), min(h, H * .9), behind(W.y, W.x)) * EX * f * step(r.z, 0.);
+}
 void main() {
   vec2 q = vec2(lu(), clamp(-W.z / CD, .01, .99));
+  float base = floor(W.y / P) * P;
   vec3 c = C * texture2D(voll_lid, vec2(q.x, .2)).rgb * WB * EX * mix(.10, .5, smoothstep(.3, .9, N.z));
+  /* Ragt sie über die Nachbarin hinaus, liegt auch die Seite im Licht. */
+  float over = smoothstep(-.45, .25, W.y - base - around(W.y, W.x + sign(N.x) * .1).z) * abs(N.x);
+  c += (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .26 * over;
   float up = smoothstep(.15, .8, N.y);
   if (up > 0.) {
     float s = texture2D(fo, W.xz * .55).g;
-    vec3 t = C * texture2D(voll_lid, q).rgb * WB * EX * .42 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, floor(W.y / P) * P) * 1.5 * smoothstep(-1.2, 0., W.z);
+    vec3 t = (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .42 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, base) * 1.5 * smoothstep(-1.2, 0., W.z) + back(normalize(vec3((s - .1) * .1, 1., 0.)), base) * (1. - .5 * s);
     c = mix(c, t, up);
   }
   show(c * eye());
