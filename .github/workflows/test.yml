@@ -20,4 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      # Blättert im gebauten Regal und prüft, was zu sehen ist; ohne Grafikkarte reicht eine Runde.
+      - run: npm run regal
+        env:
+          RUNDEN: 1
       - run: python3 -m py_compile main.py py/*.py
