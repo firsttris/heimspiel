@@ -310,6 +310,9 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-app.hs-focused.hs-laufzeit i { background: var(--hs-acc); color: #140800; }
 .hs-app.hs-focused.hs-esde i { background: #b0122b; color: #fff; }
 .hs-app.hs-focused.hs-youtube i { background: #f03; color: #fff; }
+.hs-app.hs-focused.hs-netflix i { background: #000; color: #e50914; }
+.hs-app.hs-prime i { font-size: 1.15vh; letter-spacing: -0.03em; }
+.hs-app.hs-focused.hs-prime i { background: #0f79af; color: #fff; }
 
 /* ---------- Live-TV ---------- */
 .hs-tvbg { background: radial-gradient(ellipse at 25% 20%, color-mix(in srgb, var(--hs-tile, #2b5c8f) 42%, #111014), #0b0b0d 72%); }

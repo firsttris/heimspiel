@@ -1,0 +1,78 @@
+// Streaming-Seiten neben den Reitern: YouTube, Netflix und Prime Video, je ein eigener Steam-Eintrag. Sie laufen in Brave,
+// bedient von unserer Erweiterung (browser/, py/netz.py).
+import { callable } from "@decky/api";
+
+import { type App, NETFLIX, PRIME, YOUTUBE, play } from "./steam";
+
+declare const SteamClient: any;
+declare const SteamUIStore: any;
+declare const appStore: any;
+declare const controllerConfiguratorStore: any;
+
+const apps = callable<[], { name: string; exe: string; options: string }[]>("apps");
+/** So lange braucht Steam nach dem Hochfahren, bis alle Einträge da sind; vorher legte man doppelte an. */
+const SETTLE_MS = 20_000;
+/** So lange wartet der Start höchstens auf Steams Liste der Belegungen. */
+const LAYOUT_MS = 2000;
+const WATCH_MS = 1500;
+const OURS = [YOUTUBE, NETFLIX, PRIME];
+let timer: number | undefined;
+let watch: number | undefined;
+const isOurs = (name: string) => OURS.some((ours) => ours.test(name));
+
+async function sync() {
+  for (const { name, exe, options } of await apps()) {
+    const known = [...appStore.allApps].find((a: any) => a.app_type === 1073741824 && a.display_name?.toLowerCase() === name.toLowerCase());
+    const appid: number = known?.appid ?? (await SteamClient.Apps.AddShortcut(name, `"${exe}"`, '"/usr/bin/"', options));
+    if (!appid) throw new Error("Steam hat keinen Eintrag angelegt");
+    // Ältere Einträge öffneten noch ein anderes Programm.
+    SteamClient.Apps.SetShortcutExe(appid, `"${exe}"`);
+    SteamClient.Apps.SetShortcutName(appid, name);
+    SteamClient.Apps.SetShortcutLaunchOptions(appid, options);
+    // Spiele rechnet Steam von sich aus auf 1080p hoch; Videos sollen jeden Bildpunkt nutzen.
+    SteamClient.Apps.SetAppResolutionOverride(appid, "Native");
+  }
+}
+
+/**
+ * Bei bekannten Namen wie Netflix gibt Steam dem Controller von sich aus Tasten für einen Webbrowser, A ist dann die
+ * Leertaste. Unsere Erweiterung erwartet ein Gamepad. Wer selbst eine Belegung gewählt hat, behält sie.
+ */
+async function useGamepad(appid: number) {
+  const store = controllerConfiguratorStore;
+  for (const { nControllerIndex: index, eControllerType: type } of store.m_controllerList ?? []) {
+    const now = await SteamClient.Input.GetConfigForAppAndController(appid, index);
+    if (!now?.URL?.startsWith("default://")) continue;
+    store.QueryConfigsForApp(appid, index);
+    const until = Date.now() + LAYOUT_MS;
+    let pad: any;
+    while (!pad && Date.now() < until) {
+      await new Promise((done) => window.setTimeout(done, 100));
+      pad = store.m_mapAppConfigs.get(appid)?.find((c: any) => c.nControllerType === type && /^template:.*_gamepad_joystick\.vdf$/.test(c.URL));
+    }
+    if (pad) store.SetActiveConfigForApp(appid, index, pad.URL, false);
+  }
+}
+
+/** Öffnet ein Programm aus der Leiste. */
+export async function openApp(app: App) {
+  if (isOurs(app.display_name)) await useGamepad(app.appid).catch((e) => console.warn("[heimspiel] Belegung", e));
+  play(app);
+}
+
+export function startApps() {
+  timer = window.setTimeout(() => sync().catch((e) => console.error("[heimspiel] Programme", e)), SETTLE_MS);
+  // Auch ein Controller, der erst beim Schauen dazukommt, soll gehen. Steam meldet neue nicht, also nachsehen.
+  let known = "";
+  watch = window.setInterval(() => {
+    const app = SteamUIStore.RunningApps.find((a: any) => isOurs(a.display_name));
+    const now = app ? [app.appid, ...controllerConfiguratorStore.m_controllerList.map((c: any) => `${c.nControllerIndex}:${c.eControllerType}`)].join() : "";
+    if (now === known) return;
+    known = now;
+    if (app) void useGamepad(app.appid).catch((e) => console.warn("[heimspiel] Belegung", e));
+  }, WATCH_MS);
+}
+export function stopApps() {
+  window.clearTimeout(timer);
+  window.clearInterval(watch);
+}

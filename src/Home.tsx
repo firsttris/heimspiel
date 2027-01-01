@@ -1,6 +1,9 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaGamepad, FaYoutube } from "react-icons/fa";
+import { SiNetflix } from "react-icons/si";
+
+import { openApp } from "./apps";
 
 import { Bar, bar } from "./Bar";
 import { Browse, SHELVED, step, useLayout } from "./Browse";
@@ -16,7 +19,7 @@ import { Shelves } from "./Shelves";
 import { STREMIO_SUBS, WATCHING_SUB, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
 import { Vitrine } from "./Vitrine";
 import { Wheel } from "./Wheel";
-import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, play, subsFor } from "./steam";
+import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, subsFor } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "vitrine", "grid"] as const;
@@ -148,8 +151,8 @@ export function Home() {
     <>
       <Bar views={views} view={view} subs={subs} sub={sub} onShow={show} subsClass={view === "media" ? "hs-mfilters" : ""}>
         {launchers().map(({ app, kind }) => (
-          <Focusable key={app.appid} className={`hs-app hs-${kind}`} focusClassName={FOCUSED} noFocusRing onActivate={() => play(app)} onOKActionDescription="Öffnen">
-            <i>{kind === "laufzeit" ? <FaGamepad /> : kind === "youtube" ? <FaYoutube /> : "ES"}</i>
+          <Focusable key={app.appid} className={`hs-app hs-${kind}`} focusClassName={FOCUSED} noFocusRing onActivate={() => void openApp(app)} onOKActionDescription="Öffnen">
+            <i>{kind === "laufzeit" ? <FaGamepad /> : kind === "youtube" ? <FaYoutube /> : kind === "netflix" ? <SiNetflix /> : kind === "prime" ? <b>prime</b> : "ES"}</i>
             <span>{app.display_name} öffnen</span>
           </Focusable>
         ))}

@@ -35,8 +35,11 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
 - **Zuletzt** und **Weiterschauen** auch als **Brett**: dasselbe Regal aus der Nähe, an der Rückwand hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
 - Konsolen als Karussell, **Vitrine** (ein Schrank in 3D, jede Konsole als Modell, nach Hersteller sortiert, die gewählte Konsole kommt nach vorn, mit A fährt die Kamera in ihr Spieleregal und mit B wieder heraus) oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
-- YouTube öffnet das dritte Symbol, sobald [VacuumTube](https://flathub.org/apps/rocks.shy.VacuumTube) da ist
-  (`flatpak install --user flathub rocks.shy.VacuumTube`)
+- YouTube, Netflix und Prime Video öffnen die Symbole daneben, sobald [Brave](https://flathub.org/apps/com.brave.Browser) da ist
+  (`flatpak install --user flathub com.brave.Browser`). Die Seiten laufen bildschirmfüllend in einem eigenen Profil und sind für
+  Controller umgebaut: wandernder Rahmen, Bildschirmtastatur, Spulen mit ◀ ▶ und L2/R2, ▼ für die Steuerleiste, B zurück. YouTube
+  geht ohne Anmeldung. Beim allerersten Mal lädt Brave für Netflix und Prime ein paar Minuten lang das Widevine-Modul nach; danach
+  die App einmal neu öffnen. Prime liefert unter Linux nur SD
 - L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt den Store oder zwischen Filmen und Serien
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet
