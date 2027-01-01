@@ -58,6 +58,12 @@ const SMALL_PX = 300;
 const ARRIVE_MS = 400;
 /** So lange nach dem letzten Cover wird ein Brett gespeichert. */
 const KEEP_MS = 1200;
+/** So viele Hüllen links und rechts der gewählten haben ihr Cover schon an der Seite, bevor man dort ist. */
+const FLANKS_AHEAD = 4;
+/** So weit weg bleibt es noch hängen. */
+const FLANKS_KEPT = 12;
+/** Ab diesem Unterschied sieht man über der Nachbarin die Seite der höheren Hülle. */
+const OVER = 0.04;
 /** So lange bleibt es im Regal höchstens dunkel, bis alle Cover da sind; dann geht das Licht in dieser Zeit an. */
 const DARK_MS = 2500;
 const DAWN_S = 0.9;
@@ -115,7 +121,7 @@ interface Sheet { g: Ctx; texture: T.CanvasTexture }
 interface Sketch extends Sheet { list: Case3d[]; at: number[]; done: number }
 /** Ein Brett, das gerade steht. `sheet`: sein scharfes Bild, `work`: das nächste, noch in Arbeit, `back`: das vorige, solange es verblasst. */
 interface Slot { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; list: Case3d[]; detailed: boolean; sheet?: Sheet; work?: Sheet; back?: Sheet; blend: number; loading?: number; full?: boolean; flush?: () => void }
-interface Flank { mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>; map?: T.Texture }
+interface Flank { mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>; map?: T.Texture; ready?: boolean }
 interface Held {
   i: number;
   group: T.Group;
@@ -1268,20 +1274,27 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     mesh.material.dispose();
     map?.dispose();
   };
-  /** Die letzte Hülle einer Reihe und die neben einer Lücke zeigen ihr Cover; bei allen anderen sieht man es nicht. */
+  /** Ob man die rechte Seite einer Hülle sieht, auch wenn neben ihr keine herausgezogen ist: weil sie höher ist oder die nächste schief steht. */
+  const bare = (i: number) => i === rows[items[i].row].to || items[i].tall > items[i + 1].tall + OVER || Math.abs(items[i].lean - items[i + 1].lean) > 0.02;
+  /** Jede Hülle, deren Seite man sieht, zeigt dort ihr Cover, sonst stünde da blankes Plastik. */
   function showFlanks() {
-    const wanted = new Set(slots.map((s) => rows[s.row].to));
+    const here = items[selected].row;
+    const wanted = new Set<number>(peeks.keys());
+    for (const { row } of slots) {
+      if (Math.abs(row - here) > 1) wanted.add(rows[row].to);
+      else for (let i = rows[row].from; i <= rows[row].to; i++) if (bare(i)) wanted.add(i);
+    }
+    for (let i = selected - FLANKS_AHEAD; i <= selected + FLANKS_AHEAD; i++) if (items[i]?.row === here) wanted.add(i);
     for (const { i } of held) if (i && items[i - 1].row === items[i].row) wanted.add(i - 1);
     for (const [i, x] of flanks) {
-      if (wanted.has(i)) continue;
+      if (wanted.has(i) || (items[i].row === here && Math.abs(i - selected) <= FLANKS_KEPT)) continue;
       flanks.delete(i);
       removeFlank(x);
     }
-    for (const i of wanted) {
-      if (!flanks.has(i)) addFlank(i);
-      const { mesh } = flanks.get(i)!;
+    for (const i of wanted) if (!flanks.has(i)) addFlank(i);
+    for (const [i, { mesh, ready }] of flanks) {
       const n = Math.max(0, peeks.get(i)?.p ?? 0);
-      mesh.visible = !held.some((h) => h.i === i);
+      mesh.visible = !!ready && !held.some((h) => h.i === i);
       mesh.material.uniforms.proud.value = n;
       path(mesh.parent!, items[i], 0, 0, 0, 0, n);
     }
@@ -1290,25 +1303,31 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const it = items[i];
     const mesh = new T.Mesh(plane, light.cover(blank));
     const made: Flank = { mesh };
+    const last = i === rows[it.row].to;
     flanks.set(i, made);
     mesh.renderOrder = 3;
     beside(mesh, it);
     shelf.add(new T.Group().add(mesh));
     const print = (p?: Picture) => {
       if (closed || mesh.parent?.parent == null) return;
-      const px = board ? 700 : 320;
+      const px = last && board ? 700 : 320;
       const g = context(px, Math.round((px * mesh.scale.y) / mesh.scale.x));
       front(g, look(it, p));
       made.map?.dispose();
       made.map = mesh.material.uniforms.map.value = colored(g);
       made.map.anisotropy = 8;
+      made.ready = true;
       wake();
     };
-    print();
+    // Eins je Bild, damit beim Wechsel des Bretts nichts hakt.
+    const later = (p?: Picture) => {
+      jobs.push(() => print(p));
+      wake();
+    };
     void small(it).then(async (p) => {
-      if (p) print(p);
-      const large = board || !p ? await picture(it.large, COVER_PX) : undefined;
-      if (large) print(large);
+      if (p) later(p);
+      const large = (last && board) || !p ? await picture(it.large, COVER_PX) : undefined;
+      if (large || !p) later(large);
     });
   }
   function frameOf(w: number, h: number) {
