@@ -7,7 +7,7 @@ import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain, rear } from "./print";
 import { createDock, type Device } from "./dock";
 import { loadPhoto, loadShot } from "./geraet";
-import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
+import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, PROUDER, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
@@ -76,6 +76,8 @@ const COVERS_AT_ONCE = 6;
 const ROW_WAIT_MS = 1500;
 /** So lange nach einem Sprung auf ein anderes Brett kommt die Hülle heraus. */
 const HOP_MS = 320;
+/** Kommen die Schritte schneller, fährt man am Regal entlang: Dann rücken nur einfache Hüllen vor, und die echte kommt, sobald man steht. */
+const STRIDE_MS = 230;
 const MAX_PICTURES = 500;
 /** So lange wiegt sich die Hülle in der Hand; danach steht alles still und kostet nichts mehr. */
 const SWAY_S = 14;
@@ -112,6 +114,12 @@ interface Held {
   label: T.MeshBasicMaterial;
   textures: T.Texture[];
   start: T.Vector3;
+  /** Wie weit sie nur vorsteht, `near` ist das Ziel. */
+  n: number;
+  vn: number;
+  near: number;
+  /** Der Rand um den Rücken, solange sie nur vorsteht. */
+  rim: T.Mesh<T.ShapeGeometry, T.MeshBasicMaterial>;
   /** Für welchen Stand das Licht im Fach zuletzt gerechnet wurde. */
   lit: number;
   p: number;
@@ -199,6 +207,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let peeks = new Map<number, { p: number; v: number }>();
   /** Es wird geblättert: Alle stecken im Regal, die gewählte steht nur ein Stück vor. */
   let passing = false;
+  let strode = 0;
   /** Wandert der Auswahl weich hinterher; die Hülle an dieser Stelle steht vor. */
   const finger = { at: 0, v: 0 };
   /** Bilder für Bretter, die gerade keines brauchen. */
@@ -367,11 +376,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const moved = new T.Object3D();
   const size4 = new T.Matrix4();
   /** Stellt eine Hülle ins Regal, auf Wunsch ein Stück vorgezogen, oder nimmt sie heraus. */
-  function put(i: number, there: boolean, p = 0) {
+  function put(i: number, there: boolean, n = 0) {
     const it = items[i];
     const { width: w, depth: d } = it.case;
-    if (p) {
-      path(moved, it, p, 0, 0, 0);
+    if (n) {
+      path(moved, it, 0, 0, 0, 0, n);
       moved.updateMatrix();
       place4.copy(moved.matrix).multiply(size4.makeScale(w, it.tall, d));
     } else if (there) {
@@ -384,7 +393,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (!slot) return;
     const position = slot.mesh.geometry.attributes.position;
     const at = (i - rows[it.row].from) * 4;
-    const places = p
+    const places = n
       ? [0, 1, 2, 3].map((k) => {
           const v = new T.Vector3(k % 2 ? w / 2 : -w / 2, k < 2 ? it.tall / 2 : -it.tall / 2, d / 2 + 0.003).applyMatrix4(moved.matrix);
           v.y -= rows[it.row].y;
@@ -1016,7 +1025,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function makeCase(it: Pick<Case3d, "n" | "tall"> & Item, px: number) {
     const { width: w, depth: d, band, foot } = it.case;
     const tall = it.tall - band - foot;
-    const back = context(Math.ceil(w * HELD_PX), Math.round(tall * HELD_PX));
+    // Genau so breit bedruckt wie im Regal, sonst bricht der Titel beim Herausrücken anders um.
+    const printed = it.case.card ? w : w - 0.026;
+    const back = context(Math.ceil(printed * HELD_PX), Math.round((it.case.height - band - foot) * HELD_PX));
     const across = d - 2 * (it.case.side ?? 0.025);
     const cover = context(px, Math.round((px * tall) / across));
     const text = context(512, 44);
@@ -1028,7 +1039,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       if (large) whole = !!p;
       if (large && !p) return;
       if (large || !whole) front(cover, look(it as Case3d, p));
-      if (!large) paper(back, look(it as Case3d, p), 0, 0, back.canvas.width, back.canvas.height);
+      if (!large) {
+        // In den Maßen des Bretts gesetzt, damit auch knappe Titel gleich umbrechen.
+        const unit = Math.min(frame().spinePx, 8192 / width);
+        const [wide, high] = [printed * unit, (it.case.height - band - foot) * unit];
+        back.save();
+        back.scale(back.canvas.width / wide, back.canvas.height / high);
+        paper(back, look(it as Case3d, p), 0, 0, wide, high);
+        back.restore();
+      }
       textures.forEach((t) => (t.needsUpdate = true));
       wake();
     };
@@ -1054,7 +1073,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const face = flat(prints[0], across, tall);
     face.rotation.y = Math.PI / 2;
     face.position.set(w / 2 + 0.0012, up, -0.002);
-    flat(prints[1], w * (it.case.card ? 0.985 : 0.88), tall).position.set(0, up, d / 2 + 0.0012);
+    flat(prints[1], it.case.card ? w * 0.985 : printed, tall).position.set(0, up, d / 2 + 0.0012);
     if (it.case.word) {
       const name = flat(label, Math.min(0.8, d * 0.86), Math.min(0.069, d * 0.074), 8);
       name.rotation.y = Math.PI / 2;
@@ -1078,16 +1097,33 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     shade.renderOrder = 5;
     shelf.add(group, shade);
     // Was schon ein Stück vorsteht, kommt von dort weiter.
-    const p = peeks.get(i)?.p ?? 0;
+    const n = peeks.get(i)?.p ?? 0;
     peeks.delete(i);
-    const h: Held = { ...parts, i, shade, start: startOf(it), p, v: 0, q: p, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0, lit: 0 };
+    const rim = new T.Mesh(frameOf(it.case.width, it.tall), new T.MeshBasicMaterial({ color: "#ff6a1f", transparent: true, toneMapped: false }));
+    rim.position.z = it.case.depth / 2 + 0.003;
+    rim.renderOrder = 9;
+    group.add(rim);
+    const h: Held = { ...parts, i, shade, rim, start: startOf(it), n, vn: 0, near: 0, p: 0, v: 0, q: 0, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0, lit: 0 };
     held.push(h);
     put(i, false);
     pose(h);
     return h;
   }
+  function frameOf(w: number, h: number) {
+    const edge = (o: T.Shape | T.Path, by: number) => {
+      const [x, y, r] = [w / 2 - by, h / 2 - by, 0.028 - by / 2];
+      o.moveTo(-x + r, -y).lineTo(x - r, -y).quadraticCurveTo(x, -y, x, -y + r).lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y);
+      o.lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r).lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
+      return o;
+    };
+    const shape = edge(new T.Shape(), 0) as T.Shape;
+    shape.holes.push(edge(new T.Path(), 0.02));
+    return new T.ShapeGeometry(shape, 4);
+  }
   function drop(h: Held) {
     scrapCase(h);
+    h.rim.geometry.dispose();
+    h.rim.material.dispose();
     h.shade.removeFromParent();
     h.shade.material.dispose();
   }
@@ -1229,12 +1265,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     return s;
   }
   /** Der Weg einer Hülle: oben ankippen, herausgleiten, erst draußen drehen, zur Ruhe kommen. */
-  function path(o: T.Object3D, it: Case3d, p: number, aim: number, rest: number, sway: number, s = startOf(it)) {
-    const tilt = board ? 0 : smooth(0, 0.11, p) * (1 - smooth(0.15, 0.44, p));
+  function path(o: T.Object3D, it: Case3d, p: number, aim: number, rest: number, sway: number, n = 0, s = startOf(it)) {
+    // Wer schon vorsteht, muss nicht mehr gekippt werden.
+    const tilt = board ? 0 : (1 - n) * smooth(0, 0.11, p) * (1 - smooth(0.15, 0.44, p));
     const { out, turn, across } = board ? emerge(p) : { out: smoother(0.05, 0.8, p), turn: smoother(0.3, 1, p), across: smoother(PEEK, 0.96, p) };
+    const from = s.z + PROUDER * n;
     const x = s.x + (aim - s.x) * across;
     const y = s.y + (rows[it.row].y + frame().lift - s.y) * out + (board ? 0 : 0.1 * Math.sin(Math.PI * out));
-    o.position.set(x, y - 0.02 * tilt + Math.sin(rest * 1.1) * 0.012 * sway, s.z + (pullOf(it) - s.z) * out + 0.075 * tilt);
+    o.position.set(x, y - 0.02 * tilt + Math.sin(rest * 1.1) * 0.012 * sway, from + (pullOf(it) - from) * out + 0.075 * tilt);
     o.rotation.set(
       0.105 * tilt - 0.025 * out + Math.sin(rest * 0.8) * 0.012 * sway,
       it.yaw * (1 - out) + TURN * turn + Math.sin(rest * 0.62) * 0.05 * sway,
@@ -1251,8 +1289,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const middle = goalX();
     const [first, last] = [middle - half + (board ? 1.5 : 1.15), middle + half - 1.5];
     h.x = apart ?? clamp(middle + (it.x - middle) * near, first, last);
-    const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, h.start);
-    shine(h, it.case, smooth(0.08, 0.6, p));
+    const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, clamp(h.n, 0, 1), h.start);
+    shine(h, it.case, Math.max(smooth(0.08, 0.6, p), 0.5 * h.n));
+    h.rim.material.opacity = smooth(0.25, 0.9, h.n) * (1 - smooth(0, 0.12, p));
+    h.rim.visible = h.rim.material.opacity > 0.01;
     // An der Seitenwand läuft der Schatten weich aus, statt abgeschnitten zu werden.
     const reach = (it.case.width * 2.2 + 2.5 * turn + 0.6 * out) / 2;
     const [from, to] = [Math.max(x + 0.1 - reach, -width / 2), Math.min(x + 0.1 + reach, width / 2)];
@@ -1262,7 +1302,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       h.lit = p;
       stock(it.row);
     }
-    h.shade.material.opacity = 0.9 * smooth(0.04, 0.45, p);
+    h.shade.material.opacity = Math.max(0.9 * smooth(0.04, 0.45, p), 0.3 * h.n);
   }
   function aimStage() {
     camera.position.set(cam.x, STAGE_MIDDLE + 0.42, STAGE_VIEW / SLOPE + cam.z);
@@ -1318,8 +1358,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const time = board ? (h.goal ? 0.22 : 0.15) : h.goal ? 0.3 : 0.19;
       // Auf dem Brett macht die vorige erst Platz.
       const free = !board || !held.some((x) => x !== h && x.p > CLEAR);
-      spring(h, "q", "vq", h.wait > 0 ? 0 : free ? h.goal : Math.min(h.goal, PEEK), time, dt);
+      spring(h, "q", "vq", h.wait > 0 ? 0 : free ? h.goal : Math.min(h.goal, h.near ? 0 : PEEK), time, dt);
       spring(h, "p", "v", h.q, time, dt);
+      spring(h, "n", "vn", h.near, 0.14, dt);
       if (h.goal === 1 && h.p > 0.9) {
         h.rest += dt;
         h.sway = smooth(0, 2.5, h.rest) * (1 - smooth(SWAY_S - 5, SWAY_S, h.rest));
@@ -1328,7 +1369,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         h.sway *= Math.max(0, 1 - dt * 5);
         h.rest = 0;
       }
-      if (h.goal === 0 && h.p < 0.004 && h.q < 0.004) {
+      if (!h.goal && !h.near && h.p < 0.004 && h.q < 0.004 && h.n < 0.01) {
         held.splice(held.indexOf(h), 1);
         put(h.i, true);
         stock(items[h.i].row);
@@ -1336,7 +1377,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         busy = true;
         continue;
       }
-      if (Math.abs(h.p - h.goal) > 0.0008 || Math.abs(h.v) > 0.002) busy = true;
+      if (Math.abs(h.p - h.goal) > 0.0008 || Math.abs(h.v) > 0.002 || Math.abs(h.n - h.near) > 0.002) busy = true;
       pose(h);
     }
     if (passing) {
@@ -1345,7 +1386,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     for (const [i, x] of peeks) {
       // Steht der Finger genau auf einer, steht nur sie vor; dazwischen gibt die eine an die nächste ab.
-      const goal = passing ? PEEK * clamp(1.25 - 1.25 * Math.abs(i - finger.at), 0, 1) : 0;
+      const goal = passing ? clamp(1.25 - 1.25 * Math.abs(i - finger.at), 0, 1) : 0;
       spring(x, "p", "v", goal, 0.035, dt);
       const there = Math.abs(x.p - goal) < 0.0008 && Math.abs(x.v) < 0.004;
       if (there && !goal) peeks.delete(i);
@@ -1678,6 +1719,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     take(selected).goal = 1;
     wake();
   }
+  /** Lässt die gewählte nur vorstehen. */
+  function nudge() {
+    view.clearTimeout(settle);
+    passing = true;
+    Object.assign(take(selected), { goal: 0, near: 1 });
+    wake();
+  }
   function choose(i: number, down = false) {
     if (returning) land();
     if (cabinet) {
@@ -1691,7 +1739,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     if (!items.length) return;
     selected = clamp(i, 0, items.length - 1);
-    for (const h of held) if (h.i !== selected) h.goal = 0;
+    for (const h of held) if (h.i !== selected) h.goal = h.near = 0;
     if (board) {
       view.clearTimeout(telling);
       telling = view.setTimeout(hang, TELL_MS);
@@ -1706,10 +1754,17 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     // Am Ende des Regals gibt es nichts mehr, woran man vorbeifahren könnte.
     if (held.some((h) => h.i === selected && h.goal === 1)) return;
+    view.clearTimeout(settle);
+    const since = performance.now() - strode;
+    strode += since;
+    if (since > STRIDE_MS) {
+      Object.assign(finger, { at: selected, v: 0 });
+      return nudge();
+    }
+    settle = view.setTimeout(nudge, STRIDE_MS);
     // Aus der Ruhe und beim Wechsel des Bretts beginnt der Finger gleich an der neuen Stelle.
     if (!passing || Math.abs(finger.at - selected) > 6) Object.assign(finger, { at: selected, v: 0 });
     passing = true;
-    view.clearTimeout(settle);
     wake();
   }
   function open(list: Item[], at: number) {
@@ -1806,11 +1861,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     pull: () => passing && items.length > 0 && (pull(), true),
     push() {
       if (stage || cabinet || !items.length) return;
-      view.clearTimeout(settle);
       Object.assign(finger, { at: selected, v: 0 });
-      passing = true;
-      take(selected).goal = PEEK;
-      wake();
+      nudge();
     },
     unfold(page) {
       if (!stage) return;
