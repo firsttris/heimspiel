@@ -21,5 +21,7 @@ install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/index.js "$here"/dis
 install -d -o "$SUDO_USER" -g "$SUDO_USER" "$target/dist/regal/schriften"
 install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/regal/*.* "$target/dist/regal/"
 install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/regal/schriften/* "$target/dist/regal/schriften/"
+install -d -o "$SUDO_USER" -g "$SUDO_USER" "$target/dist/browser"
+install -o "$SUDO_USER" -g "$SUDO_USER" -m 644 "$here"/dist/browser/* "$target/dist/browser/"
 systemctl restart plugin_loader
 echo "Heimspiel ist eingerichtet. Bitte das Gerät jetzt neu starten."

@@ -1,0 +1,41 @@
+/* Der Mauszeiger stört am Fernseher, Fußzeilen liegen nur im Weg. */
+html.heimspiel, html.heimspiel * { cursor: none !important; }
+html.heimspiel footer, html.heimspiel .member-footer, html.heimspiel [data-uia="footer"] { display: none !important; }
+html.heimspiel, html.heimspiel body { scrollbar-width: none !important; }
+html.heimspiel *:focus { outline: none !important; }
+.heimspiel-rahmen { position: fixed; z-index: 2147483000; pointer-events: none; border: 4px solid #ff6a1f; border-radius: 9px; box-shadow: 0 0 0 2px #000a, 0 0 24px #ff6a1f66; transition: opacity 0.15s; }
+.heimspiel-decke { position: fixed; inset: 0; z-index: 2147483001; display: grid; place-items: center; background: #000b; }
+.heimspiel-frage, .heimspiel-tasten { font: 600 22px/1.4 "Red Hat Display", "Noto Sans", sans-serif; color: #f4f1ee; background: #151417; border-radius: 18px; box-shadow: 0 20px 70px #000c; }
+.heimspiel-frage { padding: 32px 44px; text-align: center; font-size: 30px; }
+.heimspiel-frage p { margin: 14px 0 0; font-size: 20px; font-weight: 500; color: #b8b1ab; }
+.heimspiel-tasten { position: fixed; z-index: 2147483002; left: 50%; bottom: 36px; transform: translateX(-50%); padding: 18px; display: grid; gap: 8px; }
+.heimspiel-tasten div { display: flex; gap: 8px; justify-content: center; }
+.heimspiel-tasten b { min-width: 62px; height: 54px; padding: 0 12px; box-sizing: border-box; display: grid; place-items: center; border-radius: 10px; background: #2a282d; font-weight: 600; }
+.heimspiel-tasten b.da { background: #ff6a1f; color: #140800; }
+.heimspiel-tasten b.weit { flex: 1; }
+.heimspiel-tasten small { text-align: center; font-size: 15px; font-weight: 500; color: #b8b1ab; }
+
+/* ---------- Prime Video: ohne den Laden ---------- */
+html.heimspiel #navbar-main, html.heimspiel #nav-belt, html.heimspiel #nav-main, html.heimspiel #nav-assist, html.heimspiel .nav-assist, html.heimspiel #navFooter, html.heimspiel [id^="nav-assist"], html.heimspiel #nav-flyout-rufus, html.heimspiel [id^="rufus-"], html.heimspiel [id^="nav-rufus"], html.heimspiel .nav-rufus-disco,
+html.heimspiel [data-testid="pv-nav-store"], html.heimspiel [data-testid="pv-nav-store-channels"], html.heimspiel #pv-nav-store, html.heimspiel #pv-nav-store-channels { display: none !important; }
+
+/* ---------- YouTube: das Bild füllt den Schirm ---------- */
+html.heimspiel-film #movie_player { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 2147482000 !important; background: #000; }
+html.heimspiel-film #movie_player video { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: contain; }
+html.heimspiel-film body { overflow: hidden !important; }
+
+/* Ohne Seitenleiste, Shorts und Kleinkram; Treffer als große Kacheln statt als Liste. */
+html.heimspiel #guide, html.heimspiel ytd-mini-guide-renderer, html.heimspiel #guide-button, html.heimspiel #voice-search-button, html.heimspiel ytd-topbar-menu-button-renderer, html.heimspiel ytd-search-header-renderer, html.heimspiel ytd-reel-shelf-renderer, html.heimspiel grid-shelf-view-model, html.heimspiel ytd-rich-section-renderer, html.heimspiel ytd-ad-slot-renderer, html.heimspiel ytd-search #secondary { display: none !important; }
+html.heimspiel ytd-app { --app-drawer-width: 0px; --ytd-mini-guide-width: 0px; }
+html.heimspiel ytd-page-manager { margin-left: 0 !important; }
+html.heimspiel ytd-search #container.ytd-search, html.heimspiel ytd-search ytd-two-column-search-results-renderer, html.heimspiel ytd-search #primary { max-width: none !important; width: 100% !important; box-sizing: border-box; margin: 0 !important; }
+html.heimspiel ytd-search #primary { padding: 24px 48px !important; }
+html.heimspiel ytd-search ytd-item-section-renderer > #contents { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 28px; }
+html.heimspiel ytd-search ytd-item-section-renderer > #contents > :not(ytd-video-renderer, yt-lockup-view-model) { grid-column: 1 / -1; }
+html.heimspiel ytd-search ytd-video-renderer { margin: 0 !important; }
+html.heimspiel ytd-search ytd-video-renderer > #dismissible { flex-direction: column !important; }
+html.heimspiel ytd-search ytd-video-renderer ytd-thumbnail { width: 100% !important; max-width: none !important; min-width: 0 !important; margin: 0 0 12px !important; }
+html.heimspiel ytd-search ytd-video-renderer :is(.metadata-snippet-container, .metadata-snippet-container-one-line, #expandable-metadata, #menu, #description-text) { display: none !important; }
+html.heimspiel-film :is(#masthead-container, #secondary, #below, #comments, ytd-miniplayer) { visibility: hidden !important; }
+html.heimspiel :is(#skip-navigation, ytd-skip-navigation, [aria-label="Navigation überspringen"]) { display: none !important; }
+html.heimspiel .ytChipShapeActive, html.heimspiel .ytChipShapeActive * { color: #0f0f0f !important; }

@@ -1,0 +1,77 @@
+{
+  "manifest_version": 3,
+  "name": "Heimspiel",
+  "version": "1.0",
+  "description": "Bedient Streaming-Seiten mit dem Controller",
+  "background": {
+    "service_worker": "hintergrund.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.netflix.com/*"
+      ],
+      "js": [
+        "spieler.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.netflix.com/*"
+      ],
+      "js": [
+        "tastatur.js",
+        "netflix.js",
+        "bedienung.js"
+      ],
+      "css": [
+        "stil.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.amazon.de/*"
+      ],
+      "js": [
+        "tastatur.js",
+        "prime.js",
+        "bedienung.js"
+      ],
+      "css": [
+        "stil.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "tastatur.js",
+        "youtube.js",
+        "bedienung.js"
+      ],
+      "css": [
+        "stil.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://accounts.google.com/*"
+      ],
+      "js": [
+        "tastatur.js",
+        "google.js",
+        "bedienung.js"
+      ],
+      "css": [
+        "stil.css"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}
