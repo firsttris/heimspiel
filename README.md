@@ -10,7 +10,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Radio, Mediathek), darunter die Auswahl daraus
 - Start zeigt unter „Zuletzt gespielt“ die letzten 30 Spiele von PC und Konsolen gemeinsam, daneben „Weiterschauen“ für angefangene Filme und
   Serien. Auch Favoriten mischt alle Spiele
-- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam
+- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam (ohne einen Steam-Eintrag für Laufzeit nur Store-Spiele und solche auf einem Server)
 - Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
   Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
 - Kennt weder Steam noch der Store ein Spiel, kommen Beschreibung, Bilder und Trailer von derselben Fassung in ES-DE, falls es dort eine gibt
