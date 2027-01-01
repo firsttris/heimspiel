@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState } f
 import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
 import {
-  Title, TitleRow, aboutOf, curfew, dayOf, isMarked, isNew, kindWord, leaving, lengthOf, loadAbout, markable, numberOf, openTitle, restOf, setSeen, standOf, toggleMark, useRubriken,
+  Title, TitleRow, aboutOf, curfew, dayOf, isMarked, isNew, kindWord, leaving, lengthOf, loadAbout, markable, namedPoster, numberOf, openTitle, restOf, setSeen, standOf, toggleMark, useRubriken, withAds,
 } from "./rubriken";
 import { picture } from "./mediathek";
 import { CSS } from "./styles";
@@ -28,7 +28,7 @@ const shapeOf = (r: TitleRow): keyof typeof SHAPES =>
 /** Ein großes Bild, das weich ins nächste übergeht. */
 export function Backdrop({ url }: { url: string }) {
   const [shown, setShown] = useState<string[]>([]);
-  useEffect(() => setShown((old) => (old[old.length - 1] === url ? old : [...old.slice(-1), url])), [url]);
+  useEffect(() => setShown((old) => (old[old.length - 1] === url ? old : [...(url ? old.slice(-1) : []), url])), [url]);
   return (
     <div className="hs-back">
       {shown.map((u) => <div className="hs-backdrop" key={u}>{u && <Art urls={[u]} />}</div>)}
@@ -42,7 +42,7 @@ export function Stage({ title: t, kicker, word = "Serie", children }: { title: T
   const about = aboutOf(t);
   const hot = about?.blocked ? curfew(t) || "gerade gesperrt" : curfew(t) || leaving(t);
   const above = kicker ?? (t.showTitle && !t.title.includes(t.showTitle) ? t.showTitle : "");
-  const facts = [t.line || (t.kind !== "series" ? "" : (t.seasons ?? 0) > 1 ? "Serie" : word), numberOf(t), t.seasons && t.seasons > 1 ? `${t.seasons} Staffeln` : "", lengthOf(t), t.fsk ? `ab ${t.fsk}` : "", isNew(t) ? dayOf(t) : "", t.sender];
+  const facts = [t.line || (t.kind !== "series" ? "" : (t.seasons ?? 0) > 1 ? "Serie" : word), numberOf(t), t.seasons && t.seasons > 1 ? `${t.seasons} Staffeln` : "", lengthOf(t), t.fsk ? `ab ${t.fsk}` : "", isNew(t) ? dayOf(t) : "", t.sender, withAds(t) ? "mit Werbung" : ""];
   return (
     <div className="hs-sttext">
       {above && <div className="hs-stkick">{above}</div>}
@@ -61,12 +61,11 @@ export function Stage({ title: t, kicker, word = "Serie", children }: { title: T
 function Card({ title: t, poster, chosen, numbered }: { title: Title; poster: boolean; chosen: boolean; numbered?: boolean }) {
   const stand = standOf(t);
   const progress = stand && (stand.seen ? 1 : stand.position / stand.duration);
-  const name = numbered ? `${t.episode ? `${t.episode}. ` : ""}${t.title}` : t.episode && t.showTitle ? t.showTitle : t.title;
+  const name = numbered ? `${t.episode && !/^(Teil|Folge) \d/.test(t.title) ? `${t.episode}. ` : ""}${t.title}` : t.episode && t.showTitle ? t.showTitle : t.title;
   const note = numbered ? [restOf(t), t.episode ? "" : dayOf(t)] : [numberOf(t), t.kind === "series" ? t.sender : restOf(t)];
-  const hot = leaving(t);
+  const hot = curfew(t) || leaving(t);
   const images = (poster ? [t.poster, t.tile] : [t.tile, t.picture]).map(picture).filter(Boolean);
-  // Auf den Postern der ARD steht der Name schon.
-  const bare = poster && (!t.poster || t.ref.startsWith("zdf") || t.ref.startsWith("alt"));
+  const bare = poster && !namedPoster(t);
   return (
     <div className={`hs-tcard ${poster ? "hs-tposter" : "hs-twide"} ${chosen ? "hs-chosen" : ""}`}>
       <div className="hs-timg">

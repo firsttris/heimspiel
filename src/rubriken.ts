@@ -1,4 +1,4 @@
-// Die Mediathek nach Themen: Reihen, Serien und Videos von ARD und ZDF. Was py/rubriken.py liefert, steht hier bereit.
+// Die Mediathek nach Themen: Reihen, Serien und Videos von ARD, ZDF, ARTE, Pluto TV und Red Bull TV. Was py/rubriken.py liefert, steht hier bereit.
 import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
@@ -81,6 +81,7 @@ export const MEDIA_SUBS = [
   { id: "m-filme", label: "Filme" },
   { id: "m-serien", label: "Serien" },
   { id: "m-dokus", label: "Dokus" },
+  { id: "m-sport", label: "Sport" },
   { id: "m-kinder", label: "Kinder" },
   { id: "m-shows", label: "Shows" },
   { id: "m-nachrichten", label: "Nachrichten" },
@@ -152,7 +153,7 @@ export async function loadSeries(ref: string) {
 /** Beschreibung und Sperren stehen nur auf der Seite des Titels. */
 export const aboutOf = (t: Title) => abouts.get(t.ref);
 export async function loadAbout(t: Title) {
-  if (abouts.has(t.ref) || t.ref.startsWith("alt")) return;
+  if (abouts.has(t.ref) || /^(alt|pluto|redbull)/.test(t.ref)) return;
   const { result } = await api.about(t.ref);
   if (!result) return;
   abouts.set(t.ref, result);
@@ -221,6 +222,8 @@ export function leaving(t: Title, now = Date.now() / 1000): string {
 }
 /** Ab 16 zeigen die Sender erst ab 22 Uhr, ab 18 erst ab 23 Uhr. */
 export function curfew(t: Title, hour = new Date().getHours()): string {
+  // Nur die öffentlich-rechtlichen haben diese Sendezeiten; Pluto TV führt tagsüber gar nichts ab 16.
+  if (/^(pluto|redbull)/.test(t.ref)) return "";
   const from = t.fsk >= 18 ? 23 : t.fsk >= 16 ? 22 : 0;
   return from && hour >= 6 && hour < from ? `erst ab ${from} Uhr` : "";
 }
@@ -237,8 +240,16 @@ export function restOf(t: Title): string {
 
 // ---------- Von A bis Z ----------
 
-export type Senders = "" | "ard" | "zdf";
-export const SENDERS: { id: Senders; label: string }[] = [{ id: "", label: "Alle Sender" }, { id: "ard", label: "Nur ARD" }, { id: "zdf", label: "Nur ZDF" }];
+export type Senders = "" | "ard" | "zdf" | "arte" | "pluto" | "redbull";
+const SENDERS: { id: Senders; label: string }[] = [
+  { id: "", label: "Alle Sender" }, { id: "ard", label: "Nur ARD" }, { id: "zdf", label: "Nur ZDF" }, { id: "arte", label: "Nur ARTE" }, { id: "pluto", label: "Nur Pluto TV" }, { id: "redbull", label: "Nur Red Bull TV" },
+];
+/** Nur Sender, von denen in diesem Bereich auch etwas da ist. */
+export const sendersOf = (sub: string) => SENDERS.filter((s) => !s.id || pageOf(sub).rows.some((r) => r.titles.some((t) => t.ref.startsWith(s.id))));
+/** Pluto TV unterbricht mit Werbung; das soll man vorher wissen. */
+export const withAds = (t: Title) => t.ref.startsWith("pluto");
+/** Auf diesen Postern steht der Name schon. */
+export const namedPoster = (t: Title) => !!t.poster && /^(ard|arte|pluto)/.test(t.ref);
 
 /** Filme und Serien haben Poster, alles andere Standbilder. */
 export const tallTiles = (sub: string) => sub === "m-filme" || sub === "m-serien";
@@ -248,7 +259,8 @@ export const kindWord = (sub: string) => (sub === "m-serien" || sub === "m-start
 export function titleApps(sub: string, sender: Senders): App[] {
   const all = new Map<string, Title>();
   const tall = tallTiles(sub);
-  for (const r of pageOf(sub).rows) for (const t of r.titles) if (t.ref.startsWith(sender)) all.set(t.id, t);
+  const only = sendersOf(sub).some((s) => s.id === sender) ? sender : "";
+  for (const r of pageOf(sub).rows) for (const t of r.titles) if (t.ref.startsWith(only)) all.set(t.id, t);
   return [...all.values()]
     .map((t) => {
       const s = standOf(t);
@@ -257,11 +269,10 @@ export function titleApps(sub: string, sender: Senders): App[] {
         covers: (tall ? [t.poster, t.tile] : [t.tile, t.poster]).map(picture).filter(Boolean),
         heroes: [picture(t.picture || t.tile)].filter(Boolean),
         logos: [],
-        status: [t.line || (t.kind === "series" ? kindWord(sub) : ""), lengthOf(t), t.sender, leaving(t), curfew(t)].filter(Boolean).join("  ·  "),
+        status: [t.line || (t.kind === "series" ? kindWord(sub) : ""), lengthOf(t), t.sender, withAds(t) ? "mit Werbung" : "", leaving(t), curfew(t)].filter(Boolean).join("  ·  "),
         action: t.kind === "series" ? "Ansehen" : "Abspielen",
         badge: leaving(t) || undefined,
-        // Auf den Postern der ARD steht der Name schon.
-        caption: tall && t.poster && t.ref.startsWith("ard") ? undefined : nameOf(t),
+        caption: tall && namedPoster(t) ? undefined : nameOf(t),
         text: t.text || undefined,
         progress: s && !s.seen ? s.position / s.duration : undefined,
         seen: s?.seen,

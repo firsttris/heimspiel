@@ -1,10 +1,9 @@
-"""Die Mediathek nach Themen: Reihen, Serien und Videos direkt aus den Mediatheken von ARD und ZDF.
+"""Die Mediathek nach Themen: Reihen, Serien und Videos direkt von ARD und ZDF, dazu ARTE, Pluto TV und Red Bull TV (quellen.py).
 
-Beide Schnittstellen sind öffentlich, aber nicht versprochen. Antworten sie nicht, bleibt das zuletzt Gelesene stehen,
+Die Schnittstellen sind öffentlich, aber nicht versprochen. Antworten sie nicht, bleibt das zuletzt Gelesene stehen,
 und die Ansicht „Von A bis Z“ kommt weiter von MediathekViewWeb (mediathek.py).
 """
 import base64
-import hashlib
 import json
 import os
 import re
@@ -12,7 +11,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -20,12 +18,12 @@ from zoneinfo import ZoneInfo
 
 from ablage import read as _read, write as _write
 from konsolen import Fehler
-from mediathek import LOOKED_S, Mediathek, _ssl_context
+from mediathek import Mediathek
+from quellen import Arte, Pluto, RedBull
+from titel import ID, POSTER, TILE, WIDE, _age, _get, _iso, _key, _plain, _title, _try
 
 ARD = "https://api.ardmediathek.de/page-gateway/"
 ZDF = "https://zdf-prod-futura.zdf.de/mediathekV2/document/"
-TIMEOUT_S = 15
-ANSWER_MAX = 30_000_000
 PAGE_AGE_S = 30 * 60
 SERIES_AGE_S = 10 * 60
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -34,19 +32,19 @@ SOON_S = 14 * 24 * 3600
 # So lange gilt eine Folge als neu.
 FRESH_S = 14 * 24 * 3600
 EPISODES_MAX = 200
-# Die ARD gibt nicht jedes Bild in voller Breite heraus.
-WIDE, TILE, POSTER = 1600, 640, 480
 
-# Je Bereich: Seiten der ARD, Seiten des ZDF, was hineingehört und wie lang es mindestens ist.
+# Je Bereich: Seiten der ARD, Seiten des ZDF, die übrigen Quellen, was hineingehört und wie lang es mindestens ist.
 AREAS = {
-    "filme": (["filme"], ["filme-104"], {"film"}, 55 * 60),
-    "serien": (["serien"], ["serien-100", "krimi-102"], {"series"}, 0),
-    "dokus": (["dokus"], ["doku-wissen-104"], {"film", "series"}, 10 * 60),
-    "kinder": (["kinderfamilie"], ["zdftivi-fuer-kinder-100"], {"film", "series"}, 4 * 60),
-    "shows": (["shows_comedy"], ["comedy-102"], {"film", "series"}, 15 * 60),
-    "nachrichten": (["tagesschau"], ["app-sendungen-cluster-100", "politik-gesellschaft-102"], {"film", "series"}, 90),
+    "filme": (["filme"], ["filme-104"], ["arte", "pluto"], {"film"}, 55 * 60),
+    "serien": (["serien"], ["serien-100", "krimi-102"], ["arte", "pluto"], {"series"}, 0),
+    "dokus": (["dokus"], ["doku-wissen-104"], ["arte", "pluto", "redbull"], {"film", "series"}, 10 * 60),
+    "sport": (["sport"], ["sport-106"], ["redbull", "pluto"], {"film", "series"}, 2 * 60),
+    "kinder": (["kinderfamilie"], ["zdftivi-fuer-kinder-100"], ["arte", "pluto"], {"film", "series"}, 4 * 60),
+    "shows": (["shows_comedy"], ["comedy-102"], ["pluto"], {"film", "series"}, 15 * 60),
+    "nachrichten": (["tagesschau"], ["app-sendungen-cluster-100", "politik-gesellschaft-102"], [], {"film", "series"}, 90),
 }
-# Reihen, die bei beiden Sendern dasselbe meinen, werden eine; die Reihenfolge hier ist auch die auf der Seite.
+OTHERS = ("arte", "pluto", "redbull")
+# Reihen, die bei mehreren Sendern dasselbe meinen, werden eine; die Reihenfolge hier ist auch die auf der Seite.
 SAME = {
     "filme": [
         ("Gerade beliebt", r"beliebte filme"), ("Neu dabei", r"^neu |aktuelle filme"), ("Komödien", r"komödie"), ("Krimis und Thriller", r"krimi|thriller|spannende filme"),
@@ -58,6 +56,10 @@ SAME = {
         ("Tiere und Natur", r"tiere"), ("Geschichte", r"^geschichte"), ("Wissen", r"^wissen"), ("Reisen", r"^reise"), ("Menschen", r"^menschen"), ("True Crime", r"true crime"),
         ("Kultur", r"^kultur"), ("Sport", r"^sport"),
     ],
+    "sport": [
+        ("Aktuell im Fokus", r"aktuell im fokus"), ("Sport-Dokus", r"sport-?dokus"), ("Fußball", r"fußball|bundesliga|dfb|bolzplatz"), ("Wintersport", r"wintersport"), ("Motorsport", r"motorsport|motogp|formel"),
+        ("Extremsport", r"actionsport|extremsport"), ("Red Bull TV", r"^red bull"), ("Sportserien", r"doku-serien"), ("Ganze Spiele und Wettkämpfe", r"re-live"), ("Sendungen", r"sportschau|sport-sendungen"), ("Legenden und Archiv", r"legenden|sportgeschichte|retro"),
+    ],
     "kinder": [("Kindersendungen", r"kindersendungen|unsere tipps"), ("Filme und Märchen", r"filme|märchen"), ("Zeichentrick", r"zeichentrick|animation"), ("Für die Kleinsten", r"vorschul|kleinkinder|gute-nacht")],
     "shows": [("Beliebt", r"best-of"), ("Comedy und Satire", r"^comedy|satire|stand-?up"), ("Talk", r"talk")],
     "nachrichten": [],
@@ -68,36 +70,6 @@ NO_TITLE = re.compile(r"audiodeskription|gebärdensprache|hörfassung|originalve
 NUMBER = re.compile(r"\s*\(?\bS(\d{1,4})\s*/\s*E(\d{1,4})\)?", re.I)
 EPISODE = re.compile(r"^(?:Folge|Episode|Teil)\s+(\d{1,4})\s*(?:[:·|–-]\s*|$)", re.I)
 TAIL = re.compile(r"\s*\((?:Vorab|FSK ?\d+|mit Untertitel|UT)\)", re.I)
-ID = re.compile(r"[A-Za-z0-9_\-.:%=~+/]{3,300}")
-
-
-def _key(ref: str) -> str:
-    """Dieselbe Art Kennung wie bei MediathekViewWeb, damit Merken und Weiterschauen für alles gleich geht."""
-    return hashlib.sha1(ref.encode("utf-8")).hexdigest()[:12]
-
-
-def _get(url: str) -> dict:
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=TIMEOUT_S, context=_ssl_context()) as r:
-            found = json.loads(r.read(ANSWER_MAX))
-    except (OSError, ValueError) as e:
-        print("Mediathek:", type(e).__name__, getattr(e, "code", ""), file=sys.stderr, flush=True)
-        raise Fehler("Die Mediathek antwortet gerade nicht.") from e
-    return found if isinstance(found, dict) else {}
-
-
-def _try(url: str) -> dict:
-    try:
-        return _get(url)
-    except Fehler:
-        return {}
-
-
-def _iso(text) -> int:
-    try:
-        return int(datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp())
-    except ValueError:
-        return 0
 
 
 def _german(text) -> int:
@@ -122,15 +94,6 @@ def _named_day(title: str) -> int:
         return 0
 
 
-def _age(text) -> int:
-    found = re.search(r"\d+", str(text or ""))
-    return int(found[0]) if found else 0
-
-
-def _plain(text) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(text or ""))).strip()
-
-
 def _story(text) -> str:
     """Die ARD stellt „Spielfilm USA 2018“ als eigenen Absatz voran; hier soll es gleich losgehen."""
     parts = [p for p in re.split(r"\n\s*\n", str(text or "")) if p.strip()]
@@ -143,13 +106,6 @@ def _split(text: str) -> tuple[str, str]:
     """„Green Book | Tragikomödie“ in Titel und Zusatz."""
     name, _, rest = TAIL.sub("", text).partition(" | ")
     return NUMBER.sub("", name).strip(" ·|-–"), rest.strip()
-
-
-def _title(ref: str, **rest) -> dict:
-    return {
-        "id": _key(ref), "ref": ref, "kind": "film", "title": "", "line": "", "text": "", "sender": "", "poster": "", "tile": "", "picture": "", "duration": 0,
-        "until": 0, "date": 0, "fsk": 0, "season": 0, "episode": 0, "show": "", "showTitle": "", "showPoster": "", "showTile": "", "showPicture": "", **rest,
-    }
 
 
 # ---------- ARD ----------
@@ -281,6 +237,11 @@ def _mixed(lists: list[list[dict]]) -> list[dict]:
     return out
 
 
+def _has_ads(titles: list[dict]) -> bool:
+    """Was Werbung zeigt, soll keine Reihe anführen."""
+    return bool(titles) and titles[0]["ref"].startswith("pluto")
+
+
 def _row_name(title: str) -> str:
     """„Geschichte | Reise in die Vergangenheit“ heißt hier nur „Geschichte“."""
     return re.split(r"\s+[|I]\s+", title)[0].strip()
@@ -300,8 +261,9 @@ def _only_show(titles: list[dict]) -> dict | None:
 
 def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict], dict[str, list[dict]]]:
     """Aus den Seiten der Sender die Reihen eines Bereichs, dazu die Folgen der Sendungen, die nur noch eine Kachel sind."""
-    _, _, kinds, shortest = AREAS[area]
-    fits = lambda t: t["kind"] in kinds and (t["kind"] == "series" or t["duration"] >= shortest)
+    _, _, _, kinds, shortest = AREAS[area]
+    # Ohne Längenangabe sind es Aufzeichnungen ganzer Wettkämpfe. Bei den Kindern bleibt draußen, was erst ab 12 ist.
+    fits = lambda t: t["kind"] in kinds and (t["kind"] == "series" or not t["duration"] or t["duration"] >= shortest) and (area != "kinder" or t["fsk"] < 12)
     merged: dict[str, list[list[dict]]] = {name: [] for name, _ in SAME[area]}
     alone: list[dict] = []
     parts: dict[str, list[dict]] = {}
@@ -310,7 +272,7 @@ def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict
             if i >= len(rows) or NO_ROW.search(rows[i]["title"]):
                 continue
             name = _row_name(rows[i]["title"])
-            same = next((n for n, pattern in SAME[area] if re.search(pattern, rows[i]["title"], re.I)), name)
+            same = name if name in merged else next((n for n, pattern in SAME[area] if re.search(pattern, rows[i]["title"], re.I)), name)
             titles = [t for t in rows[i]["titles"] if fits(t) and (not t["until"] or t["until"] > now)]
             # Eine Reihe aus lauter Folgen derselben Sendung wird zu deren Kachel.
             if show := _only_show(titles):
@@ -318,9 +280,11 @@ def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict
                 parts[show["ref"]] = [_slim(t) for t in titles if t["show"] == show["ref"]]
             else:
                 merged.setdefault(next((n for n in merged if n.lower() == same.lower()), same), []).append(titles)
-    if "series" in kinds and alone:
+    if alone and "Sendungen" in merged:
+        merged["Sendungen"].append(alone)
+    elif "series" in kinds and alone:
         merged = {"Sendungen": [alone], **merged} if area == "nachrichten" else {**dict(list(merged.items())[:3]), "Sendungen": [alone], **dict(list(merged.items())[3:])}
-    rows = [{"id": name, "title": name, "titles": _once(_mixed(lists))} for name, lists in merged.items()]
+    rows = [{"id": name, "title": name, "titles": _once(_mixed(sorted(lists, key=_has_ads)))} for name, lists in merged.items()]
     rows = [r for r in rows if len(r["titles"]) >= ROW_MIN]
     every = _once([t for r in rows for t in r["titles"]])
     extra = []
@@ -350,13 +314,14 @@ class Rubriken:
         self.marked_path = os.path.join(settings, "mediathek-merkliste.json")
         self.lock = threading.Lock()
         self.pages: dict[str, dict] = _read(self.pages_path, {})
+        self.others = {"arte": Arte(), "pluto": Pluto(runtime), "redbull": RedBull()}
         self.seen_series: dict[str, tuple[float, dict]] = {}
 
     # ---------- Seiten ----------
 
     def _read_page(self, area: str) -> tuple[list[dict], dict[str, list[dict]]]:
-        ard, zdf, _, _ = AREAS[area]
-        jobs = [*((_ard_rows, x) for x in ard), *((_zdf_rows, x) for x in zdf)]
+        ard, zdf, others, _, _ = AREAS[area]
+        jobs = [*((_ard_rows, x) for x in ard), *((_zdf_rows, x) for x in zdf), *((self.others[x].rows, area) for x in others)]
 
         def read(job):
             try:
@@ -373,14 +338,14 @@ class Rubriken:
             found.append([{"title": "tagesschau und tagesthemen", "titles": self._news()}])
         sources = [x for x in found if x]
         rows, parts = arrange(area, sources, time.time())
-        if area == "serien":
-            # Beim ZDF bleiben Serien stehen, von denen nur noch der Trailer da ist.
-            shows = {t["ref"] for r in rows for t in r["titles"] if t["ref"].startswith("zdf-serie:")}
+        # Beim ZDF bleiben Serien stehen, von denen nur noch der Trailer da ist, bei Red Bull ganz leere.
+        shows = {t["ref"] for r in rows for t in r["titles"] if t["ref"].startswith(("zdf-serie:", "redbull-serie:") if area in ("serien", "sport") else "redbull-serie:")}
+        if shows:
             with ThreadPoolExecutor(6) as pool:
                 empty = {ref for ref, there in zip(shows, pool.map(self._has_episodes, shows)) if not there}
             rows = [{**r, "titles": [t for t in r["titles"] if t["ref"] not in empty]} for r in rows]
         if not rows:
-            raise Fehler("ARD und ZDF antworten gerade nicht.")
+            raise Fehler("Die Mediatheken antworten gerade nicht.")
         return rows, parts
 
     def _has_episodes(self, ref: str) -> bool:
@@ -418,7 +383,7 @@ class Rubriken:
 
     def start(self, cached: bool = False) -> dict:
         """Angefangenes, neue Folgen gemerkter Serien, Gemerktes und darunter das Beliebteste."""
-        areas = ("filme", "serien", "dokus")
+        areas = ("filme", "serien", "dokus", "sport")
         with ThreadPoolExecutor(len(areas)) as pool:
             pages = dict(zip(areas, pool.map(lambda a: self.page(a, cached), areas)))
         stands = self.mediathek.stands()
@@ -431,7 +396,7 @@ class Rubriken:
             {"id": "neu", "title": "Neue Folgen deiner Sendungen", "titles": [] if cached else [t for t in self._fresh(marked) if t["id"] not in seen]},
             {"id": "gemerkt", "title": "Gemerkt", "titles": [*marked, *self._old_favorites()]},
         ]
-        for area, pick, name in (("filme", "Gerade beliebt", "Beliebte Filme"), ("serien", "Top-Serien", "Top-Serien"), ("filme", "bald-weg", "Filme, die bald weg sind"), ("dokus", "Gerade beliebt", "Beliebte Dokus"), ("dokus", "Neu dabei", "Neue Dokus")):
+        for area, pick, name in (("filme", "Gerade beliebt", "Beliebte Filme"), ("serien", "Top-Serien", "Top-Serien"), ("filme", "bald-weg", "Filme, die bald weg sind"), ("dokus", "Gerade beliebt", "Beliebte Dokus"), ("dokus", "Neu dabei", "Neue Dokus"), ("sport", "Aktuell im Fokus", "Aktueller Sport")):
             found = next((r for r in pages[area]["rows"] if r["id"] == pick), None)
             if found:
                 rows.append({"id": f"{area}-{pick}", "title": name, "titles": found["titles"]})
@@ -488,7 +453,7 @@ class Rubriken:
     @staticmethod
     def _split_ref(ref: str) -> tuple[str, str] | None:
         kind, _, item = ref.partition(":")
-        return (kind, item) if kind in ("ard", "zdf", "ard-serie", "zdf-serie") and ID.fullmatch(item) else None
+        return (kind, item) if kind.removesuffix("-serie") in ("ard", "zdf", *OTHERS) and ID.fullmatch(item) else None
 
     # ---------- Serien ----------
 
@@ -502,6 +467,8 @@ class Rubriken:
             found = self._ard_series(ref, item)
         elif kind == "zdf-serie":
             found = self._zdf_series(ref, item)
+        elif kind.endswith("-serie"):
+            found = self.others[kind.removesuffix("-serie")].series(ref, item)
         else:
             raise Fehler("Diese Serie gibt es nicht.")
         now = time.time()
@@ -577,7 +544,7 @@ class Rubriken:
         if kind in ("zdf", "zdf-serie"):
             raw = _get(ZDF + quoted).get("document") or {}
             return {"text": _plain(raw.get("textLong") or raw.get("beschreibung")), "blocked": "" if kind == "zdf-serie" else self._zdf_blocked(raw)}
-        return {"text": "", "blocked": ""}
+        return {"text": "", "blocked": self.others[kind].blocked(item) if kind in OTHERS else ""}
 
     @staticmethod
     def _ard_item(quoted: str) -> dict:
@@ -611,6 +578,8 @@ class Rubriken:
             if blocked := self._zdf_blocked(raw):
                 raise Fehler(blocked)
             return zdf_stream(raw)
+        if kind in OTHERS:
+            return self.others[kind].stream(item)
         raise Fehler("Dieses Video gibt es nicht mehr.")
 
     def _job(self, title: dict, again: bool = False) -> dict:
@@ -622,13 +591,15 @@ class Rubriken:
         # Für „Weiterschauen“.
         self.mediathek._remember([{
             "id": title["id"], "channel": "", "sender": title["sender"], "color": "#2b5c8f", "topic": title["showTitle"], "title": title["title"], "description": title["text"],
-            "timestamp": title["date"], "duration": title["duration"], "url": url, "hd": True, "subtitle": None, "website": "", "rubrik": title,
+            "timestamp": title["date"], "duration": title["duration"], "url": "", "hd": True, "subtitle": None, "website": "", "rubrik": title,
         }])
         show = title["showTitle"]
         name = f"{show}  ·  {title['title']}" if show and _word(show) not in _word(title["title"]) else title["title"]
         job = {
             "url": url, "title": name, "result": result, "start": 0 if again or not stand else max(0, stand["position"] - 3),
             "subtitle": old.get("subtitle"), "subtitles": subtitles,
+            # Bei Pluto TV steckt Werbung im Stream; der Player braucht dafür eine eigene Abspielliste.
+            "pieces": title["ref"].startswith("pluto:"),
         }
         if title["show"] and title["episode"]:
             job["series"] = {"source": "rubriken", "dirs": self.dirs, "args": [title["show"], title["ref"]]}
@@ -679,15 +650,25 @@ class Rubriken:
                 return []
             return [self._as_title(x) for x in found if not NO_TITLE.search(x["title"])]
 
-        with ThreadPoolExecutor(4) as pool:
+        def other(source):
+            try:
+                return source.search(term)
+            except Exception as e:  # Fällt eine Quelle aus, sollen die anderen trotzdem antworten.
+                print("Mediathek:", source.name, repr(e), file=sys.stderr, flush=True)
+                return []
+
+        with ThreadPoolExecutor(7) as pool:
+            more = [pool.submit(other, s) for s in self.others.values()]
             shows, videos, rest, brands = pool.submit(ard, "grouping"), pool.submit(ard, "vod"), pool.submit(others), pool.submit(self._zdf_shows)
             words = term.lower().split()
             zdf = [t for t in brands.result() if all(w in f"{t['title']} {t['text']}".lower() for w in words)]
             zdf.sort(key=lambda t: term.lower() not in t["title"].lower())
+            extra = [x.result() for x in more]
+            kinds = lambda fits: [[t for t in titles if fits(t)] for titles in extra]
             rows = [
-                {"id": "sendungen", "title": "Sendungen und Serien", "titles": _once(_mixed([shows.result(), zdf[:20]]))},
-                {"id": "filme", "title": "Filme und lange Videos", "titles": _once([t for t in videos.result() if t["duration"] >= 40 * 60])},
-                {"id": "folgen", "title": "Folgen und Beiträge", "titles": _once(_mixed([[t for t in videos.result() if t["duration"] < 40 * 60], rest.result()]))},
+                {"id": "sendungen", "title": "Sendungen und Serien", "titles": _once(_mixed([shows.result(), zdf[:20], *kinds(lambda t: t["kind"] == "series")]))},
+                {"id": "filme", "title": "Filme und lange Videos", "titles": _once(_mixed([[t for t in videos.result() if t["duration"] >= 40 * 60], *kinds(lambda t: t["kind"] == "film" and t["duration"] >= 40 * 60)]))},
+                {"id": "folgen", "title": "Folgen und Beiträge", "titles": _once(_mixed([[t for t in videos.result() if t["duration"] < 40 * 60], rest.result(), *kinds(lambda t: t["kind"] == "film" and t["duration"] < 40 * 60)]))},
             ]
         return {"rows": [r for r in rows if r["titles"]], "stands": self.mediathek.stands()}
 

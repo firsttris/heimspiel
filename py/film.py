@@ -2,10 +2,11 @@
 """Spielt einen Film mit mpv und bedient ihn mit dem Controller.
 
 film.py <Auftrag als JSON oder als Datei>: {"url", "title", "start", "languages", "subtitle", "subtitles", "result", "file", "namarr",
-"private", "headers", "meta", "series"}
+"private", "headers", "meta", "series", "pieces"}
 Nach `result` schreibt es beim Beenden, bei welcher Sekunde der Film stand und welcher Untertitel
 wie weit verschoben war; als "start" und "subtitle" geht es das nächste Mal dort weiter.
 Mit `series` ({"source", "dirs", "args"}) lassen sich Vorspann und Rückblick überspringen, und nach einer Folge läuft die nächste.
+Mit `pieces` steckt Werbung im Stream; dann entsteht die Abspielliste hier (stuecke.py).
 """
 import fcntl
 import glob
@@ -23,6 +24,7 @@ import time
 from cec import Inbox
 from folgen import sections, times
 from namarr import NamarrFehler, ask, full, read_config
+from stuecke import OPTIONS, Pieces
 
 APP = "io.mpv.Mpv"
 # Dieser Ordner heißt innerhalb und außerhalb des Flatpaks gleich.
@@ -44,6 +46,8 @@ SHIFT = {"zurück": -0.1, "vor": 0.1}
 # Die Fernbedienung des Fernsehers hat nur diese Tasten.
 REMOTE_MENU = {"links": "zurück", "rechts": "vor", "ok": "pause", "play": "pause", "zurück": "ende"}
 REMOTE = {**REMOTE_MENU, "hoch": "zeigen", "runter": "text"}
+# So lange wird auf weitere Sprünge gewartet, bevor neu geladen wird.
+JUMP_S = 0.5
 SEEK = {"zurück": -10, "vor": 10, "weit zurück": -60, "weit vor": 60}
 LANGUAGES = {"de": "Deutsch", "deu": "Deutsch", "ger": "Deutsch", "en": "Englisch", "eng": "Englisch", "fr": "Französisch", "fra": "Französisch", "fre": "Französisch",
              "es": "Spanisch", "spa": "Spanisch", "it": "Italienisch", "ita": "Italienisch", "ja": "Japanisch", "jpn": "Japanisch"}
@@ -251,6 +255,12 @@ def source_of(job: dict):
     return Source(*job["series"]["dirs"])
 
 
+def with_pieces(job: dict) -> dict:
+    if job.get("pieces"):
+        job["pieces"] = Pieces(job["url"], os.path.dirname(SOCKET))
+    return job
+
+
 class Series:
     """Was um die laufende Folge herum liegt. Alles, was dauert, läuft nebenher."""
 
@@ -280,7 +290,7 @@ class Series:
         def run():
             like = self.job["series"].get("like")
             try:
-                self.next_job = source_of(self.job).next_job(*self.next["args"], self.next["name"], *([like] if like else []))
+                self.next_job = with_pieces(source_of(self.job).next_job(*self.next["args"], self.next["name"], *([like] if like else [])))
             except Exception as e:
                 print(f"Nächste Folge: {type(e).__name__}", file=sys.stderr, flush=True)
                 self.failed = True
@@ -305,6 +315,13 @@ class Player:
         self.job = job
         self.state: dict = {"pause": False, "time-pos": job.get("start") or 0, "duration": 0, "track-list": [], "sub-delay": 0, "chapter-list": [], "eof-reached": False}
         self.series = Series(job)
+        # Nur bei Streams mit Werbung: wo die geladene Abspielliste beginnt, wohin gesprungen werden soll und ab wann.
+        self.pieces: Pieces | None = job.get("pieces") or None
+        self.base = 0.0
+        self.target: float | None = None
+        self.due = 0.0
+        if self.pieces:
+            self.state.update({"duration": self.pieces.total, "demuxer-cache-state": {}})
         # Vorspann oder Rückblick, in dem wir stecken.
         self.skip: tuple | None = None
         # Ob der Knopf zum Überspringen dasteht: solange Vorspann oder Rückblick läuft, außer jemand räumt ihn mit B weg.
@@ -343,8 +360,37 @@ class Player:
             if self.job.get("private"):
                 self.send("set_property", "http-header-fields", [f"{k}: {v}" for k, v in (self.job.get("headers") or {}).items()])
                 self.send("loadfile", self.job["url"])
+            if self.pieces:
+                for key, action in {"LEFT": "zurück", "RIGHT": "vor", "UP": "weit vor", "DOWN": "weit zurück"}.items():
+                    self.send("keybind", key, f'script-message "{action}"')
             self.show()
             return
+
+    def jump(self, by: float):
+        """Sprung in einem Stream mit Werbung: Was schon geladen ist, findet mpv selbst, sonst beginnt die Liste dort neu."""
+        at = self.state["time-pos"] if self.target is None else self.target
+        self.target = self.state["time-pos"] = max(0.0, min(at + by, self.pieces.total - 10))
+        # Mehrmals gedrückt soll ein einziger Sprung werden.
+        self.due = time.monotonic() + JUMP_S
+        self.show()
+
+    def land(self):
+        if self.target is None or time.monotonic() < self.due:
+            return
+        to, self.target = self.target, None
+        there = to - self.base
+        ranges = (self.state.get("demuxer-cache-state") or {}).get("seekable-ranges") or []
+        if not self.loading and any(r["start"] <= there <= r["end"] - 1 for r in ranges):
+            return self.send("seek", there, "absolute")
+        address = self.cut(to)
+        self.loading = True
+        self.send("set_property", "start", "0")
+        self.send("loadfile", address)
+
+    def cut(self, at: float) -> str:
+        address, self.base = self.pieces.start(at)
+        self.state["demuxer-cache-state"] = {}
+        return address
 
     def send(self, *command):
         try:
@@ -365,9 +411,15 @@ class Player:
             elif event.get("event") == "file-loaded" and self.job.get("private"):
                 # Zwischen zwei Folgen soll es offen bleiben.
                 self.send("set_property", "force-window", "yes")
-            elif event.get("event") == "client-message" and event.get("args", [None])[0] in ("ende", "pause"):
+            elif event.get("event") == "client-message" and event.get("args", [None])[0] in ("ende", "pause", *SEEK):
                 self.press(event["args"][0])
             elif event.get("event") == "property-change" and event.get("data") is not None and not self.loading:
+                if self.pieces and event["name"] == "duration":
+                    continue
+                if self.pieces and event["name"] == "time-pos":
+                    if self.target is not None:
+                        continue
+                    event["data"] += self.base
                 if event["name"] == "pause" and event["data"] != self.state["pause"]:
                     self.show()
                 if event["name"] == "track-list" and not any(t.get("selected") for t in event["data"]):
@@ -545,6 +597,8 @@ class Player:
             self.send("cycle", "pause")
         elif action == "ende":
             self.send("quit")
+        elif action in SEEK and self.pieces:
+            self.jump(SEEK[action])
         elif action in SEEK:
             self.send("seek", SEEK[action], "relative")
             self.show()
@@ -561,6 +615,7 @@ class Player:
 
     def tick(self):
         """Vorspann, Abspann und Folgenwechsel; einmal je Runde."""
+        self.land()
         now = time.monotonic()
         passed, self.ticked = now - self.ticked, now
         at, total = self.state["time-pos"], self.state["duration"]
@@ -607,15 +662,16 @@ class Player:
         self.begin(job)
         # Was noch von der vorigen Folge gemeldet wird, gehört nicht zu dieser.
         self.loading = True
+        address = self.cut(job["start"]) if self.pieces else job["url"]
         languages = [*([self.audio] if self.audio else []), *job["languages"]]
         saved = job.get("subtitle")
         for name, value in {
-            "start": str(job["start"]), "title": job["title"], "aid": "auto", "alang": ",".join(languages), "sid": "no",
+            "start": "0" if self.pieces else str(job["start"]), "title": job["title"], "aid": "auto", "alang": ",".join(languages), "sid": "no",
             "sub-delay": saved.get("delay") or 0 if saved else 0, "pause": False,
             "http-header-fields": [f"{k}: {v}" for k, v in (job.get("headers") or {}).items()],
         }.items():
             self.send("set_property", name, value)
-        self.send("loadfile", job["url"])
+        self.send("loadfile", address)
         self.show()
 
     def draw(self):
@@ -755,11 +811,18 @@ def read_job(arg: str) -> dict:
 def main():
     job = read_job(sys.argv[1])
     job["languages"] = job.get("languages") or ["de", "deu", "ger"]
+    with_pieces(job)
     os.makedirs(os.path.dirname(SOCKET), exist_ok=True)
     if os.path.exists(SOCKET):
         os.remove(SOCKET)
-    process = subprocess.Popen(command(job))
+    began = 0.0
+    shown = job
+    if job.get("pieces"):
+        address, began = job["pieces"].start(job.get("start") or 0)
+        shown = {**job, "url": address, "start": 0, "options": [*job.get("options", []), *OPTIONS]}
+    process = subprocess.Popen(command(shown))
     player, pads, awake, remote = Player(job, process), Pads(), Awake(), Inbox()
+    player.base = began
     try:
         player.connect()
         while player.sock and process.poll() is None:

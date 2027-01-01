@@ -13,7 +13,7 @@ import { FILM_SUBS, FilmSub, filmApps, loadFilms, useFilme } from "./filme";
 import { consoleApps, loadConsoles, myRomApps, useKonsolen } from "./konsolen";
 import { refresh as refreshLaufzeit, useLaufzeit } from "./laufzeit";
 import { MEDIATHEK_CHANNELS, loadMediathek, mediathekApps, useMediathek } from "./mediathek";
-import { MEDIA_SUBS, SENDERS, Senders, loadPage, pageOf, tallTiles, titleApps, useRubriken } from "./rubriken";
+import { MEDIA_SUBS, Senders, loadPage, pageOf, sendersOf, tallTiles, titleApps, useRubriken } from "./rubriken";
 import { field, searchPlace } from "./search";
 import { Titles } from "./Titles";
 import { Guide } from "./Guide";
@@ -166,14 +166,16 @@ export function Home() {
     if (azShown && directory) void loadMediathek(true, memory.channel);
   }, [azShown, directory]);
   const channelAt = MEDIATHEK_CHANNELS.findIndex((c) => c.id === channel);
-  const senderAt = SENDERS.findIndex((s) => s.id === sender);
+  const senders = sendersOf(sub);
+  // Was in einem anderen Bereich gewählt war, gibt es hier vielleicht nicht.
+  const senderAt = Math.max(0, senders.findIndex((s) => s.id === sender));
   const nextSender = () => {
     memory.appid = undefined;
     if (directory) {
       memory.channel = MEDIATHEK_CHANNELS[(channelAt + 1) % MEDIATHEK_CHANNELS.length].id;
       setChannel(memory.channel);
       void loadMediathek(true, memory.channel);
-    } else setSender((memory.sender = SENDERS[(senderAt + 1) % SENDERS.length].id));
+    } else setSender((memory.sender = senders[(senderAt + 1) % senders.length].id));
   };
   const searchMedia = () => {
     searchPlace.media = true;
@@ -285,7 +287,7 @@ export function Home() {
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? nextSender : toggleSort}
-      sortLabel={media ? (directory ? MEDIATHEK_CHANNELS[channelAt].label : SENDERS[senderAt].label).replace(/^Alle$/, "Alle Sender") : undefined}
+      sortLabel={media ? (directory ? MEDIATHEK_CHANNELS[channelAt].label : senders[senderAt].label).replace(/^Alle$/, "Alle Sender") : undefined}
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" || mixed || media ? "Bereich wechseln" : "Auswahl wechseln" } : undefined}
       stars={!mixed || recent}
