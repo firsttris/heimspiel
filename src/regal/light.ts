@@ -1,7 +1,7 @@
 // Holz, Licht und Kunststoff. Das Licht eines Fachs ist einmal ausgerechnet (tools/regal/licht.py) und gilt für alle gleich.
 import * as T from "three";
 
-import { BOARD, FRONT, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL } from "./shape";
+import { BOARD, FRAME, FRONT, GAP, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL } from "./shape";
 
 /** Wie rund die Kanten der Hüllen sind. */
 const ROUND = "0.028";
@@ -16,11 +16,14 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 #define ZD ${(FRONT - WALL).toFixed(3)}
 #define CH ${LIT_HEIGHT.toFixed(3)}
 #define CD ${LIT_DEPTH.toFixed(3)}
-#define EX 6.6
-#define WB vec3(.86, 1., 1.30)
+#define EX 3.6
+#define BO ${BOARD.toFixed(3)}
+#define FR ${FRAME.toFixed(3)}
+#define GA ${GAP.toFixed(3)}
+#define WB vec3(.97, 1., 1.06)
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-/* Das gewählte Fach ist hell, die anderen treten zurück. */
-float eye() { return mix(.42, 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
+/* Das gewählte Fach ist hell, die anderen treten zurück, am meisten das obere: Davor steht die Leiste. */
+float eye() { return mix(W.y > focus ? .34 : .58, 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
 /* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht, z die Höhe der Hülle genau hier, w die Höhe ringsum. */
 vec4 around(float y, float x) {
   float r = -floor(y / P);
@@ -44,13 +47,13 @@ vec3 wood(vec2 p, float seed, out float ro, out vec2 nn) {
   ro = clamp(texture2D(hr, q).r * .75, .22, .8);
   nn = (texture2D(hn, q).xy * 2. - 1.) * .9;
   c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, .82);
-  return c * vec3(.56, .475, .435);
+  return c * vec3(.47, .385, .345);
 }
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; return a2 / (3.1416 * d * d); }
 /* Glanz der langen Leuchtleiste: der Punkt der Leiste, der am ehesten gespiegelt wird. */
 vec3 strip(vec3 n, float ro, float base) {
   vec3 v = normalize(cameraPosition - W), r = reflect(-v, n);
-  vec2 l = vec2(base + H - .03, .32) - W.yz;
+  vec2 l = vec2(base + H - .03, ZF - .25) - W.yz;
   float t = dot(l, l) / max(dot(l, r.yz), .02);
   vec3 L = vec3(clamp(W.x + r.x * t, -HW + .1, HW - .1) - W.x, l);
   float d = length(L);
@@ -103,29 +106,40 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
 
-/* Matt und dunkel, damit die Hüllen davor leuchten; das Licht der Leiste läuft nach unten aus. */
+/* Dunkler Putz, damit die Hüllen davor leuchten; die hintere Leiste streift ihn von oben und holt das Relief heraus. */
 const WALL_SHADER = /* glsl */ `
-uniform sampler2D leer_wall, voll_wall;
+uniform sampler2D leer_wall, voll_wall, pd, pn;
 void main() {
   float h = mod(W.y, P);
-  vec3 c = vec3(.153, .158, .167) * (.93 + .14 * texture2D(hr, W.xy * .55).r);
-  vec3 L = lh(leer_wall, voll_wall, lu(), h, behind(W.y, W.x));
-  /* Schattenfuge zu den Brettern */
-  L *= mix(.25, 1., smoothstep(.0, .05, h) * smoothstep(H, H - .03, h));
-  L *= .85 + 2.2 * exp(-(H - h) * 2.2);
+  vec2 q = W.xy * .17 + .31;
+  float spots = dot(texture2D(pd, q).rgb, vec3(.333)) / .376;
+  vec3 n = texture2D(pn, q).xyz * 2. - 1.;
+  vec3 c = vec3(.070, .067, .066) * mix(1., spots, .8);
+  vec3 L = lh(leer_wall, voll_wall, lu(), h, behind(W.y, W.x)) * vec3(.86, 1., 1.24);
+  L = L / (1. + .12 * L) * max(1. + n.y * (1.1 + 1.9 * smoothstep(1.4, .1, H - h)) + n.x * .25, .25);
   show(c * L * EX * eye());
 }`;
 
 const SIDE_SHADER = /* glsl */ `
-uniform sampler2D leer_side, voll_side, leer_edge;
+uniform sampler2D leer_side, voll_side, leer_post;
 void main() {
   float h = mod(W.y, P), ro;
   vec2 nn;
   vec3 w = wood(vec2(W.y, W.z + W.x), floor(W.x) + 5., ro, nn);
-  vec3 L = texture2D(leer_edge, vec2(.5)).rgb * WB;
-  if (abs(N.z) < .5 && W.z < ZF) {
-    L = lh(leer_side, voll_side, clamp((ZF - W.z) / ZD, .003, .997), h, stock(W.y, W.x * .98)) * (1. + nn.y * .5);
-    if (h > H) L *= .3;
+  float x = clamp((abs(W.x) - HW) / FR, 0., 1.);
+  vec3 L = texture2D(leer_post, vec2(1. - x, fract((W.y + BO) / P))).rgb * WB * (1. + nn.x * .5);
+  if (abs(N.z) < .5) {
+    L *= .8;
+    if (W.z < ZF) {
+      L = lh(leer_side, voll_side, clamp((ZF - W.z) / ZD, .003, .997), h, stock(W.y, W.x * .98)) * (1. + nn.y * .5);
+      if (h > H) L *= .3;
+      /* Dicht an der Leuchte nicht überstrahlen */
+      L /= 1. + .32 * L;
+    }
+  } else {
+    /* Die gerundeten Kanten fangen das Licht der Lampe und das aus dem Fach. */
+    L *= 1. + .9 * smoothstep(.12, .03, x) + .5 * smoothstep(.90, .97, x);
+    L *= 1. - .6 * smoothstep(.97, 1., x);
   }
   show(w * L * EX * eye());
 }`;
@@ -133,7 +147,7 @@ void main() {
 const BOARD_SHADER = /* glsl */ `
 uniform sampler2D leer_top, voll_top, leer_under, voll_under, leer_edge;
 void main() {
-  float ro, m = stock(W.y + .06, W.x).y, z = clamp((ZF - W.z) / ZD, .003, .997), seed = floor(W.y / P + .5);
+  float ro, m = stock(W.y + .1, W.x).y, z = clamp((ZF - W.z) / ZD, .003, .997), seed = floor(W.y / P + .5);
   vec2 nn;
   vec3 c;
   if (N.y > .5) {
@@ -142,21 +156,38 @@ void main() {
     c = w * L * EX + strip(normalize(vec3(nn.x * .6, 1., -nn.y * .6)), ro * .72, W.y) * (1. - m * smoothstep(.06, -.04, W.z));
   } else if (N.y < -.5) {
     vec3 w = wood(W.xz, seed + 30., ro, nn);
-    c = w * min(lm(leer_under, voll_under, vec2(lu(), 1. - z), m), vec3(1.2)) * EX;
+    c = w * min(lm(leer_under, voll_under, vec2(lu(), 1. - z), m), vec3(1.6)) * EX;
+    /* Die beiden Leuchtbänder in der Unterseite */
+    float front = smoothstep(ZF - .32, ZF - .30, W.z) * smoothstep(ZF - .18, ZF - .20, W.z), rear = smoothstep(ZF - ZD + .11, ZF - ZD + .13, W.z) * smoothstep(ZF - ZD + .21, ZF - ZD + .19, W.z);
+    c = mix(c, vec3(1., .86, .68) * 3.2, max(front, rear) * smoothstep(.02, .06, HW - abs(W.x)));
   } else {
     vec3 w = wood(vec2(W.x, W.y + W.z), seed + 40., ro, nn);
-    vec3 L = texture2D(leer_edge, vec2(lu(), V.y)).rgb * (1. + nn.y * .5);
-    L = vec3(dot(L, vec3(.33))) * 1.9 * vec3(1., .93, .85);
-    /* Die gefaste Kante fängt Licht aus dem Fach darüber. */
-    float e = smoothstep(.88, .97, V.y) * (1. - smoothstep(.985, 1., V.y) * .4);
-    L = mix(L, lm(leer_top, voll_top, vec2(lu(), .01), m) * .62, e) * mix(1., .45, smoothstep(.10, .0, V.y));
+    float e = smoothstep(.86, .95, V.y), u = smoothstep(.12, .03, V.y);
+    vec3 L = texture2D(leer_edge, vec2(lu(), V.y)).rgb * WB * (1. + nn.y * .5);
+    /* Oben ist die Kante gerundet und fängt Licht aus dem Fach darüber, unten läuft sie ins Dunkle. */
+    L = mix(L, lm(leer_top, voll_top, vec2(lu(), .01), m) * .55 + L * .9, e) * (1. - .45 * u) * (1. - .35 * smoothstep(.975, 1., V.y));
     vec3 v = normalize(cameraPosition - W);
-    c = w * L * EX + room(reflect(-v, normalize(vec3(nn * .5, 1.))), ro) * .045 * (1. - e);
+    c = w * L * EX + room(reflect(-v, normalize(vec3(nn * .5 + vec2(0., e * .6 - u * .6), 1.))), ro) * .05;
+    /* Liegt das Brett über dem Blick, sieht man unten einen Streifen der Leuchte. */
+    c += vec3(1., .86, .68) * 1.6 * smoothstep(.06, .03, V.y) * smoothstep(.75, .35, cameraPosition.y - W.y) * smoothstep(.02, .06, HW - abs(W.x));
   }
-  /* Die Leuchtleiste: von unten ganz zu sehen, von vorn als schmale Kante. */
-  if (N.y < -.5) c += vec3(1., .74, .45) * 2.2 * smoothstep(.27, .30, W.z) * smoothstep(.38, .35, W.z);
-  else if (N.y < .5) c += vec3(1., .74, .45) * (.9 * smoothstep(.10, .05, V.y) + .05 * smoothstep(.6, .0, V.y)) * smoothstep(.0, .25, HW - abs(W.x));
   show(c * eye());
+}`;
+
+/* Die verputzte Wand des Zimmers. Eine Lampe streift sie von oben, ihr Licht wandert mit dem Blick. */
+const ROOM_SHADER = /* glsl */ `
+uniform sampler2D pd, pn;
+void main() {
+  vec2 q = vec2(abs(W.x), W.y) * .075;
+  vec3 c = pow(texture2D(pd, q).rgb, vec3(1.25)) * vec3(.335, .325, .33);
+  vec3 n = normalize((texture2D(pn, q).xyz * 2. - 1.) * vec3(W.x < 0. ? -.7 : .7, .7, 1.));
+  vec3 l = vec3(sign(W.x) * (HW + 2.6), focus + 5.2, ZF + 1.5) - W;
+  float d = length(l), edge = abs(W.x) - HW - FR - GA;
+  vec3 L = vec3(1., .80, .62) * max(dot(n, l / d), 0.) / (1. + d * d * .13) * 2.6;
+  L += vec3(1., .90, .80) * max(dot(n, normalize(vec3(-.1, .55, 1.))), 0.) * .24 + vec3(.6, .72, 1.) * .04;
+  /* Der Rahmen steht vor und wirft einen weichen Schatten. */
+  L *= 1. - .55 * exp(-edge * 7.) - .25 * exp(-edge * 1.6);
+  show(c * L * 3.);
 }`;
 
 const BODY_SHADER = /* glsl */ `
@@ -167,7 +198,7 @@ vec3 back(vec3 n, float base) {
   vec3 v = normalize(cameraPosition - W), r = reflect(-v, n);
   float h = W.y - base + r.y * (W.z + ZD - ZF) / max(-r.z, .05);
   float f = .05 + .95 * pow(1. - max(dot(n, v), 0.), 5.);
-  return vec3(.115, .100, .088) * lh(leer_wall, voll_wall, lu(), min(h, H * .9), behind(W.y, W.x)) * EX * f * step(r.z, 0.);
+  return vec3(.080, .074, .070) * lh(leer_wall, voll_wall, lu(), min(h, H * .9), behind(W.y, W.x)) * EX * f * step(r.z, 0.);
 }
 void main() {
   vec2 q = vec2(lu(), clamp(-W.z / CD, .01, .99));
@@ -179,7 +210,7 @@ void main() {
   float up = smoothstep(.15, .8, N.y);
   if (up > 0.) {
     float s = texture2D(fo, W.xz * .55).g;
-    vec3 t = (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .42 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, base) * 1.5 * smoothstep(-1.2, 0., W.z) + back(normalize(vec3((s - .1) * .1, 1., 0.)), base) * (1. - .5 * s);
+    vec3 t = (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .33 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, base) * 1.5 * smoothstep(-1.2, 0., W.z) + back(normalize(vec3((s - .1) * .1, 1., 0.)), base) * (1. - .5 * s);
     c = mix(c, t, up);
   }
   show(c * eye());
@@ -230,6 +261,8 @@ export interface Light {
   wall: T.ShaderMaterial;
   side: T.ShaderMaterial;
   board: T.ShaderMaterial;
+  /** Die Zimmerwand neben dem Regal. */
+  room: T.ShaderMaterial;
   body: T.ShaderMaterial;
   spine: (map: T.Texture, ground: number, mirror: boolean) => T.ShaderMaterial;
   /** Fingerspuren und Kratzer auf der Folie der gehaltenen Hülle. */
@@ -285,14 +318,15 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     t.needsUpdate = true;
     return t;
   };
-  const [wood, relief, gloss, marks, index, packed] = await Promise.all([
-    image("holz.webp"), image("holz-relief.webp"), image("holz-glanz.webp"), image("folie.webp"),
+  const [wood, relief, gloss, marks, plaster, bumps, index, packed] = await Promise.all([
+    image("holz.webp"), image("holz-relief.webp"), image("holz-glanz.webp"), image("folie.webp"), image("putz.webp"), image("putz-relief.webp"),
     view.fetch(`${base}/licht.json`).then((r) => r.json() as Promise<Record<string, [number, number, number]>>),
     view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
   ]);
   const uniforms: Uniforms = {
     focus: { value: 0 }, dim: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, ends: { value: null },
     hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
+    pd: { value: tiled(plaster, true) }, pn: { value: tiled(bumps) },
   };
   const half = new Uint16Array(packed);
   const one = T.DataUtils.toHalfFloat(1);
@@ -325,6 +359,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     wall: keep(material(WALL_SHADER)),
     side: keep(material(SIDE_SHADER)),
     board: keep(material(BOARD_SHADER)),
+    room: keep(material(ROOM_SHADER)),
     body: keep(material(BODY_SHADER, {}, { defines: { ROUND } })),
     spine: (map, ground, mirror) =>
       material(SPINE_SHADER, { map: { value: map }, old: { value: map }, blend: { value: 1 }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },

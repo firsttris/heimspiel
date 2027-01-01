@@ -1,10 +1,14 @@
 import type { Item } from "./types";
 
 /** Maße des Schranks, dieselben wie in tools/regal/licht.py. */
-export const PITCH = 2.74;
-export const BOARD = 0.13;
+export const PITCH = 2.87;
+export const BOARD = 0.26;
 export const FRONT = 0.44;
 export const WALL = -1.75;
+/** Der Rahmen aus Holz: so breit, so weit steht er vor, und so breit ist die Fuge zur Zimmerwand. */
+export const FRAME = 0.22;
+export const PROUD = 0.14;
+export const GAP = 0.05;
 /** Höhe und Tiefe der Reihe Hüllen, für die das Licht gerechnet ist. */
 export const LIT_HEIGHT = 1.9;
 export const LIT_DEPTH = 1.32;
