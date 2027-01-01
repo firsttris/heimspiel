@@ -31,7 +31,7 @@ export function Backdrop({ url }: { url: string }) {
   useEffect(() => setShown((old) => (old[old.length - 1] === url ? old : [...(url ? old.slice(-1) : []), url])), [url]);
   return (
     <div className="hs-back">
-      {shown.map((u) => <div className="hs-backdrop" key={u}>{u && <Art urls={[u]} />}</div>)}
+      {shown.map((u) => <div className="hs-backdrop" key={u}>{u && <Art urls={[u]} fallback={<div className="hs-nopic" />} />}</div>)}
       <div className="hs-stshade" />
     </div>
   );

@@ -306,10 +306,9 @@ class RedBull:
                 self.session = (time.time(), str(_get(f"{REDBULL}session?namespace={self.space}&category=personal_computer&os_family=http&locale=de_DE").get("token") or ""))
         return (_get if must else _try)(f"{REDBULL}{path}{'&' if '?' in path else '?'}namespace={self.space}", {"Authorization": self.session[1]}, **({} if must else {"quiet": True}))
 
-    @staticmethod
-    def _picture(item: str, there: list, shape: str, width: int) -> str:
+    def _picture(self, item: str, there: list, shape: str, width: int) -> str:
         name = next((n for n in (f"rbtv_{kind}_{shape}" for kind in ("display_art", "cover_art", "background")) if n in there), None)
-        return f"https://resources.redbull.tv/{item}/{name}/im:i:w_{width},q_80" if name else ""
+        return f"https://resources.redbull.tv/{item}/{name}/im:i:w_{width},q_80?namespace={self.space}" if name else ""
 
     def _from(self, raw: dict, show: dict | None = None) -> dict | None:
         item, kind = str(raw.get("id") or "").removeprefix("page:"), raw.get("content_type")
