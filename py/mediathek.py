@@ -1,6 +1,7 @@
 """Mediatheken (ARD, ZDF, ARTE, 3sat, ORF, SRF …) über MediathekViewWeb; gespielt wird mit film.py."""
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
@@ -150,6 +151,8 @@ class Mediathek:
         self.pictures_path = os.path.join(runtime, "mediathek-bilder.json")
         self.pictures: dict[str, str] = _read(self.pictures_path, {})
         self.writing = threading.Lock()
+        # Startet, was aus den Rubriken kommt: Deren Adressen gelten nur kurz und stehen darum nicht in `known` (rubriken.py trägt sich hier ein).
+        self.launch_title = None
         # Höchstens so viele Seiten der Sender gleichzeitig.
         self.asking = threading.Semaphore(4)
 
@@ -165,7 +168,7 @@ class Mediathek:
                     found = html.unescape(hit[1] or hit[2]) if hit else ""
                 except urllib.error.HTTPError:
                     pass
-                except (OSError, ValueError):
+                except (OSError, ValueError, http.client.HTTPException):
                     # Vielleicht nur gerade kein Netz: beim nächsten Mal wieder fragen.
                     return None
             with self.writing:
@@ -206,7 +209,7 @@ class Mediathek:
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_ssl_context()) as r:
                 data = json.load(r)
-        except (OSError, urllib.error.URLError, ValueError) as e:
+        except (OSError, ValueError, http.client.HTTPException) as e:
             print(f"mediathek query: {e}", file=sys.stderr, flush=True)
             raise Fehler("MediathekViewWeb antwortet gerade nicht.") from e
         if data.get("err"):
@@ -355,6 +358,8 @@ class Mediathek:
         item = known.get(item_id)
         if not item:
             raise Fehler("Diese Sendung gibt es nicht mehr.")
+        if item.get("rubrik") and self.launch_title:
+            return self.launch_title(item["rubrik"], again)
         os.makedirs(self.results, exist_ok=True)
         result = self._result(item_id)
         old = _read(result, {})

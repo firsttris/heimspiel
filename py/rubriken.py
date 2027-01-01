@@ -25,6 +25,8 @@ from titel import ID, POSTER, TILE, WIDE, _age, _get, _iso, _key, _plain, _title
 ARD = "https://api.ardmediathek.de/page-gateway/"
 ZDF = "https://zdf-prod-futura.zdf.de/mediathekV2/document/"
 PAGE_AGE_S = 30 * 60
+# Antwortet ARD oder ZDF nicht, bleibt die Seite von vorher so lange stehen.
+KEEP_PAGE_S = 24 * 3600
 SERIES_AGE_S = 10 * 60
 BERLIN = ZoneInfo("Europe/Berlin")
 ROW_MAX, ROWS_MAX, ROW_MIN = 40, 24, 3
@@ -352,6 +354,7 @@ def arrange(area: str, sources: list[list[dict]], now: float) -> tuple[list[dict
 class Rubriken:
     def __init__(self, home: str, runtime: str, settings: str, mediathek: Mediathek | None = None):
         self.mediathek = mediathek or Mediathek(home, runtime, settings)
+        self.mediathek.launch_title = self.launch
         self.dirs = [home, runtime, settings]
         self.pages_path = os.path.join(runtime, "mediathek-seiten.json")
         self.marked_path = os.path.join(settings, "mediathek-merkliste.json")
@@ -362,7 +365,8 @@ class Rubriken:
 
     # ---------- Seiten ----------
 
-    def _read_page(self, area: str) -> tuple[list[dict], dict[str, list[dict]]]:
+    def _read_page(self, area: str, held: dict) -> tuple[list[dict], dict[str, list[dict]]]:
+        """`held`: was bisher dasteht. Fehlt davon gerade ein Sender, soll er nicht für alle Geräte verschwinden."""
         ard, zdf, others, _, _ = AREAS[area]
         jobs = [*((_ard_rows, x) for x in ard), *((_zdf_rows, x) for x in zdf), *((self.others[x].rows, area) for x in others)]
 
@@ -377,6 +381,11 @@ class Rubriken:
 
         with ThreadPoolExecutor(len(jobs)) as pool:
             found = list(pool.map(read, jobs))
+        if time.time() - held.get("at", 0) < KEEP_PAGE_S:
+            there = {t["ref"].split(":")[0].removesuffix("-serie") for r in held.get("rows", []) for t in r["titles"]}
+            for name, work in (("ard", _ard_rows), ("zdf", _zdf_rows)):
+                if name in there and all(x is None for (by, _), x in zip(jobs, found) if by is work):
+                    raise Fehler(f"{name.upper()} antwortet gerade nicht.")
         if area == "nachrichten":
             found.append([{"title": "tagesschau und tagesthemen", "titles": self._news()}])
         sources = [x for x in found if x]
@@ -410,7 +419,7 @@ class Rubriken:
         if area not in AREAS:
             raise Fehler("Diesen Bereich gibt es nicht.")
         def fetch() -> dict:
-            rows, parts = self._read_page(area)
+            rows, parts = self._read_page(area, held)
             return {"at": int(time.time()), "rows": rows, "parts": parts}
 
         old, name, error = self.pages.get(area) or {}, f"seite {area}", None
