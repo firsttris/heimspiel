@@ -1,7 +1,7 @@
 import _sony
-from _sony import P, BOUNDS
+from _sony import P, BOUNDS, FAR
 
-FACES = 24000
-PRINTS = _sony.prints("#c9cad0")
+FACES = 60000
+PRINTS = _sony.prints("#c0c1c7", 0.245)
 def parts():
-    return _sony.parts("#121214", "#1c1c1f", "#0d0d0f", True, 0.22, True)
+    return _sony.parts("#151517", "#222225", "#242427", True, 0.245, 0.40, 0.25, home=True)
