@@ -60,6 +60,18 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet. YouTube, Netflix und Prime Video zeigen ihr Logo, bis die Seite bedienbar ist
 - Das Menü der Steam-Taste (im Spiel und außerhalb), Ein/Aus, Rückfragen, Schnellmenü und Benachrichtigungen haben dasselbe Aussehen; passt nach einem Steam-Update etwas nicht mehr, erscheint Steams eigenes Menü
+- **Updates und Sicherung** laufen nachts von allein, oder nach dem nächsten Einschalten, falls das Gerät aus war; nie während eines Spiels oder Films
+  und abschaltbar unter Decky → Heimspiel. Der Reihe nach:
+  - Sicherung: führt `~/.config/heimspiel/sicherung` aus, falls es die Datei gibt. Dort steht, wohin gesichert wird, etwa ein `rsync` auf ein NAS.
+    Von Heimspiel selbst gehören `~/homebrew/settings/Heimspiel` und die JSON-Dateien aus `~/homebrew/data/Heimspiel` dazu
+  - mpv, Brave, RetroArch, Azahar, PPSSPP und Dolphin als Flatpak des Benutzers. Startet eine neue Fassung nicht mehr, kommt die alte zurück
+    und die neue wird übersprungen (Dolphin lässt sich so nicht prüfen)
+  - RPCS3, Cemu und Lichii aktualisiert [Imageladen](https://github.com/firsttris/imageladen); hier wird nur geprüft und notfalls zurückgestellt
+  - Heimspiel selbst aus den [Veröffentlichungen](https://github.com/firsttris/heimspiel/releases), sobald drei Minuten niemand eine Taste drückt.
+    Lädt danach Oberfläche, Hintergrunddienst oder Startseite nicht, kommt die alte Fassung zurück
+
+  Gemeldet wird nur, was jemanden braucht. Protokoll: `journalctl --user -u heimspiel-pflege`
+- Neue Fassung veröffentlichen: `gh workflow run bump.yml -f bump=patch`
 - Abschalten: Schnellmenü → Decky → Heimspiel
 
 Der Umgang mit Steams internen Objekten ist angelehnt an

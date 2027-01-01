@@ -33,6 +33,33 @@ CONSOLES = os.path.join(RUNTIME, "konsolen.json")
 MINE = os.path.join(RUNTIME, "konsolen-meine.json")
 START = os.path.join(RUNTIME, "start.json")
 CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
+CARE = os.path.join(RUNTIME, "pflege.json")
+CARE_SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "pflege.json")
+CARE_UNIT = "heimspiel-pflege"
+# Nachts; war das Gerät da aus, gleich nach dem nächsten Einschalten.
+CARE_UNITS = {
+    "service": f"""[Unit]
+Description=Heimspiel: sichern, aktualisieren, prüfen
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 -I "{os.path.join(decky.DECKY_PLUGIN_DIR, "dist/pflege.py")}"
+""",
+    "timer": """[Unit]
+Description=Heimspiel: nächtliche Pflege
+
+[Timer]
+OnCalendar=*-*-* 04:40
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+""",
+}
+BACKUP_LATE_S = 4 * 86400
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -74,6 +101,53 @@ def write_json(path: str, value):
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(value, f)
     os.replace(path + ".tmp", path)
+
+
+def systemctl(*args: str):
+    done = subprocess.run(["systemctl", "--user", *args], env=env(), capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise RuntimeError(done.stderr.strip()[-200:])
+
+
+def care_setup():
+    """Richtet den nächtlichen Dienst ein oder schaltet ihn ab, je nach Einstellung."""
+    folder = os.path.join(HOME, ".config/systemd/user")
+    on = read_json(CARE_SETTINGS, {}).get("on", True)
+    changed = False
+    os.makedirs(folder, exist_ok=True)
+    for kind, text in CARE_UNITS.items():
+        path = os.path.join(folder, f"{CARE_UNIT}.{kind}")
+        try:
+            with open(path, encoding="utf-8") as f:
+                same = f.read() == text
+        except OSError:
+            same = False
+        if not same:
+            changed = True
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+    if changed:
+        systemctl("daemon-reload")
+    systemctl("enable" if on else "disable", "--now", f"{CARE_UNIT}.timer")
+
+
+def care_state() -> dict:
+    """Stand der Pflege, dazu in `problems`, was jemand wissen muss."""
+    state = read_json(CARE, {})
+    steps = state.get("steps", {})
+    problems = []
+    backup = steps.get("sicherung", {})
+    unit = subprocess.run(["systemctl", "--user", "is-active", f"{CARE_UNIT}.service"], env=env(), capture_output=True, text=True, timeout=10)
+    active = unit.stdout.strip() in ("active", "activating")
+    if state.get("backup") and backup.get("problem") and time.time() - backup.get("good", 0) > BACKUP_LATE_S:
+        problems.append(f"Seit Tagen keine Sicherung: {backup['problem']}")
+    if steps.get("heimspiel", {}).get("problem"):
+        problems.append(f"Heimspiel: {steps['heimspiel']['problem']}")
+    if steps.get("emulatoren", {}).get("problem"):
+        problems.append(steps["emulatoren"]["problem"])
+    return {"on": read_json(CARE_SETTINGS, {}).get("on", True), "at": state.get("at"), "running": active,
+            "backup": state.get("backup"), "backedUp": backup.get("good"), "log": state.get("log", [])[:8], "problems": problems,
+            "version": read_json(os.path.join(decky.DECKY_PLUGIN_DIR, "package.json"), {}).get("version", "")}
 
 
 def download(url: str) -> bytes:
@@ -380,6 +454,10 @@ class Plugin:
         loop = asyncio.get_running_loop()
         tell = lambda *key: asyncio.run_coroutine_threadsafe(decky.emit("fernbedienung", *key), loop)
         threading.Thread(target=self.service.remote, args=(tell,), daemon=True).start()
+        try:
+            await self._console(care_setup)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            decky.logger.warning("Pflege nicht eingerichtet: %s", e)
 
     async def _unload(self):
         self.service.close()
@@ -387,6 +465,21 @@ class Plugin:
 
     async def _console(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(self.pool, fn, *args)
+
+    async def version(self) -> str:
+        return read_json(os.path.join(decky.DECKY_PLUGIN_DIR, "package.json"), {}).get("version", "")
+
+    async def care(self) -> dict:
+        return await self._console(care_state)
+
+    async def care_on(self, on: bool) -> dict:
+        write_json(CARE_SETTINGS, {"on": on})
+        await self._console(care_setup)
+        return await self._console(care_state)
+
+    async def care_now(self) -> dict:
+        await self._console(systemctl, "start", "--no-block", f"{CARE_UNIT}.service")
+        return await self._console(care_state)
 
     async def media_url(self) -> str:
         return self.service.url

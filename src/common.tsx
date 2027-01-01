@@ -11,6 +11,8 @@ export class Fallback extends Component<{ fallback: ReactNode; children: ReactNo
   }
   componentDidCatch(e: unknown) {
     console.error("[heimspiel] abgestürzt, zeige Steams Seite", e);
+    // Danach sieht die nächtliche Pflege, ob eine neue Fassung taugt.
+    if (window.heimspiel) window.heimspiel.error = String(e).slice(0, 200);
   }
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
