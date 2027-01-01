@@ -94,16 +94,16 @@ def command(site: str, extra: list[str]) -> list[str]:
     clear(profile)
     extension = unpack(config)
     # Ohne Zustimmung holt Brave Widevine nicht. Beim allerersten Mal dauert das ein paar Minuten, ab dem nächsten Start
-    # geht die Wiedergabe. Hinweise des Browsers selbst nähmen der Seite die Tasten weg: also aus.
+    # geht die Wiedergabe. Dunkel, sonst blitzt das leere Fenster weiß auf. Hinweise des Browsers selbst nähmen der Seite die Tasten weg: also aus.
     adjust(os.path.join(profile, "Local State"), {"brave": {"widevine_opted_in": True, "p3a": {"enabled": False, "notice_acknowledged": True}}})
-    adjust(os.path.join(profile, "Default/Preferences"), {"translate": {"enabled": False}})
+    adjust(os.path.join(profile, "Default/Preferences"), {"translate": {"enabled": False}, "browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}}})
     return [
         "flatpak", "run", "--user", f"--env=HEIMSPIEL_CONFIG={config}",
         "--command=sh", APP, "-c", 'XDG_CONFIG_HOME="$HEIMSPIEL_CONFIG" exec brave "$@"', "brave",
         f"--user-data-dir={profile}", "--ozone-platform=x11", "--kiosk", "--force-device-scale-factor=2", "--lang=de", "--accept-lang=de-DE,de",
-        "--no-first-run", "--password-store=basic", "--autoplay-policy=no-user-gesture-required",
+        "--force-dark-mode", "--no-first-run", "--password-store=basic", "--autoplay-policy=no-user-gesture-required",
         f"--load-extension={extension}", "--disable-features=DisableLoadExtensionCommandLineSwitch",
-        *extra, f"--app={SITES[site]}",
+        *extra, f"--app=file://{extension}/start.html?{SITES[site]}",
     ]
 
 

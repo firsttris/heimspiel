@@ -2,12 +2,12 @@
 // Übersetzung und Rückfrage beim Beenden. Findet sich nach einem Steam-Update etwas nicht wieder, bleibt Steams Menü.
 import { Focusable, Navigation, Router, findInReactTree, getReactRoot } from "@decky/ui";
 import { type ReactElement, type ReactNode, cloneElement, isValidElement, useEffect, useState } from "react";
-import { FaCog, FaDownload, FaHome, FaPowerOff, FaYoutube } from "react-icons/fa";
-import { SiNetflix } from "react-icons/si";
+import { FaCog, FaDownload, FaHome, FaPowerOff } from "react-icons/fa";
 
 import { Art, FOCUSED, Fallback } from "./common";
+import { BRANDS, brandOf } from "./marken";
 import { started } from "./start";
-import { type App, NETFLIX, PRIME, ROM_LAUNCHER, YOUTUBE, coverUrls, getApp, heroUrls } from "./steam";
+import { type App, ROM_LAUNCHER, coverUrls, getApp, heroUrls } from "./steam";
 
 declare const SteamUIStore: any;
 
@@ -68,9 +68,7 @@ const css = `
 .hsm-right .hsm-active:not(.gpfocus) { background: #232124 !important; color: var(--hs-acc) !important; }
 .hsm-art { position: relative; flex-shrink: 0; height: 27vh; margin: 0 -3vh; overflow: hidden; -webkit-mask-image: linear-gradient(#000 45%, transparent); }
 .hsm-brand { margin-bottom: 2vh; display: grid; place-items: center; font-size: 15vh; line-height: 1; -webkit-mask-image: none; }
-.hsm-youtube { color: #ff0033; background: radial-gradient(#ff003326, transparent 65%); }
-.hsm-netflix { color: #e50914; background: radial-gradient(#e5091426, transparent 65%); }
-.hsm-prime { color: #1a98ff; background: radial-gradient(#1a98ff26, transparent 65%); font-size: 5.6vh; letter-spacing: -0.03em; }
+.hsm-prime { font-size: 5.6vh; letter-spacing: -0.03em; }
 .hsm-art img { width: 100%; height: 100%; object-fit: cover; object-position: 26% 20%; }
 .hsm-logo { -webkit-mask-image: none; }
 .hsm-logo img { box-sizing: border-box; padding: 5vh 9vh 7vh; object-fit: contain; object-position: center; }
@@ -163,10 +161,6 @@ const Icon = ({ last, onActivate, children }: { last?: boolean; onActivate: (e: 
   <Focusable {...(last ? { onMoveRight: () => true } : {})} focusClassName={FOCUSED} noFocusRing onActivate={onActivate}>{children}</Focusable>
 );
 
-/** Streaming-Seiten haben kein Titelbild, sie zeigen ihr Logo. */
-const BRANDS = { youtube: <FaYoutube />, netflix: <SiNetflix />, prime: <b>prime video</b> };
-const brandOf = (name: string): keyof typeof BRANDS | undefined => (YOUTUBE.test(name) ? "youtube" : NETFLIX.test(name) ? "netflix" : PRIME.test(name) ? "prime" : undefined);
-
 /** Die Spalte mit dem laufenden Spiel. */
 function gameColumn(out: El, { app }: { app: App }): ReactNode {
   const parts = list(out.props.children);
@@ -183,7 +177,7 @@ function gameColumn(out: El, { app }: { app: App }): ReactNode {
   const action = (el: El, extra: object = {}, big = false) => cloneElement(el, { className: `hsm-do ${big ? "hsm-big" : ""} ${el.props.active ? "hsm-active" : ""}`, ...extra });
   return cloneElement(out, { className: `${out.props.className} hsm` }, (
     <>
-      {brand ? <div className={`hsm-art hsm-brand hsm-${brand}`}>{BRANDS[brand]}</div>
+      {brand ? <div className={`hsm-art hsm-brand hsm-${brand}`} style={{ color: BRANDS[brand].color, background: `radial-gradient(${BRANDS[brand].color}26, transparent 65%)` }}>{BRANDS[brand].logo}</div>
         : <div className={`hsm-art ${watching && started.page === "tv" ? "hsm-logo" : ""}`}><Art urls={[...heroUrls(overview), ...coverUrls(overview)]} /></div>}
       {!brand && <div className="hsm-name">{nameOf(app)}</div>}
       {/* Alles in Steams Liste: Sie springt am Ende wieder nach oben, was darunter stünde, erreichte man nicht. */}

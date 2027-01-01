@@ -1,3 +1,9 @@
+/* Beim Öffnen: das Logo, bis die Seite bedienbar ist. */
+html.heimspiel { background: #0b0b0d; }
+.heimspiel-vorhang { position: fixed; inset: 0; z-index: 2147483600; display: grid; place-items: center; background: #0b0b0d; font: 700 84px/1 "Red Hat Display", "Noto Sans", sans-serif; letter-spacing: -0.03em; transition: opacity 0.5s; }
+.heimspiel-vorhang svg { height: 190px; fill: currentColor; }
+.heimspiel-vorhang.auf { opacity: 0; }
+
 /* Der Mauszeiger stört am Fernseher, Fußzeilen liegen nur im Weg. */
 html.heimspiel, html.heimspiel * { cursor: none !important; }
 html.heimspiel footer, html.heimspiel .member-footer, html.heimspiel [data-uia="footer"] { display: none !important; }
