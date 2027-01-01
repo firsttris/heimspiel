@@ -20,12 +20,14 @@ import { STREMIO_SUBS, WATCHING_SUB, isStremioSub, kindsOf, loadLists, loadStrem
 import { Vitrine } from "./Vitrine";
 import { Wheel } from "./Wheel";
 import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, pcSubs, startSubs } from "./steam";
+import { Radio } from "./Radio";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "vitrine", "grid"] as const;
 /** „Weiterschauen“: Reihen untereinander oder ein Brett nach dem anderen. */
 const WATCHING_SHAPES = ["rows", "regal"] as const;
 const TV_SHAPES = ["guide", "grid"] as const;
+const RADIO_SHAPES = ["radio", "grid"] as const;
 const RECENT_MAX = 30;
 const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
@@ -51,6 +53,7 @@ function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   if (view === "consoles") return consoleApps();
   if (view === "films") return filmApps(sub as FilmSub, sort);
   if (view === "tv") return tvApps(sub as TvSub, sort);
+  if (view === "radio") return tvApps("radio", sort);
   if (view === "media") return mediathekApps(memory.media);
   if (view === "pc") return apps;
   if (sub === "favorites") return [...apps, ...myRomApps(sub, sort === "recent")];
@@ -71,6 +74,7 @@ export function Home() {
   const [boardRow, setBoardRow] = useState(boards.row);
   const [mediaLayout, toggleMediaLayout] = useLayout("mediathek");
   const [tvLayout, toggleTvLayout] = useLayout("tv", TV_SHAPES);
+  const [radioShape, toggleRadioShape] = useLayout("radio", RADIO_SHAPES);
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
   const { version, error, ready, waiting: readingConsoles } = useKonsolen();
@@ -78,7 +82,7 @@ export function Home() {
   const tv = useTv();
   const mediathek = useMediathek();
   const stremio = useStremio();
-  const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set));
+  const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set) && (v.id !== "radio" || tv.radio));
   // Welche Unterpunkte es gibt, weiß man erst, wenn Namarr, Stremio und Laufzeit geantwortet haben.
   const offered = view === "films" ? filmSubs(films.set, stremio.set) : view === "pc" ? pcSubs() : view === "start" ? startSubs(watchingSubs(films.set, stremio.set)) : [];
   const sub = offered.length && !offered.some((x) => x.id === wantedSub) ? offered[0].id : wantedSub;
@@ -101,7 +105,7 @@ export function Home() {
     const filming = showsFilms(memory.view, subOf(memory.view));
     void loadFilms(filming);
     void loadStremio(filming);
-    void loadTv(memory.view === "tv");
+    void loadTv(memory.view === "tv" || memory.view === "radio");
     if (memory.view === "media") void loadMediathek();
     // Die nächste Suche fängt leer an.
     field.set("");
@@ -127,7 +131,7 @@ export function Home() {
       void loadFilms();
       void loadStremio();
     }
-    if (v === "tv") void loadTv();
+    if (v === "tv" || v === "radio") void loadTv();
     if (v === "media") void loadMediathek(true, next);
     if (v === "consoles" || v === "start") void loadConsoles();
   }, []);
@@ -165,7 +169,7 @@ export function Home() {
       {view === "consoles" && error && <div className="hs-warn">{error}</div>}
       {view === "films" && !isStremioSub(sub) && films.error && <div className="hs-warn hs-under">{films.error}</div>}
       {shelves && (stremio.error || (discover ? stremio.listsError : films.error)) && <div className="hs-warn hs-under">{stremio.error ?? (discover ? stremio.listsError : films.error)}</div>}
-      {view === "tv" && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
+      {(view === "tv" || view === "radio") && tv.error && <div className="hs-warn hs-under">{tv.error}</div>}
       {view === "media" && mediathek.error && <div className="hs-warn hs-under">{mediathek.error}</div>}
     </>
   );
@@ -177,9 +181,9 @@ export function Home() {
   const early = mixed && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
   if (consoles && shape === "vitrine") return <Vitrine apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onFail={toggleShape} onButtonDown={onButtonDown} tabs={tabs} />;
-  // Radiosender haben kein Programm, für sie gibt es nur die Kacheln.
-  const radio = view === "tv" && sub === "radio";
-  if (view === "tv" && tvLayout === "guide" && !radio) return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
+  const radio = view === "radio";
+  if (radio && radioShape === "radio") return <Radio tabs={tabs} onLayout={toggleRadioShape} onButtonDown={onButtonDown} />;
+  if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
   if (shelves) {
     const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(ownKinds)));
     if (!discover && watchingShape === "regal" && rows.length) {
@@ -234,9 +238,9 @@ export function Home() {
       gridKey={`${view}-${media ? mediaSort : sort}-${sub}`}
       letters={!consoles && !recent && !(media && mediaSort === "recent")}
       front={frontFor(view, media ? "recent" : sort, sub)}
-      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : mixed ? mixedLayout : gameLayout}
-      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : radio ? undefined : view === "tv" ? toggleTvLayout : mixed ? toggleMixedLayout : toggleGameLayout}
-      layoutLabel={consoles ? "Als Karussell" : radio ? undefined : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[mixed ? nextMixedLayout : nextGameLayout]}
+      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" || radio ? "grid" : mixed ? mixedLayout : gameLayout}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : radio ? toggleRadioShape : view === "tv" ? toggleTvLayout : mixed ? toggleMixedLayout : toggleGameLayout}
+      layoutLabel={consoles ? "Als Karussell" : radio ? "Als Radio" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[mixed ? nextMixedLayout : nextGameLayout]}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}
@@ -245,9 +249,9 @@ export function Home() {
       hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" || mixed ? "Bereich wechseln" : media ? "Sender wechseln" : "Auswahl wechseln" } : undefined}
       stars={!mixed || recent}
       mixed={mixed}
-      loading={early || (view === "pc" && sub !== "installed" && sub !== "steam" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && tv.waiting) || (media && mediathek.waiting)}
+      loading={early || (view === "pc" && sub !== "installed" && sub !== "steam" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || ((view === "tv" || radio) && tv.waiting) || (media && mediathek.waiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
-      ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" ? 1.35 : undefined}
+      ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" || radio ? 1.35 : undefined}
       tabs={tabs}
       board={recent}
       home

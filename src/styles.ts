@@ -299,6 +299,49 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rcard .hs-ratings { flex-wrap: wrap; gap: 0.7vh; margin-top: 1.4vh; font-size: 1.45vh; } .hs-rcard .hs-ratings span { background: #ffffff14; padding: 0.5vh 0.95vh; gap: 0.6vh; }
 .hs-rcard .hs-text { margin-top: 1.4vh; font-size: 1.85vh; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; max-width: none; }
 
+/* ---------- Radio ---------- */
+/* Ein Bild aus Blender in Ebenen. Gezeigt werden 16 mal 9 Teile davon, der Rest füllt breitere und höhere Bildschirme. */
+.hs-radio { --hs-u: min(100vw / 16, 100vh / 9); background: #120d0a; }
+.hs-rscene { position: absolute; left: 50%; top: 50%; width: calc(22 * var(--hs-u)); height: calc(10 * var(--hs-u)); transform: translate(-50%, -50%); opacity: 0; transition: opacity 400ms; }
+.hs-rscene.hs-on { opacity: 1; }
+.hs-rscene img { position: absolute; width: 100%; height: 100%; display: block; }
+.hs-rpart { position: absolute; overflow: hidden; }
+.hs-rlit { opacity: 0; transition: opacity 500ms ease; } .hs-lit .hs-rlit { opacity: 1; }
+.hs-rknob { border-radius: 50%; -webkit-mask-image: radial-gradient(closest-side, #000 88%, transparent); background-size: 1000% 900%; }
+.hs-rdial { font-size: calc(0.142 * var(--hs-u)); font-weight: 600; color: #c9995c; transition: color 500ms, text-shadow 500ms; border-radius: 0.6vh;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+.hs-lit .hs-rdial { color: #ffd799; text-shadow: 0 0 calc(0.07 * var(--hs-u)) #ff9a3c99; }
+.hs-rstrip { position: absolute; top: 0; bottom: 0; left: 0; transition: transform 260ms cubic-bezier(0.3, 0.8, 0.3, 1); will-change: transform; }
+.hs-rstrip::before { content: ""; position: absolute; left: 0; right: 0; top: 43%; height: 14%; opacity: 0.55;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(var(--hs-slot) / 16 - 1px), currentColor calc(var(--hs-slot) / 16 - 1px) calc(var(--hs-slot) / 16 + 1px), transparent calc(var(--hs-slot) / 16 + 1px) calc(var(--hs-slot) / 8)); }
+.hs-rstrip::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: currentColor; opacity: 0.55; }
+.hs-rname { position: absolute; width: calc(var(--hs-slot) * 1.86); transform: translate(-50%, -50%); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
+.hs-rname.hs-on { color: #fff3de; font-weight: 800; }
+.hs-rneedle { position: absolute; left: 0; width: calc(0.026 * var(--hs-u)); border-radius: 1vh; background: #e8632a; transition: transform 260ms cubic-bezier(0.3, 0.8, 0.3, 1), top 160ms, bottom 160ms, box-shadow 500ms; }
+.hs-lit .hs-rneedle { background: #ff6a2c; box-shadow: 0 0 calc(0.09 * var(--hs-u)) #ff5a1f; }
+.hs-rtop { position: absolute; left: 0; right: 0; top: 0; height: 17vh; background: linear-gradient(#0b0b0df0 40%, #0b0b0db0 68%, transparent); }
+.hs-rfoot { position: absolute; left: 0; right: 0; bottom: 0; height: 12vh; background: linear-gradient(transparent, #0b0b0dd0 60%); }
+.hs-rinfo { position: absolute; left: calc(50% + 3.02 * var(--hs-u)); top: calc(50% - 2.57 * var(--hs-u)); width: calc(4.4 * var(--hs-u)); padding: calc(0.28 * var(--hs-u)); border-radius: calc(0.2 * var(--hs-u));
+  background: linear-gradient(135deg, #0b0b0ff5, #0b0b0fe0); box-shadow: 0 2vh 6vh #000a, inset 0 0 0 0.12vh #fff2; }
+.hs-rhead, .hs-rsong { display: flex; align-items: center; gap: calc(0.2 * var(--hs-u)); } .hs-rhead > div, .hs-rsong > div { min-width: 0; }
+.hs-rlogo { flex: none; width: calc(0.95 * var(--hs-u)); height: calc(0.95 * var(--hs-u)); border-radius: calc(0.14 * var(--hs-u)); background: #f2efec; padding: calc(0.08 * var(--hs-u)); display: grid; place-items: center; overflow: hidden; color: #17161a; font-size: calc(0.4 * var(--hs-u)); font-weight: 800; }
+.hs-rlogo img { width: 100%; height: 100%; object-fit: contain; min-height: 0; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000a); }
+/* Breite Bilder mit dem Logo in der Mitte. */
+.hs-rlogo:has([src*="images.80s80s.de"]) { padding: 0; } .hs-rlogo [src*="images.80s80s.de"] { object-fit: cover; transform: scale(1.55); }
+.hs-rinfo b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; font-weight: 800; text-wrap: balance; }
+.hs-rhead b { font-size: calc(0.3 * var(--hs-u)); } .hs-rsong b { font-size: calc(0.235 * var(--hs-u)); margin: calc(0.03 * var(--hs-u)) 0; }
+.hs-rinfo span { display: block; font-size: calc(0.18 * var(--hs-u)); color: #c9c2bc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-rinfo small { font-size: calc(0.165 * var(--hs-u)); font-weight: 600; color: #ff8a45; }
+.hs-rsong { margin-top: calc(0.25 * var(--hs-u)); padding-top: calc(0.25 * var(--hs-u)); border-top: 1px solid #ffffff1f; animation: hs-in 300ms ease both; }
+.hs-rcover { flex: none; width: calc(1.15 * var(--hs-u)); height: calc(1.15 * var(--hs-u)); border-radius: calc(0.1 * var(--hs-u)); object-fit: cover; }
+.hs-rvinyl { border-radius: 50%; background: radial-gradient(circle, #1a1a1d 0 4%, #ff6a1f 5% 21%, #0c0c0e 22% 24%, #1d1d21 25% 34%, #0e0e10 35% 47%, #1d1d21 48% 57%, #0c0c0e 58%); }
+.hs-rgo { margin-top: calc(0.25 * var(--hs-u)); padding: calc(0.13 * var(--hs-u)); border-radius: calc(0.12 * var(--hs-u)); text-align: center; font-size: calc(0.215 * var(--hs-u)); font-weight: 800; background: #ffffff1c; }
+.hs-rgo.hs-main { background: var(--hs-acc); color: #140800; }
+.hs-focused .hs-rgo { box-shadow: 0 0 0 0.35vh #fff; }
+/* Nach einer Weile ohne Tastendruck: nur noch schwach, damit sich auf dem Fernseher nichts einbrennt. */
+.hs-rnight { position: absolute; inset: 0; z-index: 9; background: #000; opacity: 0; pointer-events: none; transition: opacity 400ms; }
+.hs-rnight.hs-on { opacity: 0.78; transition-duration: 4s; }
+
 /* ---------- Laufzeit und ES-DE öffnen ---------- */
 .hs-app { display: flex; align-items: center; gap: 1vh; margin-left: 0.4vh; padding: 0.4vh; border-radius: 1.2vh; font-size: 1.8vh; font-weight: 600; white-space: nowrap; }
 .hs-key + .hs-app { margin-left: 2vh; }

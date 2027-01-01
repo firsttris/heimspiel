@@ -5,7 +5,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - `npm install && npm run build` baut nach `dist/`
 - `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
 - Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
-- Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Mediathek), darunter die Auswahl daraus
+- Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Radio, Mediathek), darunter die Auswahl daraus
 - Start zeigt unter „Zuletzt gespielt“ die letzten 30 Spiele von PC und Konsolen gemeinsam, daneben „Weiterschauen“ für angefangene Filme und
   Serien. Auch Favoriten mischt alle Spiele
 - Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam
@@ -40,8 +40,10 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Live-TV zeigt das Programm als Zeitleiste: die gewählte Zeile groß mit Bildern, Art der Sendung in Farbe, bei Filmen die IMDb-Note (über IMDb und
   Cinemeta nachgeschlagen), Y springt auf 20:15. Im laufenden Sender stehen Sendung, Restzeit, was danach und was nebenan läuft; ▲▼ schaltet um, Y legt
   das Programm über die untere Bildhälfte. Sender, die sich selbst als abgeschaltet melden, fehlen
-- Die Auswahl darunter trennt nach dem, was läuft: TV-Sender, Filme, Serien, Doku, Shows, Kinder, Musik, Sport, Nachrichten, Radio. Wohin ein Sender gehört,
+- Die Auswahl darunter trennt nach dem, was läuft: TV-Sender, Filme, Serien, Doku, Shows, Kinder, Musik, Sport, Nachrichten. Wohin ein Sender gehört,
   sagen sein Name und sein Programm. Welche Senderpakete geladen werden, steht unter Decky → Heimspiel; Radio, Welt-News, Musik und Plex sind anfangs aus
+- **Radio** ist ein altes Röhrenradio im Regal: ◀ ▶ dreht den Zeiger über die Sender, ▲ ▼ drückt die Tasten (Favoriten, Pop, Rock, Dance, 80er, Schlager, Klassik, News, Kinder, Regional),
+  A schaltet ein und aus. Daneben steht, welches Lied läuft, sofern der Sender es mitschickt; das Cover dazu kommt von Deezer. Es spielt, solange man auf der Seite ist. ☰ zeigt Kacheln
 - YouTube, Netflix und Prime Video öffnen die Symbole daneben, sobald [Brave](https://flathub.org/apps/com.brave.Browser) da ist
   (`flatpak install --user flathub com.brave.Browser`). Die Seiten laufen bildschirmfüllend in einem eigenen Profil und sind für
   Controller umgebaut: wandernder Rahmen, Bildschirmtastatur, Spulen mit ◀ ▶ und L2/R2, ▼ für die Steuerleiste, B zurück. YouTube
