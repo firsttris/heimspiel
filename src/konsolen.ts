@@ -322,12 +322,14 @@ export async function setRomFavorite(r: Rom, on: boolean) {
   update(r, { favorite: on });
 }
 
+/** Konsolen mit breitem Bild. */
+const WIDE = new Set(["ps3", "psp", "psvita", "switch", "switch2", "wiiu"]);
 export async function romInfo(r: Rom): Promise<{ info: Info; seconds: number }> {
   const { result: d, error: problem } = await api.details(r.system, r.path);
   if (!d) throw new Error(problem);
   const has = (kind: string) => d.media.includes(kind);
   const release = d.release ? new Date(`${d.release.slice(0, 4)}-${d.release.slice(4, 6)}-${d.release.slice(6, 8)}T12:00`) : undefined;
-  const pictures = ["screenshots", "titlescreens", "fanart", "backcovers", "physicalmedia"].filter(has).map((k) => ({ small: media(k, r), full: media(k, r) }));
+  const pictures = ["screenshots", "titlescreens", "fanart", "backcovers", "physicalmedia"].filter(has).map((k) => ({ small: media(k, r), full: media(k, r), back: k === "backcovers", still: k === "screenshots" || k === "titlescreens" }));
   return {
     seconds: d.seconds,
     info: {
@@ -340,6 +342,7 @@ export async function romInfo(r: Rom): Promise<{ info: Info; seconds: number }> 
       release: release && !Number.isNaN(release.getTime()) ? release.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "",
       languages: "",
       shots: pictures,
+      square: !WIDE.has(r.system),
       trailers: has("videos") ? [{ name: r.name, thumb: media(has("screenshots") ? "screenshots" : "covers", r), manifest: media("videos", r), direct: true }] : [],
       score: d.rating ? { value: `${Math.round(d.rating * 100)} %`, label: "Bewertung", percent: d.rating * 100 } : undefined,
       features: d.players ? [d.players === "1" ? "1 Spieler" : `${d.players} Spieler`] : [],

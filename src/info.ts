@@ -5,7 +5,8 @@ import { infoFromConsole } from "./konsolen";
 import { Entry, StoreInfo, storeInfo } from "./laufzeit";
 
 export interface Block { kind: "heading" | "text"; text: string }
-export interface Shot { small: string; full: string }
+/** `back`: die echte Rückseite der Verpackung, `still`: ein Bild aus dem Spiel. */
+export interface Shot { small: string; full: string; back?: boolean; still?: boolean }
 export interface Trailer { name: string; thumb: string; manifest: string; direct?: boolean }
 export interface Requirement { name?: string; value: string }
 export interface Info {
@@ -19,6 +20,8 @@ export interface Info {
   languages: string;
   shots: Shot[];
   trailers: Trailer[];
+  /** Die Bilder sind nicht breit: Konsolen für Röhrenfernseher und die meisten Handhelds. */
+  square?: boolean;
   hero?: string;
   metacritic?: number;
   reviews?: { grade: string; verdict: string; count: string };

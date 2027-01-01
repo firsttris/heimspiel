@@ -151,11 +151,11 @@ interface Props {
 }
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
-export interface Media { kind: "video" | "trailer" | "shot"; url: string; thumb: string }
+export interface Media { kind: "video" | "trailer" | "shot"; url: string; thumb: string; /** Die echte Rückseite der Verpackung. */ back?: boolean }
 /** Erst die Trailer, dann die Bilder. */
 export const mediaOf = (info: Info): Media[] => [
   ...info.trailers.map((t): Media => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })),
-  ...info.shots.map((s): Media => ({ kind: "shot", url: s.full, thumb: s.small })),
+  ...info.shots.map((s): Media => ({ kind: "shot", url: s.full, thumb: s.small, back: s.back })),
 ];
 
 export function GamePage({ name, heroes, logos, meta, info, loading, status, buttons, panels, quiet }: Props) {
