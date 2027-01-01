@@ -226,7 +226,7 @@ function stremioApp(t: StremioTitle, front: boolean, mixed = false): App {
       ...(t.poster ? { small: [drawable(t.poster)], large: [drawable(t.poster).replace("/poster/small/", "/poster/medium/"), drawable(t.poster)] } : {}),
       case: series ? seasonCase(t.title, t.year) : filmCase(t.title, t.year),
       genre: t.genres[0],
-      facts: t.year ? [String(t.year)] : [],
+      year: t.year ? String(t.year) : undefined,
       rating: t.rating ? t.rating.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : undefined,
     }),
     open: () => open(t),

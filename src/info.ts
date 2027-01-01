@@ -89,7 +89,7 @@ const EDITION = /(gameoftheyearedition|gotyedition|goty|definitiveedition|enhanc
 const bare = (plainly: string) => plainly.replace(EDITION, "") || plainly;
 
 /** Sucht das Spiel im Steam-Shop: gleicher Name, sonst gleicher Name bis auf die Ausgabe. */
-async function findOnSteam(name: string): Promise<{ id: number; sure: boolean } | undefined> {
+export async function findOnSteam(name: string): Promise<{ id: number; sure: boolean } | undefined> {
   const wanted = plainName(name);
   if (!wanted) return undefined;
   const words = name.split(/[^\p{L}\p{N}']+/u).filter(Boolean);

@@ -105,6 +105,47 @@ function halves(text: string): [string, string] | undefined {
   return [text.slice(0, best.at), text.slice(best.end)];
 }
 
+/** Maße des Felds in Einheiten: auf jeder Hülle gleich groß und gleich hoch über dem Brett, auch auf der schmalsten. */
+const STAMP = { width: 0.108, score: 0.094, year: 0.058, above: 0.085 };
+/** Das Feld unten auf dem Rücken, gedruckt wie eine Altersfreigabe: groß die Bewertung, darunter das Jahr. Gibt zurück, wo darüber Platz ist. */
+function stamp(g: Ctx, { rating, year, case: c }: Item, middle: number, end: number, h: number, ink: string, plain: string): number {
+  const unit = h / (c.height - c.band - c.foot);
+  const bottom = end - (STAMP.above - c.foot) * unit;
+  if (!rating && !year) return bottom;
+  const w = STAMP.width * unit;
+  const [score, years] = [rating ? STAMP.score * unit : 0, year ? STAMP.year * unit : 0];
+  const [left, top] = [middle - w / 2, bottom - score - years];
+  const line = Math.max(1, 0.0045 * unit);
+  g.save();
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.beginPath();
+  g.roundRect(left, top, w, score + years, 0.01 * unit);
+  g.save();
+  g.clip();
+  if (rating) {
+    g.fillStyle = ink;
+    g.fillRect(left, top, w, score);
+    g.fillStyle = lightness(ink) > 125 ? "#141317" : "#fbf7f0";
+    // Versalhöhe von Bebas Neue: 0,7 der Schriftgröße
+    const size = score * 1.02;
+    g.font = `${size}px ${face("Bebas")}`;
+    g.fillText(rating, middle, top + score / 2 + size * 0.35, w * 0.84);
+  }
+  g.restore();
+  if (year) {
+    const size = years * 0.86;
+    g.fillStyle = plain;
+    g.font = `600 ${size}px ${face("Barlow")}`;
+    g.fillText(year, middle, top + score + years / 2 + size * 0.34, w * 0.84);
+  }
+  g.strokeStyle = rating ? ink : plain;
+  g.lineWidth = line;
+  g.stroke();
+  g.restore();
+  return top - 0.035 * unit;
+}
+
 /** Der bedruckte Rücken, wie er in der Hülle steckt. Bilder werden nur verkleinert, nie vergrößert. */
 export function paper(g: Ctx, { item, n, colors, picture }: Look, x: number, y: number, w: number, h: number) {
   const ground = groundOf(n);
@@ -142,10 +183,8 @@ export function paper(g: Ctx, { item, n, colors, picture }: Look, x: number, y: 
   };
 
   let from = y + u * 0.14;
-  let to = y + h - u * 0.12;
   const kind = item.case.mark;
-  const headed = kind && (n >>> 6) % 3 !== 0;
-  if (headed) from += mark(g, item.case, left, from, u, plain) + u * 0.14;
+  if (kind) from += mark(g, item.case, left, from, u, plain) + u * 0.14;
   const layout = (n >>> 11) % 4;
   if (ground !== "cover" && layout !== 3) {
     const height = u * [1.05, 1.3, 1.05][layout];
@@ -153,33 +192,14 @@ export function paper(g: Ctx, { item, n, colors, picture }: Look, x: number, y: 
     from += height;
   }
   from += u * 0.2;
-  if (kind && !headed) {
-    to -= u * 0.52;
-    mark(g, item.case, left, to, u, plain);
-    to -= u * 0.1;
-  }
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
-  // Kleingedrucktes von unten nach oben: Jahr, Qualität, Bewertung
+  let to = stamp(g, item, x + w / 2, y + h, h, ink, plain);
   for (const text of item.facts ?? []) {
     g.fillStyle = plain;
-    g.font = `600 ${u * 0.3}px ${face("Barlow")}`;
+    g.font = `600 ${u * 0.28}px ${face("Barlow")}`;
     g.fillText(text, x + w / 2, to, u * 0.86);
-    to -= u * 0.33;
-  }
-  if (item.rating) {
-    g.fillStyle = plain;
-    g.font = `700 ${u * 0.34}px ${face("Barlow")}`;
-    g.fillText(item.rating, x + w / 2 + u * 0.15, to, u * 0.52);
-    const [cx, cy] = [x + w / 2 - u * 0.24, to - u * 0.12];
-    g.fillStyle = plain === "#1a191d" ? "#c98a00" : "#f0bd2c";
-    g.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const [r, a] = [u * (k % 2 ? 0.055 : 0.13), (k * Math.PI) / 5 - Math.PI / 2];
-      g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
-    }
-    g.fill();
-    to -= u * 0.4;
+    to -= u * 0.31;
   }
   if (layout === 1 && ground !== "cover") {
     const height = u * 0.95;
