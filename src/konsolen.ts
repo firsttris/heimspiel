@@ -284,7 +284,7 @@ function notes(list: Rom[]) {
   for (const r of list) names.set(key(r), (names.get(key(r)) ?? 0) + 1);
   return (r: Rom) => (names.get(key(r))! > 1 ? /\(([^)]+)\)/.exec(r.path)?.[1] ?? r.path.replace(/^.*\/|\.[^.]*$/g, "") : undefined);
 }
-/** Spiele aller Konsolen für die Reiter Zuletzt und Favoriten; `byDate` stellt zuletzt gespielte nach vorn. */
+/** Spiele aller Konsolen für Zuletzt und Favoriten; `byDate` stellt zuletzt gespielte nach vorn. */
 export function myRomApps(which: "recent" | "favorites", byDate: boolean): App[] {
   const list = mine.filter((r) => (which === "recent" ? r.last : r.favorite));
   const noteOf = notes(list);

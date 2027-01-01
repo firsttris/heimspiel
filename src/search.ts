@@ -37,7 +37,7 @@ export async function search(text: string): Promise<Hits> {
   const wanted = words(text);
   if (!wanted) return { text, apps: [], count: 0 };
   const own = new Map<number, App>();
-  for (const a of [...appsFor("steam", "name"), ...appsFor("stores", "name"), ...searchableFilms(), ...searchableChannels()]) own.set(a.appid, a);
+  for (const a of [...appsFor("pc", "name", "all"), ...searchableFilms(), ...searchableChannels()]) own.set(a.appid, a);
   const found = [...own.values()].filter((a) => rank(words(a.display_name), wanted) !== undefined);
   const none = (e: unknown) => ({ apps: [] as App[], error: e instanceof Error ? e.message : String(e) });
   const [roms, mediathek, stremio] = await Promise.all([
