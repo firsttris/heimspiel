@@ -37,7 +37,7 @@ WIDE = 620
 ROW, TALL = 54, 170
 # Name und Farbe (BGR) je Art; dieselben wie GENRES in src/tv.ts.
 GENRES = {
-    "film": ("Film", "FF8BA9"), "series": ("Serie", "FFA25A"), "doc": ("Doku", "B4C32F"), "news": ("Nachrichten", "C2B09F"),
+    "film": ("Film", "FF8BA9"), "series": ("Serie", "FFA25A"), "anime": ("Anime", "8A5CFF"), "doc": ("Doku", "B4C32F"), "news": ("Nachrichten", "C2B09F"),
     "kids": ("Kinder", "3ED2FF"), "music": ("Musik", "D06BE9"), "sport": ("Sport", "7AD34F"), "show": ("Shows", "5C9DFF"),
 }
 GOLD, WHITE, GROUND = "4DC9FF", "F4F1EE", "0A0808"

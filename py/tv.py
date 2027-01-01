@@ -130,11 +130,12 @@ PACKS = [
 GENRES = [(name, re.compile(words)) for name, words in (
     ("news", r"nachrichten|\bnews|politi|wetter"),
     ("sport", r"sport|fu(ß|ss)ball|football|soccer|boxen|wrestling|tennis"),
+    ("anime", r"\banime\b"),
     ("kids", r"kinder|\bkids|children|zeichentrick|ages \d"),
     ("music", r"musi[ck]\b|konzert|concert"),
     ("doc", r"do[ck]u|wissen|natur|geschichte|history|reise|travel|report|tier|bildung|educational|\bscience\b(?! ?fiction)"),
     ("show", r"reality|show|unterhaltung|magazin|talk|koch|cooking|lifestyle|ratgeber|kultur|gesellschaft"),
-    ("series", r"serie|series|sitcom|soap|krimi|crime|drama|com.die|comedy|action|fantasy|thriller|mystery|fiction|sci-fi|abenteuer|adventure|animation|anime|telenovela|western|romanti|horror"),
+    ("series", r"serie|series|sitcom|soap|krimi|crime|drama|com.die|comedy|action|fantasy|thriller|mystery|fiction|sci-fi|abenteuer|adventure|animation|telenovela|western|romanti|horror"),
 )]
 FILM = re.compile(r"\bfilm|spielfilm|\bmovie")
 STORY = re.compile(r"drama|com.die|comedy|action|krimi|thriller|romanti|western|horror|fiction|fantasy|abenteuer|animation|kinder|mystery")
@@ -265,11 +266,12 @@ def genre_of(words: list[str], seconds: int, episode: bool) -> str | None:
 NAMED = [(name, re.compile(words, re.I)) for name, words in (
     ("news", r"nachrichten|\bnews|euronews|tagesschau|\bn-?tv\b|^welt$|reuters|bloomberg|\bcnni?\b|^bild$|phoenix|france 24|oe24"),
     ("music", r"musi[ck]|\bvevo|schlager|k-?pop|\bxite|deluxe (dance|rap|deutschpop|lounge|winter)|trace urban|metal\.rocks|folx|visualradio|\bhits?\b(?<!action hits)(?<!comedy hits)|smtown|goldstar|stingray"),
+    ("anime", r"anim[ei]|naruto|one piece|yu-?gi-?oh|inuyasha|detektiv conan|dragon ?ball|pok[eé]mon|digimon|bleach|boruto|lupin|crunchyroll|retrocrush|hidive|sailor moon|hunter x hunter"),
     ("kids", r"\bkids?\b|kika|nick(elodeon|toons| jr)|teen nick|teletubbies|pingu|pocoyo|mascha und|fix ?& ?foxi|spongebob|ducktv|supertoons|storyzoo|looloo|lilo\.tv|toons|emily erdbeer|rabbids|barbie|beyblade|moviedome family"),
     ("sport", r"sport|fu(ß|ss)ball|dazn|real madrid|\bfifa|\bnfl\b|tennis|poker|snooker|darts|rally|pr1de|red bull tv|fishing|find the pro"),
     ("film", r"\bfilme?|filmgold|kino(?!der)|\bmovies?|moviesphere|sony one|free comedy|\bdefa\b"),
     ("doc", r"do[ck]u|animals|nature|history|science|(tv|^)\s?space\b|zoo\b|terra mater|curiosity|stadt land kunst|fluss.monster|royalworld|mark rober|motor(magazin| sport)|island vibes|auto bild"),
-    ("series", r"\bserien?\b|sitcoms?|krimi|crime|bronco|montalbano|telenovela|anim[ei]|naruto|andromeda|90210|rauchende colts|poldark|herzfrequenz|dhar mann|all romance|zee "),
+    ("series", r"\bserien?\b|sitcoms?|krimi|crime|bronco|montalbano|telenovela|andromeda|90210|rauchende colts|poldark|herzfrequenz|dhar mann|all romance|zee "),
     ("tv", r"^(df1|tele ?5|ddr tv)\b"),
     ("show", r"\bshows?\b|reality|lifestyle|kitchen|kocht|cooking|jamie oliver|tv food|dating|vibes|fireplace|bares für rares|bob ross|ice pilots|keeping up|people are awesome|comedy central|failarmy|pet collective|stand-up|tv total|swamp people|auction|hgtv|talk|\bmtv\b"),
 )]

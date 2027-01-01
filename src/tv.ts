@@ -25,6 +25,7 @@ export interface Programme {
 export const GENRES = {
   film: ["Film", "#a98bff"],
   series: ["Serie", "#5aa2ff"],
+  anime: ["Anime", "#ff5c8a"],
   doc: ["Doku", "#2fc3b4"],
   news: ["Nachrichten", "#9fb0c2"],
   kids: ["Kinder", "#ffd23e"],
@@ -88,6 +89,7 @@ const KINDS = {
   tv: "TV-Sender",
   film: "Filme",
   series: "Serien",
+  anime: "Anime",
   doc: "Doku",
   show: "Shows",
   kids: "Kinder",

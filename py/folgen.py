@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 INTRODB = "https://api.introdb.app/segments"
 THEINTRODB = "https://api.theintrodb.org/v2/media"
+ARM = "https://arm.haglund.dev/api/v2/imdb"
+ANISKIP = "https://api.aniskip.com/v2/skip-times"
 TIMEOUT_S = 8
 IMDB = re.compile(r"tt\d{5,10}")
 NUMBER = r"^\s*(?:\d+\s*[.:-]\s*)?"
@@ -38,17 +40,18 @@ def following(episodes: list[dict], at: int, today: str) -> dict | None:
     return after
 
 
-def _ask(url: str) -> dict:
+def _ask(url: str, default=None):
+    default = {} if default is None else default
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Heimspiel"}), timeout=TIMEOUT_S) as r:
             found = json.loads(r.read(200_000))
-            return found if isinstance(found, dict) else {}
+            return found if isinstance(found, type(default)) else default
     except urllib.error.HTTPError as e:
         if e.code != 404:
             print("Vorspann:", e, file=sys.stderr, flush=True)
     except (OSError, ValueError) as e:
         print("Vorspann:", type(e).__name__, file=sys.stderr, flush=True)
-    return {}
+    return default
 
 
 def _span(raw) -> tuple[float, float | None] | None:
@@ -62,6 +65,30 @@ def _span(raw) -> tuple[float, float | None] | None:
     return start / 1000, end / 1000 if end else None
 
 
+def _aniskip(imdb: str, season: int, episode: int) -> dict:
+    """Fragt AniSkip für Anime-Openings, -Recaps und -Endings ab (IMDb → MAL-ID über ARM)."""
+    rows = _ask(f"{ARM}?{urllib.parse.urlencode({'id': imdb, 'include': 'myanimelist'})}", [])
+    mal_ids = [r["myanimelist"] for r in rows if isinstance(r, dict) and isinstance(r.get("myanimelist"), int)]
+    if not mal_ids or (season > 1 and len(mal_ids) > 1):
+        # Bei geteilten Staffeln nennt ARM keine Staffelnummer: ab Staffel 2 nur nutzen, wenn es eine eindeutige MAL-ID gibt.
+        return {}
+    query = urllib.parse.urlencode([("types", t) for t in ("op", "mixed-op", "recap", "ed", "mixed-ed")] + [("episodeLength", "0")])
+    data = _ask(f"{ANISKIP}/{mal_ids[0]}/{episode}?{query}", {})
+    if not data.get("found"):
+        return {}
+    by_type: dict[str, tuple[float, float]] = {}
+    for item in data.get("results") or []:
+        iv = item.get("interval") or {}
+        start, end = iv.get("startTime"), iv.get("endTime")
+        if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end > start:
+            by_type.setdefault(item.get("skipType", ""), (float(start), float(end)))
+    return {
+        "intro": by_type.get("op") or by_type.get("mixed-op"),
+        "recap": by_type.get("recap"),
+        "credits": by_type.get("ed") or by_type.get("mixed-ed"),
+    }
+
+
 def look_up(imdb: str | None, season: int, episode: int) -> dict:
     """{"intro", "recap", "credits": (von, bis)}, "more": nach dem Abspann kommt noch etwas."""
     if not IMDB.fullmatch(str(imdb or "")) or not season or not episode:
@@ -69,12 +96,17 @@ def look_up(imdb: str | None, season: int, episode: int) -> dict:
     query = urllib.parse.urlencode({"imdb_id": imdb, "season": season, "episode": episode})
     with ThreadPoolExecutor(max_workers=2) as pool:
         first, second = pool.map(_ask, (f"{INTRODB}?{query}", f"{THEINTRODB}?{query}"))
-    return {
+    out = {
         "intro": _span(first.get("intro")) or _span(second.get("intro")),
         "recap": _span(first.get("recap")) or _span(second.get("recap")),
         "credits": _span(first.get("outro")) or _span(second.get("credits")),
         "more": bool(first.get("post_credits")),
     }
+    if not out["intro"] or not out["credits"]:
+        ani = _aniskip(str(imdb), season, episode)
+        for key in ("intro", "recap", "credits"):
+            out[key] = out[key] or ani.get(key)
+    return out
 
 
 def from_namarr(segments: dict | None) -> dict:
