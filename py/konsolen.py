@@ -88,6 +88,10 @@ class Konsolen:
                 hits = [p for p in glob.glob(os.path.join(self.home, folder, "*")) if re.fullmatch(pattern.replace(".", r"\.").replace("*", ".*"), os.path.basename(p), re.I)]
                 if hits:
                     return sorted(hits)[-1]
+            # Imageladen gibt jedem Programm einen eigenen Ordner und benennt die Datei nach der Fassung.
+            own = [p for name in ("esde", "es-de") for p in glob.glob(os.path.join(self.home, folder, name, "*")) if p.lower().endswith(".appimage")]
+            if own:
+                return max(own, key=os.path.getmtime)
         return None
 
     def resources(self) -> str:
