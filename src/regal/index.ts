@@ -537,6 +537,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function lamps(on: boolean) {
     renderer.shadowMap.enabled = sun.castShadow = on;
     rim.visible = on;
+    // Ohne bunte Hüllen davor braucht die Rückwand mehr Licht, sonst gehen schwarze Konsolen unter.
+    uniforms.hall.value = on ? 1 : 0;
     ambient.intensity = on ? 1.1 : 1.75;
     sun.intensity = on ? 2.3 : 1.9;
     sun.color.set(on ? "#fff8f0" : "#fff0de");

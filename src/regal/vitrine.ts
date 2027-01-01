@@ -393,7 +393,7 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
         spring(s, "q", "vq", mine && !near.to ? (free ? 1 : PEEK * 0.5) : 0, mine && !near.to ? 0.32 : 0.2, dt);
         spring(s, "p", "vp", s.q, mine ? 0.32 : 0.2, dt);
         s.rest = mine && s.p > 0.9 ? s.rest + dt : mine ? 0 : s.rest;
-        const bright = 0.62 + 0.53 * smooth(0.1, 0.9, s.p) - 0.2 * (mine ? 0 : smooth(0.3, 1, held)) - (s.row === seats[selected].row ? 0 : 0.16) + (mine ? 0.4 * near.k * (1 - smooth(0.1, 0.9, s.p)) : 0);
+        const bright = 0.62 + 0.53 * smooth(0.1, 0.9, s.p) - 0.2 * (mine ? 0 : smooth(0.3, 1, held)) - (s.row === seats[selected].row ? 0 : 0.04) + (mine ? 0.4 * near.k * (1 - smooth(0.1, 0.9, s.p)) : 0);
         spring(s, "bright", "vbright", bright, 0.25, dt);
         s.glow.value = s.bright;
         pose(s, time);
