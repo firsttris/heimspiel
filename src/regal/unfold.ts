@@ -20,6 +20,9 @@ export interface Kit {
   inside: (kind: Kind) => Promise<Inside>;
   /** Ein Modul, fertig beklebt; `picture` liefert das Cover. */
   module: (name: string, picture: () => Picture | undefined, title: string) => Cartridge;
+  /** Druckt die Rückseite einer Pappschachtel. */
+  rear: (g: Ctx, item: Item, page: Page, shots: Picture[]) => void;
+  picture: (url: string) => Promise<Picture | undefined>;
   /** Körnung des Papiers. */
   fibers: HTMLCanvasElement;
   wake: () => void;

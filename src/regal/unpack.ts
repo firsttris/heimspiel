@@ -1,22 +1,27 @@
-// Eine Pappschachtel wird ausgepackt: Der Deckel klappt auf, und das Modul kommt oben heraus und stellt sich rechts davor.
+// Eine Pappschachtel wird ausgepackt: Der Deckel klappt auf, das Modul kommt oben heraus, die Schachtel dreht sich um und zeigt
+// ihre Rückseite mit der Beschreibung, und das Modul stellt sich rechts daneben.
 import * as T from "three";
 
 import type { Picture } from "./print";
 import { smooth, smoother } from "./shape";
-import type { Item } from "./types";
+import type { Item, Page } from "./types";
 import type { Kit, Media, Unfolded } from "./unfold";
 
 /** Dicke der Pappe. */
 const BOARD = 0.012;
-/** So weit steht das Modul rechts über die Schachtel hinaus. */
-const BESIDE = 0.42;
+/** So weit steht das Modul rechts über die Schachtel hinaus; daneben, damit die Beschreibung frei bleibt. Breite Schachteln lassen weniger Platz. */
+export const besideOf = ({ depth }: Item["case"]) => depth * (depth > 1.45 ? 0.5 : 0.6);
+/** Bildpunkte je Einheit auf der Rückseite. */
+const REAR_PX = 1000;
+/** So viele Szenenbilder werden probiert. */
+const SHOTS = 2;
 
 /** Breite von Schachtel und Modul zusammen. */
-export const unpacked = ({ depth }: Item["case"]) => depth * (1 + BESIDE);
+export const unpacked = (c: Item["case"]) => c.depth + besideOf(c);
 
 export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Material[], body: T.Material, picture: () => Picture | undefined): Unfolded {
   const { width: w, depth: d } = item.case;
-  const beside = d * BESIDE;
+  const beside = besideOf(item.case);
   const [path, goal] = [new T.Vector3(), new T.Vector3()];
   const group = new T.Group();
   const box = new T.Group();
@@ -76,6 +81,32 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
   const edge = print(spine, w * 0.985, tall);
   edge.position.x = -d / 2 - 0.0012;
   edge.rotation.y = -Math.PI / 2;
+  const sheet = kit.context(Math.round(d * REAR_PX), Math.round(tall * REAR_PX));
+  kit.rear(sheet, item, { title: item.name, label: "", lines: [], at: 0 }, []);
+  const printed = kit.colored(sheet);
+  printed.anisotropy = 16;
+  const glossy = cover as T.MeshPhysicalMaterial;
+  const behind = glossy.clone();
+  behind.map = printed;
+  const reverse = print(behind, d - 0.008, tall);
+  reverse.position.z = -w / 2 - 0.0012;
+  reverse.rotation.y = Math.PI;
+  let gone = false;
+  let written = "";
+  const write = (page: Page) => {
+    const key = JSON.stringify([page.title, page.text, page.facts, page.pictures]);
+    if (key === written) return;
+    written = key;
+    const draw = (shots: Picture[]) => {
+      if (gone || written !== key) return;
+      kit.rear(sheet, item, page, shots);
+      printed.needsUpdate = true;
+      kit.wake();
+    };
+    draw([]);
+    const urls = (page.pictures ?? []).slice(0, SHOTS);
+    if (urls.length) void Promise.all(urls.map((u) => kit.picture(u))).then((all) => draw(all.filter((p): p is Picture => !!p)));
+  };
 
   /* ---------- Modul mit seinem Schatten auf der Schachtel ---------- */
   const cartridge = item.case.module ? kit.module(item.case.module, picture, item.name) : undefined;
@@ -93,8 +124,8 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
   if (cartridge) {
     group.add(cartridge.group);
     void cartridge.ready.then(([a, b]) => {
-      // Nur so groß, dass vom Cover noch genug zu sehen ist.
-      const k = Math.min(1, (d * 0.82) / a, (tall * 0.6) / b);
+      // Nur so groß, dass es neben die Schachtel passt.
+      const k = Math.min(1, (beside - 0.02) / a, (tall * 0.6) / b);
       cartridge.group.scale.setScalar(k);
       size = [a * k, b * k];
       media = { object: cartridge.group, wide: a, high: b, scale: k };
@@ -104,20 +135,23 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
 
   /** Hohe Schachteln sinken weiter, damit oben nichts aus dem Bild läuft. */
   const sink = 0.34 + Math.max(0, tall - 1.36) * 0.6;
-  /** Erst der Deckel, dann ganz nach oben heraus, erst dann nach vorn und zur Seite an den Platz. */
+  /** Erst der Deckel, dann ganz nach oben heraus. Solange das Modul oben schwebt, geht der Deckel zu und die Schachtel dreht sich um; dann kommt es herunter an den Platz. */
   function place() {
-    const up = smoother(0, 0.3, open);
-    const rise = smoother(0.14, 0.52, open);
-    const front = smoother(0.5, 0.76, open);
-    const come = smoother(0.58, 1, open);
-    const aside = smoother(0.3, 0.95, open);
+    const up = smoother(0, 0.2, open) - smoother(0.37, 0.5, open);
+    const rise = smoother(0.1, 0.38, open);
+    const turn = smoother(0.42, 0.84, open);
+    const front = smoother(0.6, 0.84, open);
+    const come = smoother(0.62, 1, open);
+    const aside = smoother(0.22, 0.85, open);
     lid.rotation.x = -2.05 * up;
     tuck.rotation.x = -0.5 * up;
-    for (const { flap, side } of flaps) flap.rotation.z = side * -4.35 * smoother(0.06, 0.36, open);
+    for (const { flap, side } of flaps) flap.rotation.z = side * -4.35 * (smoother(0.04, 0.24, open) - smoother(0.33, 0.45, open));
     // Die Schachtel macht dabei Platz: Sie sinkt, neigt sich nach vorn und rückt nach links.
     const dip = Math.sin(Math.PI * smooth(0.05, 0.95, open));
-    box.position.set(-beside * aside, -sink * dip, -0.22 * come);
-    box.rotation.set(0.3 * dip, 0.1 * come, 0);
+    box.position.set(-beside * aside, -sink * dip, -0.22 * come - 0.5 * Math.sin(Math.PI * turn));
+    box.rotation.set(0.3 * dip, Math.PI * turn + 0.06 * come, 0);
+    Object.assign(behind, { envMapIntensity: glossy.envMapIntensity, clearcoat: glossy.clearcoat });
+    behind.color.copy(glossy.color);
     const [a, b] = size;
     if (!cartridge) return;
     const o = cartridge.group;
@@ -132,14 +166,14 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
     o.rotation.set(tip * (1 - come) - 0.06 * come, -0.2 * come * (1 - 0.7 * starting), 0);
     cartridge.lit(0.35 + 0.65 * rise);
     shade.position.set(o.position.x - 0.05, low - 0.04, box.position.z + w / 2 + 0.03);
-    shade.rotation.y = box.rotation.y;
+    shade.rotation.y = 0.06 * come;
     shade.scale.set(a * 1.4, b * 1.6, 1);
     shade.material.opacity = 0.5 * smooth(0.6, 1, come);
   }
   place();
 
   return {
-    group, across: unpacked(item.case), pace: [1.45, 1.05], media: () => media, write: () => {},
+    group, across: unpacked(item.case), pace: [2, 1.5], media: () => media, write,
     set(k) {
       open = k;
       place();
@@ -152,9 +186,10 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
       place();
     },
     dispose() {
+      gone = true;
       group.removeFromParent();
       cartridge?.dispose();
-      [cube, inner, dark, fibers, softened, shade.material].forEach((x) => x.dispose());
+      [cube, inner, dark, fibers, softened, shade.material, printed, behind].forEach((x) => x.dispose());
     },
   };
 }

@@ -74,6 +74,8 @@ export interface Page {
   /** Steht im Heft, wenn es keine Folgen gibt: langer Text und darunter die Angaben. Ohne Text füllt das Bild den Platz. */
   text?: string;
   facts?: [string, string][];
+  /** Szenenbilder für die Rückseite einer Pappschachtel. */
+  pictures?: string[];
   at: number;
   /** Die Folge startet gerade, die Scheibe dreht sich. */
   playing?: boolean;

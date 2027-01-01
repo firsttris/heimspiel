@@ -4,15 +4,15 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import { createMemory } from "./farben";
 import { type Light, loadLight } from "./light";
-import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
+import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain, rear } from "./print";
 import { createDock, type Device } from "./dock";
 import { loadPhoto, loadShot } from "./geraet";
 import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
-import type { Exhibit, Item, Options, Regal, Setup } from "./types";
-import { unpack, unpacked } from "./unpack";
+import type { Exhibit, Item, Options, Page, Regal, Setup } from "./types";
+import { besideOf, unpack, unpacked } from "./unpack";
 import { CABINET_VIEW, type Cabinet, createCabinet, grainMap, plastic as plastic3d } from "./vitrine";
 
 /** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
@@ -38,8 +38,8 @@ const CLOSE_UP = 0.66;
 const LABEL_PX = 1024;
 /** Platz neben der aufgeklappten Hülle. */
 const SIDE = 2.0;
-/** So viel bleibt daneben und am Rand mindestens frei. */
-const LEAST = 1.15;
+/** So viel bleibt daneben und am Rand mindestens frei; der Trailer soll auch neben breiten CD-Hüllen groß sein. */
+const LEAST = 1.6;
 /** So lange fliegt eine Hülle zwischen Regal und Fach. */
 const FLIGHT_S = 0.62;
 /** So viel Platz braucht die Beschreibung neben einer kurzen Reihe. */
@@ -1105,11 +1105,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
   }
   function unfolded(x: Item, tall: number, parts: Parts, cover: () => Picture | undefined) {
-    const kit = { plane, context, colored, inside, module, wake, fibers: fibers.canvas };
+    const kit = {
+      plane, context, colored, inside, module, wake, fibers: fibers.canvas,
+      picture: (url: string) => picture([url], COVER_PX),
+      rear: (g: Ctx, it: Item, page: Page, shots: Picture[]) => rear(g, look({ ...it, n: hash(it.name) } as Case3d), page, shots, fibers.canvas),
+    };
     const made = x.case.card ? unpack(kit, x, tall, parts.prints, parts.body, cover) : unfold(kit, x, tall, parts.prints[0], parts.body, parts.label, cover, () => still);
     const player = playerOf(x);
     if (!player || !made.media) return made;
-    const dock = createDock(made.group, player, device(player, x.player?.logo), made.media, tall, x.case.card ? 0.08 - 0.21 * x.case.depth : -0.35 * x.case.depth, made.across, spark(), shadow);
+    const dock = createDock(made.group, player, device(player, x.player?.logo), made.media, tall, x.case.card ? 0.08 - besideOf(x.case) / 2 : -0.35 * x.case.depth, made.across, spark(), shadow);
     const { dispose } = made;
     return Object.assign(made, { dock, dispose: () => (dock.dispose(), dispose()) });
   }
@@ -1802,13 +1806,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     unfold(page) {
       if (!stage) return;
       const { depth, across, card } = stage.boxes[selected];
-      // Neben einer Pappschachtel steht alles, was sonst im Heft steht.
-      const [least, side] = card ? [LEAST + 0.55, SIDE + 0.5] : [LEAST, SIDE];
       // Links die offene Hülle, rechts daneben, was es zur Folge zu sagen gibt; auf breiten Bildschirmen beides zur Mitte.
       // Breite Hüllen stehen etwas weiter hinten, damit daneben noch Platz ist.
-      const near = Math.min(NEAR, (STAGE_VIEW - (across + least) / camera.aspect) / SLOPE);
+      const near = Math.min(NEAR, (STAGE_VIEW - (across + LEAST) / camera.aspect) / SLOPE);
       const wide = (STAGE_VIEW - near * SLOPE) * camera.aspect;
-      const left = Math.max(card ? 0.34 : 0.16, (wide - across - side) / 2);
+      const left = Math.max(card ? 0.34 : 0.16, (wide - across - SIDE) / 2);
       stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? 0.42 : 0.1) : 0);
       const px = canvas.clientWidth / wide;
       onHeld(page ? { id: selected, left: left * px, right: (left + across) * px } : { id: selected, left: 0, right: 0 });

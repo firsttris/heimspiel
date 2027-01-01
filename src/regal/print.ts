@@ -571,12 +571,7 @@ export function booklet(g: Ctx, { title, label, lines, at, text, facts }: Page, 
   const row = (h - top - 60) / LINES;
   const from = Math.max(0, Math.min(lines.length - LINES, at - Math.floor(LINES / 2)));
   const type = Math.min(66, row * 0.62);
-  const cut = (text: string, room: number) => {
-    if (g.measureText(text).width <= room) return text;
-    let end = text.length;
-    while (end > 1 && g.measureText(`${text.slice(0, end)} …`).width > room) end--;
-    return `${text.slice(0, end).trimEnd()} …`;
-  };
+  const cut = cutter(g);
   if (large) details(g, facts ?? [], left, right, strip + 30, cut);
   else if (!lines.length) prose(g, text ?? "", facts ?? [], left, right, strip + 40, h - 70, cut);
   lines.slice(from, from + LINES).forEach((line, k) => {
@@ -635,6 +630,106 @@ export function booklet(g: Ctx, { title, label, lines, at, text, facts }: Page, 
   g.globalCompositeOperation = "source-over";
 }
 
+/** Kürzt, was nicht in die Zeile passt. */
+const cutter = (g: Ctx) => (text: string, room: number) => {
+  if (g.measureText(text).width <= room) return text;
+  let end = text.length;
+  while (end > 1 && g.measureText(`${text.slice(0, end)} …`).width > room) end--;
+  return `${text.slice(0, end).trimEnd()} …`;
+};
+
+/** Die Rückseite einer Pappschachtel: Szenenbilder, groß die Beschreibung, unten die Angaben. Tausend Bildpunkte sind eine Einheit. */
+export function rear(g: Ctx, { item, n, colors }: Look, { title, text = "", facts = [] }: Page, shots: Picture[], fibers: HTMLCanvasElement) {
+  const { width: w, height: h } = g.canvas;
+  const cut = cutter(g);
+  // Die Farbe der Schachtel: helle bleiben hell und bekommen dunkle Schrift, abgedunkelt würde aus Gelb Schlammgrün.
+  const light = lightness(colors.main);
+  const bright = light > 125;
+  const deep = shade(colors.main, bright ? 1 : Math.min(1, 62 / Math.max(1, light)));
+  const ink = bright ? "#1a191d" : "#fbf7f0";
+  const f = g.createLinearGradient(0, 0, w * 0.3, h);
+  f.addColorStop(0, shade(deep, bright ? 1.04 : 1.12));
+  f.addColorStop(1, shade(deep, bright ? 0.86 : 0.62));
+  g.fillStyle = f;
+  g.fillRect(0, 0, w, h);
+  const [edge, gap] = [72, 30];
+  const [left, right] = [edge, w - edge];
+
+  // Kopf: der Titel in der Schrift des Rückens, rechts das Zeichen der Konsole
+  g.textBaseline = "alphabetic";
+  g.fillStyle = ink;
+  g.textAlign = "right";
+  g.font = `italic 800 46px ${face("Montserrat")}`;
+  const sign = item.case.mark ?? "";
+  g.fillText(sign, right, 128);
+  const room = right - left - (sign ? g.measureText(sign).width + 50 : 0);
+  const name = fontFor(item, n);
+  const head = FONTS[name].caps ? title.toUpperCase() : title;
+  let size = 104 * FONTS[name].size;
+  const use = () => void (g.font = `${FONTS[name].weight ?? 400} ${size}px ${face(name)}, 'Noto Sans'`);
+  use();
+  while (size > 52 && g.measureText(head).width > room) {
+    size -= 3;
+    use();
+  }
+  g.textAlign = "left";
+  g.fillText(cut(head, room), left, 130);
+  g.fillStyle = `${ink}4d`;
+  g.fillRect(left, 168, right - left, 4);
+
+  // Fuß: die Angaben nebeneinander
+  const top = 168 + 4 + 40;
+  let bottom = h - edge;
+  if (facts.length) {
+    const column = (right - left) / facts.length;
+    facts.forEach(([label, value], i) => {
+      const x = left + column * i;
+      g.fillStyle = `${ink}a6`;
+      g.font = `600 36px ${face("Barlow")}, 'Noto Sans'`;
+      g.fillText(label, x, bottom - 52);
+      g.fillStyle = ink;
+      g.font = `700 44px ${face("Barlow")}, 'Noto Sans'`;
+      g.fillText(cut(value, column - 24), x, bottom);
+    });
+    bottom -= 116;
+    g.fillStyle = `${ink}4d`;
+    g.fillRect(left, bottom, right - left, 4);
+    bottom -= 34;
+  }
+
+  /** Ein Szenenbild mit weißem Rand, wie aufgedruckt. */
+  const photo = (p: Picture, x: number, y: number, wide: number, high: number) => {
+    const k = Math.max(wide / p.width, high / p.height);
+    g.save();
+    g.fillStyle = "#f4f1ec";
+    g.fillRect(x, y, wide, high);
+    g.beginPath();
+    g.rect(x + 7, y + 7, wide - 14, high - 14);
+    g.clip();
+    g.imageSmoothingQuality = "high";
+    g.drawImage(p, x + (wide - p.width * k) / 2, y + (high - p.height * k) / 2, p.width * k, p.height * k);
+    g.restore();
+  };
+  const two = shots.slice(0, 2);
+  let [from, start] = [left, top];
+  if (two.length && w > h) {
+    // Querformat: Bilder links untereinander, der Text daneben
+    const high = Math.min((bottom - top - gap) / 2, 400);
+    const wide = (high * 4) / 3;
+    two.forEach((p, i) => photo(p, left, top + i * (high + gap), wide, high));
+    from += wide + 48;
+  } else if (two.length) {
+    const wide = (right - left - gap) / 2;
+    const high = wide * 0.75;
+    two.forEach((p, i) => photo(p, left + i * (wide + gap), top, wide, high));
+    start += high + 44;
+  }
+  prose(g, text, [], from, right, start, bottom, cut, ink, 78);
+
+  g.fillStyle = g.createPattern(fibers, "repeat")!;
+  g.fillRect(0, 0, w, h);
+}
+
 const BIG_ROW = 124;
 /** Nur Angaben, groß untereinander. */
 function details(g: Ctx, facts: [string, string][], left: number, right: number, top: number, cut: (text: string, room: number) => string) {
@@ -654,7 +749,7 @@ function details(g: Ctx, facts: [string, string][], left: number, right: number,
 }
 
 /** Langer Text, so groß es geht, und unten die Angaben. */
-function prose(g: Ctx, text: string, facts: [string, string][], left: number, right: number, top: number, bottom: number, cut: (text: string, room: number) => string) {
+function prose(g: Ctx, text: string, facts: [string, string][], left: number, right: number, top: number, bottom: number, cut: (text: string, room: number) => string, ink = "#2a2623", most = 60) {
   const ROW = 58;
   const floor = bottom - facts.length * ROW - (facts.length ? 34 : 0);
   const wrap = (size: number) => {
@@ -673,7 +768,7 @@ function prose(g: Ctx, text: string, facts: [string, string][], left: number, ri
     return rows.slice(0, -1);
   };
   const lead = 1.24;
-  let size = 60;
+  let size = most;
   let rows = wrap(size);
   while (size > 46 && rows.length * size * lead > floor - top) rows = wrap((size -= 2));
   const fits = Math.max(1, Math.floor((floor - top) / (size * lead)));
@@ -683,7 +778,7 @@ function prose(g: Ctx, text: string, facts: [string, string][], left: number, ri
     rows.push(cut(`${rows.pop()}${"\u2007".repeat(40)}`, right - left).replace(/[\u2007\s.,;:]+…$/, " …"));
   }
   g.textAlign = "left";
-  g.fillStyle = "#2a2623";
+  g.fillStyle = ink;
   rows.forEach((row, i) => g.fillText(row, left, top + size * (0.9 + i * lead)));
   if (!facts.length) return;
   g.fillStyle = "#8d837780";
