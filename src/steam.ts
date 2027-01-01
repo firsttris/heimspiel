@@ -47,7 +47,7 @@ export const YOUTUBE = /^youtube$/i;
 export const NETFLIX = /^netflix$/i;
 export const PRIME = /^prime video$/i;
 
-export type ViewId = "start" | "pc" | "consoles" | "films" | "tv" | "media";
+export type ViewId = "start" | "pc" | "consoles" | "films" | "tv" | "radio" | "media";
 /** Auswahl innerhalb eines Reiters. */
 export type Sub = FilmSub | StremioSub | TvSub | MediaSub | "recent" | "favorites" | "installed" | "steam" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
@@ -59,6 +59,7 @@ export const VIEWS: { id: ViewId; label: string }[] = [
   { id: "consoles", label: "Konsolen" },
   { id: "films", label: "Filme & Serien" },
   { id: "tv", label: "Live-TV" },
+  { id: "radio", label: "Radio" },
   { id: "media", label: "Mediathek" },
 ];
 
@@ -134,7 +135,7 @@ const isNoRomOrPlayed = (a: App) => isNoRom(a) || isPlayed(a);
 /** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
 export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
   if (view === "pc" && isStore(sub)) return isSetUp;
-  if (view === "films" || view === "tv" || view === "media") return sort === "recent" ? isFront : undefined;
+  if (view === "films" || view === "tv" || view === "radio" || view === "media") return sort === "recent" ? isFront : undefined;
   if (view === "start" && sub === "favorites") return sort === "recent" ? isNoRomOrPlayed : isNoRom;
   return sort === "recent" ? isPlayed : undefined;
 }

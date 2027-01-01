@@ -12,6 +12,8 @@
   `NETZ=n64.npz blender -b -P tools/regal/konsole.py -- /dev/null n64 0.002`, dann `blender -b -P tools/regal/konsolenfoto.py -- regal n64 n64.npz 1800 64`
 - **Player und Rechner** (`geraet-*`): selbst modelliert, das Bild darauf mit Blender durchgerechnet, `blender -b -P tools/regal/geraet.py -- regal dvd 2000 160`
   und so weiter mit `bluray`, `uhd` und `pc`
+- **Radio** (`radio-*.webp`): selbst modelliert und mit Blender in Ebenen gerechnet, mit Holz und Putz von oben. Erst `radio-schrift.py` (Beschriftung der Tasten),
+  dann `blender -b -P tools/regal/radio.py -- <Ordner> 64 orte aus an tasten-aus tasten-an links-aus links-an knopf-aus knopf-an`, dann `radio-fertig.py <Ordner> regal`
 - **Module** (`modul-*.bin`): ebenso, `blender -b -P tools/regal/konsole.py -- regal modul/n64`; auf dem Aufkleber erscheint das Cover vom Gerät
 - **Schriften** (`schriften/`): Anton, Barlow Condensed, Bebas Neue, Cinzel, Fredoka, Montserrat, Orbitron, Oswald, Playfair Display, Press Start 2P, VT323
   und Special Elite, von [Google Fonts](https://fonts.google.com). Alle stehen unter der SIL Open Font License, Special Elite unter der Apache License 2.0

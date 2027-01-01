@@ -45,6 +45,8 @@ export interface Channel {
   radio: boolean;
   /** Worunter der Sender in der Auswahl steht; leer, wenn es unklar ist. */
   kinds: TvKind[];
+  /** Nur bei Radio: unter welcher Taste der Sender steht. */
+  band?: Band;
   favorite: boolean;
   favOrder?: number | null;
   last: number;
@@ -95,6 +97,12 @@ const KINDS = {
   radio: "Radio",
 } as const;
 type TvKind = keyof typeof KINDS;
+/** Die Tasten am Radio, von links nach rechts; ihre Beschriftung steckt im Bild. */
+export const BANDS = { favoriten: "Favoriten", pop: "Pop", rock: "Rock", dance: "Dance", oldies: "80er", schlager: "Schlager", klassik: "Klassik", news: "News", kinder: "Kinder", regional: "Regional" } as const;
+export type Band = keyof typeof BANDS;
+/** Was ein Radiosender gerade spielt. */
+export interface Song { artist: string; title: string; cover?: string }
+export interface OnAir { id?: string; ready?: boolean; error?: boolean; song?: Song | null }
 export type TvSub = "all" | "favorites" | "custom" | TvKind;
 
 const api = {
@@ -104,6 +112,10 @@ const api = {
   moveFavorite: callable<[id: string, delta: number], { result?: string[]; error?: string }>("tv_move_favorite"),
   guide: callable<[ids: string[]], { result?: Record<string, Programme[]>; error?: string }>("tv_guide"),
   launch: callable<[id: string, queue?: string[]], Job>("tv_launch"),
+  radioPlay: callable<[id: string], { result?: OnAir; error?: string }>("radio_play"),
+  radioStop: callable<[], unknown>("radio_stop"),
+  radioState: callable<[], { result?: OnAir; error?: string }>("radio_state"),
+  radioPeek: callable<[id: string], { result?: Song | null; error?: string }>("radio_peek"),
   setup: callable<[packs: string[] | null, customUrl: string | null, customEpg: string | null], { result?: TvConfig; error?: string }>("tv_setup"),
 };
 
@@ -132,17 +144,17 @@ export function useTv() {
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return { set, version, count: channels.length, error, waiting: waiting && !channels.length };
+  return { set, radio: channels.some((c) => c.radio), version, count: channels.length, error, waiting: waiting && !channels.length };
 }
 
 export const channelOf = (id: string) => channels.find((c) => c.id === id);
 
 export function tvSubs(): { id: TvSub; label: string }[] {
-  const hasFav = channels.some((c) => c.favorite);
+  const hasFav = channels.some((c) => c.favorite && !c.radio);
   return [
     { id: "all", label: "Alles" },
     ...(hasFav ? [{ id: "favorites" as TvSub, label: "Favoriten" }] : []),
-    ...(Object.keys(KINDS) as TvKind[]).filter((k) => channels.some((c) => c.kinds.includes(k))).map((id) => ({ id, label: KINDS[id] })),
+    ...(Object.keys(KINDS) as TvKind[]).filter((k) => k !== "radio" && channels.some((c) => c.kinds.includes(k))).map((id) => ({ id, label: KINDS[id] })),
     ...(channels.some((c) => c.pack === "custom") ? [{ id: "custom" as TvSub, label: "Eigene Liste" }] : []),
   ];
 }
@@ -282,8 +294,8 @@ const byFavOrder = (a: Channel, b: Channel) => (a.favOrder ?? 9999) - (b.favOrde
 const FREE_TV = "dach";
 /** Favoriten in ihrer Reihenfolge, zuletzt Geschautes, das normale Fernsehen (ohne Programm weiter hinten), dann alle übrigen. */
 function arrange(sub: TvSub, sort: Sort): { ordered: Channel[]; front: Set<string> } {
-  // Die vielen Radiosender haben ihren eigenen Punkt und gingen unter „Alles“ zwischen das Fernsehen.
-  const filtered = channels.filter((c) => (sub === "all" ? !c.radio || c.favorite : sub === "favorites" ? c.favorite : sub === "custom" ? c.pack === sub : c.kinds.includes(sub)));
+  // Radio hat oben einen eigenen Reiter.
+  const filtered = channels.filter((c) => (sub === "all" ? !c.radio : sub === "favorites" ? c.favorite && !c.radio : sub === "custom" ? c.pack === sub : c.kinds.includes(sub)));
   let ordered: Channel[];
   let frontSet = new Set<string>();
   if (sort === "name") {
@@ -317,6 +329,18 @@ export function tvApps(sub: TvSub, sort: Sort): App[] {
   const queue = ordered.map((c) => c.id);
   return ordered.map((c) => channelApp(c, front.has(c.id), queue));
 }
+
+/** Die Sender unter einer Taste des Radios. */
+export const radioStations = (band: Band): Channel[] =>
+  channels.filter((c) => c.radio && (band === "favoriten" ? c.favorite : c.band === band)).sort(band === "favoriten" ? byFavOrder : byName);
+export async function playRadio(id: string): Promise<OnAir> {
+  const { result, error: problem } = await api.radioPlay(id);
+  if (!result) throw new Error(problem);
+  return result;
+}
+export const stopRadio = () => void api.radioStop().catch((e) => console.error("[heimspiel] Radio", e));
+export const radioOnAir = async (): Promise<OnAir> => (await api.radioState()).result ?? {};
+export const peekRadio = async (id: string) => (await api.radioPeek(id)).result ?? null;
 
 export const searchableChannels = (): App[] => {
   const queue = channels.map((c) => c.id);

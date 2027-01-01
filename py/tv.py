@@ -20,6 +20,8 @@ from statistics import median
 from ablage import read as _read, write
 from konsolen import Fehler
 from noten import Noten
+from radio import band_of
+from sender_extra import PLAYLIST as EXTRA_RADIO
 
 TIMEOUT_S = 20
 LIST_MAX_AGE_S = 6 * 3600
@@ -119,6 +121,7 @@ PACKS = [
         "default": False,
         "sources": [
             {"url": "https://raw.githubusercontent.com/jnk22/kodinerds-iptv/master/iptv/kodi/kodi_radio.m3u", "group": "Radio"},
+            {"text": EXTRA_RADIO, "group": "Radio"},
         ],
     },
 ]
@@ -501,7 +504,7 @@ class Tv:
         def load_one(item):
             pack, src = item
             try:
-                text = _download(src["url"]).decode("utf-8", "replace")
+                text = src.get("text") or _download(src["url"]).decode("utf-8", "replace")
                 return pack, parse_m3u(text, pack["id"], pack["badge"], pack["color"], src.get("filter_group"), src.get("group")), None
             except (OSError, urllib.error.URLError, ValueError) as e:
                 # Ohne Adresse: in eigenen Listen stecken oft Zugangsdaten.
@@ -618,6 +621,8 @@ class Tv:
                 "favOrder": pos,
                 "last": played.get(ch["id"], 0),
             }
+            if item["radio"]:
+                item["band"] = band_of(ch["name"])
             if current and GONE.search(current["title"]):
                 continue
             if current:
@@ -667,11 +672,15 @@ class Tv:
         keys = {c["id"]: c.get("tvgId") or c["id"] for c in _read(self.cache_path, {}).get("channels", [])}
         return {i: [self._told(p) for p in epg.get(keys.get(i, ""), [])] for i in ids}
 
-    def channel_details(self, channel_id: str) -> dict:
-        known = _read(self.cache_path, {}).get("channels", [])
-        ch = next((c for c in known if c["id"] == channel_id), None)
+    def station(self, channel_id: str) -> dict:
+        """Ein Sender samt Adresse, für das Radio."""
+        ch = next((c for c in _read(self.cache_path, {}).get("channels", []) if c["id"] == channel_id), None)
         if not ch:
             raise Fehler("Diesen Sender gibt es nicht mehr.")
+        return ch
+
+    def channel_details(self, channel_id: str) -> dict:
+        ch = self.station(channel_id)
         self._absorb_last()
         fav_list = self._favorites_list()
         fav_order = (fav_list.index(ch["id"]) + 1) if ch["id"] in fav_list else None

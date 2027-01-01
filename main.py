@@ -452,6 +452,18 @@ class Plugin:
     async def tv_setup(self, packs: list | None, custom_url: str | None, custom_epg: str | None) -> dict:
         return await self._console(self.service.call, "tv_setup", packs, custom_url, custom_epg)
 
+    async def radio_play(self, channel_id: str) -> dict:
+        return await self._console(self.service.call, "radio_play", channel_id)
+
+    async def radio_stop(self) -> dict:
+        return await self._console(self.service.call, "radio_stop")
+
+    async def radio_state(self) -> dict:
+        return await self._console(self.service.call, "radio_state")
+
+    async def radio_peek(self, channel_id: str) -> dict:
+        return await self._console(self.service.call, "radio_peek", channel_id)
+
     async def mediathek_list(self, cached: bool, channel: str = "") -> dict:
         return await self._console(self.service.call, "mediathek_list", cached, channel)
 
