@@ -326,6 +326,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       return i;
     })();
     pictures.set(key, found);
+    // Beim nächsten Mal antwortet der Server vielleicht.
+    void found.then((p) => !p && pictures.get(key) === found && pictures.delete(key));
     if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
     return found;
   }
@@ -562,6 +564,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       shelf.add(sign);
     });
   }
+  /** Was gleich noch mit der gewählten Hülle passieren sollte, gilt nur für das Regal, das gerade dasteht. */
+  function halt() {
+    view.clearTimeout(telling);
+    view.clearTimeout(settle);
+  }
   function clear() {
     finish();
     returning = false;
@@ -571,7 +578,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     cabinet = undefined;
     lamps(false);
     murals = [];
-    view.clearTimeout(telling);
+    halt();
     still = undefined;
     uniforms.dim.value = 0;
     held.forEach(drop);
@@ -1729,12 +1736,18 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (closed || !(items.length || stage || cabinet) || !canvas.isConnected) return void (running = false);
     const dt = last ? Math.min(0.034, (t - last) / 1000) : 0.016;
     last = t;
-    const working = !stage && !cabinet ? stream() : false;
-    let busy = cabinet ? sunriseIn(cabinet, dt) : stage ? stepStage(stage, dt) : step(dt);
-    if (cabinet) announce(cabinet);
-    if (stepFlight(dt)) busy = true;
-    paint();
-    calm = working || busy ? 0 : calm + 1;
+    try {
+      const working = !stage && !cabinet ? stream() : false;
+      let busy = cabinet ? sunriseIn(cabinet, dt) : stage ? stepStage(stage, dt) : step(dt);
+      if (cabinet) announce(cabinet);
+      if (stepFlight(dt)) busy = true;
+      paint();
+      calm = working || busy ? 0 : calm + 1;
+    } catch (e) {
+      // Der nächste Tastendruck versucht es wieder, sonst stünde das Regal für immer still.
+      running = false;
+      throw e;
+    }
     if (calm < 40) view.requestAnimationFrame(tick);
     else running = false;
   }
@@ -1764,6 +1777,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** Lässt die jetzige Welt stehen, wie sie ist, und beginnt eine leere. */
   function leave(): World {
     const old = grab();
+    halt();
     day();
     scene.remove(shelf);
     [items, rows, seasons, murals, slots, free, held, jobs] = [[], [], [], [], [], [], [], []];
@@ -1897,8 +1911,6 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const shades = held.filter((h) => h.i === selected).map((h) => h.shade);
     const photo = freeze([group, ...shades]);
     finish();
-    view.clearTimeout(telling);
-    view.clearTimeout(settle);
     parked = leave();
     seasons = next;
     list = next;
