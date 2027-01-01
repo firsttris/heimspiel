@@ -30,7 +30,7 @@ export const GENRES = {
   kids: ["Kinder", "#ffd23e"],
   music: ["Musik", "#e96bd0"],
   sport: ["Sport", "#4fd37a"],
-  show: ["Unterhaltung", "#ff9d5c"],
+  show: ["Shows", "#ff9d5c"],
 } as const;
 export const grade = (rating: number) => rating.toLocaleString("de-DE", { minimumFractionDigits: 1 });
 
@@ -43,6 +43,8 @@ export interface Channel {
   badge: string;
   color: string;
   radio: boolean;
+  /** Worunter der Sender in der Auswahl steht; leer, wenn es unklar ist. */
+  kinds: TvKind[];
   favorite: boolean;
   favOrder?: number | null;
   last: number;
@@ -79,10 +81,24 @@ export interface TvConfig {
   available: TvPack[];
 }
 
-export type TvSub = "all" | "favorites" | "dach" | "pluto" | "samsung" | "plex" | "music" | "news" | "radio" | "custom";
+/** Die Auswahl über den Sendern: was sie zeigen, nicht woher sie kommen. */
+const KINDS = {
+  tv: "TV-Sender",
+  film: "Filme",
+  series: "Serien",
+  doc: "Doku",
+  show: "Shows",
+  kids: "Kinder",
+  music: "Musik",
+  sport: "Sport",
+  news: "Nachrichten",
+  radio: "Radio",
+} as const;
+type TvKind = keyof typeof KINDS;
+export type TvSub = "all" | "favorites" | "custom" | TvKind;
 
 const api = {
-  channels: callable<[cached: boolean, force?: boolean], { result?: { set: boolean; channels: Channel[]; packs: TvPack[]; error?: string }; error?: string }>("tv_channels"),
+  channels: callable<[cached: boolean, force?: boolean], { result?: { set: boolean; channels: Channel[]; error?: string }; error?: string }>("tv_channels"),
   details: callable<[id: string], { result?: ChannelDetails; error?: string }>("tv_channel"),
   favorite: callable<[id: string, on: boolean], { result?: string[]; error?: string }>("tv_favorite"),
   moveFavorite: callable<[id: string, delta: number], { result?: string[]; error?: string }>("tv_move_favorite"),
@@ -94,7 +110,6 @@ const api = {
 export const TV_ROUTE = "/heimspiel/tv";
 
 let channels: Channel[] = [];
-let packs: TvPack[] = [];
 let error: string | undefined;
 let set = true;
 let waiting = true;
@@ -127,7 +142,8 @@ export function tvSubs(): { id: TvSub; label: string }[] {
   return [
     { id: "all", label: "Alles" },
     ...(hasFav ? [{ id: "favorites" as TvSub, label: "Favoriten" }] : []),
-    ...packs.map((p) => ({ id: p.id as TvSub, label: p.label })),
+    ...(Object.keys(KINDS) as TvKind[]).filter((k) => channels.some((c) => c.kinds.includes(k))).map((id) => ({ id, label: KINDS[id] })),
+    ...(channels.some((c) => c.pack === "custom") ? [{ id: "custom" as TvSub, label: "Eigene Liste" }] : []),
   ];
 }
 
@@ -141,7 +157,6 @@ export async function loadTv(fresh = true, force = false) {
       error = result?.error ?? problem;
       if (result) {
         set = result.set;
-        packs = result.packs;
         if (JSON.stringify(result.channels) !== JSON.stringify(channels)) channels = result.channels;
       }
       if (!cached || !set) waiting = false;
@@ -267,7 +282,8 @@ const byFavOrder = (a: Channel, b: Channel) => (a.favOrder ?? 9999) - (b.favOrde
 const FREE_TV = "dach";
 /** Favoriten in ihrer Reihenfolge, zuletzt Geschautes, das normale Fernsehen (ohne Programm weiter hinten), dann alle übrigen. */
 function arrange(sub: TvSub, sort: Sort): { ordered: Channel[]; front: Set<string> } {
-  const filtered = channels.filter((c) => (sub === "all" ? true : sub === "favorites" ? c.favorite : c.pack === sub));
+  // Die vielen Radiosender haben ihren eigenen Punkt und gingen unter „Alles“ zwischen das Fernsehen.
+  const filtered = channels.filter((c) => (sub === "all" ? !c.radio || c.favorite : sub === "favorites" ? c.favorite : sub === "custom" ? c.pack === sub : c.kinds.includes(sub)));
   let ordered: Channel[];
   let frontSet = new Set<string>();
   if (sort === "name") {
@@ -281,7 +297,7 @@ function arrange(sub: TvSub, sort: Sort): { ordered: Channel[]; front: Set<strin
   }
   // Pluto und Samsung haben viele Sender beide.
   const seen = new Set<string>();
-  if (sub === "all") ordered = ordered.filter((c) => !seen.has(c.name.toLowerCase()) && seen.add(c.name.toLowerCase()));
+  if (sub !== "favorites") ordered = ordered.filter((c) => !seen.has(c.name.toLowerCase()) && seen.add(c.name.toLowerCase()));
   return { ordered, front: frontSet };
 }
 /** Wohin L2 und R2 springen: je Gruppe die Zeile, in der sie beginnt. Eine einzige Gruppe ist keine. */

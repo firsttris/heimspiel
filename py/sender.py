@@ -37,7 +37,7 @@ ROW, TALL = 54, 170
 # Name und Farbe (BGR) je Art; dieselben wie GENRES in src/tv.ts.
 GENRES = {
     "film": ("Film", "FF8BA9"), "series": ("Serie", "FFA25A"), "doc": ("Doku", "B4C32F"), "news": ("Nachrichten", "C2B09F"),
-    "kids": ("Kinder", "3ED2FF"), "music": ("Musik", "D06BE9"), "sport": ("Sport", "7AD34F"), "show": ("Unterhaltung", "5C9DFF"),
+    "kids": ("Kinder", "3ED2FF"), "music": ("Musik", "D06BE9"), "sport": ("Sport", "7AD34F"), "show": ("Shows", "5C9DFF"),
 }
 GOLD, WHITE, GROUND = "4DC9FF", "F4F1EE", "0A0808"
 
@@ -132,7 +132,7 @@ class LivePlayer:
         self.cursor: int = self.index
         self.sock: socket.socket | None = None
         self.buffer = b""
-        self.state: dict = {"pause": False, "track-list": [], "volume": 100.0, "idle-active": False, "osd-dimensions": {}}
+        self.state: dict = {"pause": False, "track-list": [], "volume": 100.0, "metadata": {}, "idle-active": False, "osd-dimensions": {}}
         self.logos = Logos(job["logos"]) if job.get("logos") else None
         # Eingeblendete Logos: Nummer -> (x, y, Datei, Breite, Höhe), gewünscht und gezeigt.
         self.wanted: dict[int, tuple] = {}
@@ -387,7 +387,8 @@ class LivePlayer:
     def draw(self):
         self.wanted = {}
         self.prepare()
-        stay = self.state["pause"] or bool(self.error) or self.state["idle-active"]
+        # Radio hat kein Bild, das man verdecken könnte.
+        stay = self.current.get("radio") or self.state["pause"] or bool(self.error) or self.state["idle-active"]
         if not stay and time.monotonic() >= self.until:
             self.note = ""
         text = self.panel() if self.menu else self.bar() if stay or time.monotonic() < self.until else ""
@@ -401,6 +402,12 @@ class LivePlayer:
         # Auf dunklem Grund, weil viele Sender ihr Logo genau dort haben.
         return [frame(1860 - 172 - width(words, 32), 40, 1860, 100, "0D0B0B", "20", 0, 30),
                 bold(1834, 84, 3, 32, ink("3651FF", "●  ") + ink(WHITE, f"{words}      {time.strftime('%H:%M')}"))]
+
+    def song(self) -> str:
+        """Was das Radio gerade spielt, wenn der Sender es mitschickt."""
+        about = self.state["metadata"] or {}
+        words = str(about.get("icy-title") or "").strip(" -") if self.current.get("radio") else ""
+        return fit(words, 31, 1000)
 
     def bar(self) -> str:
         """Einblendung unten: Sender, laufende Sendung, was danach kommt und was auf den Nachbarsendern läuft."""
@@ -423,7 +430,7 @@ class LivePlayer:
             out.append(line(x, 934, 1, 31, note or ink("548FFF", remaining(cur["stop"] - now))))
         else:
             out.append(bold(x, 838, 1, 62, clean(fit(ch["name"], 62, right - x))))
-            out.append(line(x, 888, 1, 31, note or ink(MUTED, "  ·  ".join(filter(None, (ch.get("group"), ch.get("badge")))))))
+            out.append(line(x, 888, 1, 31, note or ink(MUTED, self.song() or "  ·  ".join(dict.fromkeys(filter(None, (ch.get("group"), ch.get("badge"))))))))
         if nxt:
             shown = self.picture(1, nxt, 1860, 722, CARD, "karte")
             edge = 1860 - CARD[0]

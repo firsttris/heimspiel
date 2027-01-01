@@ -40,6 +40,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Live-TV zeigt das Programm als Zeitleiste: die gewählte Zeile groß mit Bildern, Art der Sendung in Farbe, bei Filmen die IMDb-Note (über IMDb und
   Cinemeta nachgeschlagen), Y springt auf 20:15. Im laufenden Sender stehen Sendung, Restzeit, was danach und was nebenan läuft; ▲▼ schaltet um, Y legt
   das Programm über die untere Bildhälfte. Sender, die sich selbst als abgeschaltet melden, fehlen
+- Die Auswahl darunter trennt nach dem, was läuft: TV-Sender, Filme, Serien, Doku, Shows, Kinder, Musik, Sport, Nachrichten, Radio. Wohin ein Sender gehört,
+  sagen sein Name und sein Programm. Welche Senderpakete geladen werden, steht unter Decky → Heimspiel; Radio, Welt-News, Musik und Plex sind anfangs aus
 - YouTube, Netflix und Prime Video öffnen die Symbole daneben, sobald [Brave](https://flathub.org/apps/com.brave.Browser) da ist
   (`flatpak install --user flathub com.brave.Browser`). Die Seiten laufen bildschirmfüllend in einem eigenen Profil und sind für
   Controller umgebaut: wandernder Rahmen, Bildschirmtastatur, Spulen mit ◀ ▶ und L2/R2, ▼ für die Steuerleiste, B zurück. YouTube
