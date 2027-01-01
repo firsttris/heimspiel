@@ -13,6 +13,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from ablage import read as _read, write as _write
+from gemeinsam import Gemeinsam
 from konsolen import Fehler
 
 API = "https://mediathekviewweb.de/api/query"
@@ -140,6 +141,7 @@ def _shows(items: list[dict], old: list[dict]) -> list[dict]:
 class Mediathek:
     def __init__(self, home: str, runtime: str, settings: str):
         self.home = home
+        self.shared = Gemeinsam(settings)
         self.cache_path = os.path.join(runtime, "mediathek-cache.json")
         self.known_path = os.path.join(runtime, "mediathek-bekannt.json")
         self.played_path = os.path.join(runtime, "mediathek-gesehen.json")
@@ -258,24 +260,31 @@ class Mediathek:
         """Die Reihen eines Senders, die mit der neuesten Folge zuerst, dazu Favoriten und Angefangenes."""
         cache = _read(self.cache_path, {})
         bucket = cache.get(channel) or {}
-        shows = bucket.get("shows", [])
-        now = time.time()
+        name, old = f"sender {channel}", bucket
         error: str | None = None
-        if not cached and (not shows or now - bucket.get("at", 0) > CACHE_MAX_AGE_S):
+
+        def fetch() -> dict:
+            now, shows = time.time(), bucket.get("shows", [])
             deep = not shows or now - bucket.get("deep", 0) > DEEP_MAX_AGE_S
             queries = [{"fields": ["channel"], "query": channel}] if channel else []
             shortest = KIDS_MIN_S if channel == "KiKA" else BROWSE_MIN_S
+            if deep:
+                with ThreadPoolExecutor(PAGES) as pool:
+                    raw = [x for page in pool.map(lambda n: self._query(queries, PAGE, shortest, n * PAGE), range(PAGES)) for x in page]
+            else:
+                raw = self._query(queries, FRESH, shortest)
+            return {"at": int(now), "deep": int(now) if deep else bucket["deep"], "shows": _shows(_dedup(raw), [] if deep else shows)}
+
+        bucket = self.shared.newer(name, bucket)
+        if not cached:
             try:
-                if deep:
-                    with ThreadPoolExecutor(PAGES) as pool:
-                        raw = [x for page in pool.map(lambda n: self._query(queries, PAGE, shortest, n * PAGE), range(PAGES)) for x in page]
-                else:
-                    raw = self._query(queries, FRESH, shortest)
-                shows = _shows(_dedup(raw), [] if deep else shows)
-                cache[channel] = {"at": int(now), "deep": int(now) if deep else bucket["deep"], "shows": shows}
-                _write(self.cache_path, cache)
+                bucket = self.shared.renew(name, CACHE_MAX_AGE_S, bucket if bucket.get("shows") else {}, fetch)
             except Fehler as e:
                 error = str(e)
+        if bucket is not old:
+            cache[channel] = bucket
+            _write(self.cache_path, cache)
+        shows = bucket.get("shows", [])
 
         # „ZDF“ meint auch ZDF-tivi, so sucht auch MediathekViewWeb.
         favorites = _read(self.favorites_path, [])

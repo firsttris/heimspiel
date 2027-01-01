@@ -357,7 +357,7 @@ class Rubriken:
         self.marked_path = os.path.join(settings, "mediathek-merkliste.json")
         self.lock = threading.Lock()
         self.pages: dict[str, dict] = _read(self.pages_path, {})
-        self.others = {"arte": Arte(), "pluto": Pluto(runtime), "redbull": RedBull(), "servus": Servus(), "srf": Srf(self.mediathek, self._as_title)}
+        self.others = {"arte": Arte(), "pluto": Pluto(runtime, self.mediathek.shared), "redbull": RedBull(), "servus": Servus(), "srf": Srf(self.mediathek, self._as_title)}
         self.seen_series: dict[str, tuple[float, dict]] = {}
 
     # ---------- Seiten ----------
@@ -409,16 +409,22 @@ class Rubriken:
         """Die Reihen eines Bereichs. `cached`: nur, was schon da ist."""
         if area not in AREAS:
             raise Fehler("Diesen Bereich gibt es nicht.")
-        held = self.pages.get(area) or {}
-        rows, error = held.get("rows", []), None
-        if not cached and time.time() - held.get("at", 0) > PAGE_AGE_S:
+        def fetch() -> dict:
+            rows, parts = self._read_page(area)
+            return {"at": int(time.time()), "rows": rows, "parts": parts}
+
+        old, name, error = self.pages.get(area) or {}, f"seite {area}", None
+        held = self.mediathek.shared.newer(name, old)
+        if not cached:
             try:
-                rows, parts = self._read_page(area)
-                with self.lock:
-                    self.pages[area] = {"at": int(time.time()), "rows": rows, "parts": parts}
-                    _write(self.pages_path, self.pages)
+                held = self.mediathek.shared.renew(name, PAGE_AGE_S, held, fetch)
             except Fehler as e:
                 error = str(e)
+        if held is not old:
+            with self.lock:
+                self.pages[area] = held
+                _write(self.pages_path, self.pages)
+        rows = held.get("rows", [])
         # Gemerktes von gestern kann inzwischen abgelaufen sein.
         now = time.time()
         rows = [{**r, "titles": [t for t in r["titles"] if not t["until"] or t["until"] > now]} for r in rows]

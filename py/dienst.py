@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 
+import abgleich
 import cec
 from filme import Filme
 from konsolen import Fehler, Konsolen
@@ -81,6 +82,7 @@ def call(name: str, args: list) -> dict:
 
 media = Medien(source, os.path.join(runtime, "videos"), call, films.music, mediathek.picture)
 print(json.dumps(media.url), flush=True)
+abgleich.start(runtime, settings, mediathek)
 # Nach der Adresse folgt je Zeile eine Taste der Fernbedienung.
 threading.Thread(target=cec.run, args=(lambda *key: print(json.dumps(key), flush=True),), daemon=True).start()
 sys.stdin.read()
