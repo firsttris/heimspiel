@@ -442,7 +442,6 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       {...({ navRef: nav } as any)}
     >
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
-      {!regal && !arriving && <div className="hs-empty hs-pulse">Das Regal wird aufgebaut …</div>}
       {about && held && held.right > 0 && (
         <div className={`hs-rside ${inner!.list[place.at].item.case.card ? "hs-late" : ""}`} style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
           <div className={`hs-rpic ${about.info?.square ? "hs-square" : ""} ${chosen === SCREEN ? FOCUSED : ""}`} onClick={() => void launch(about.screen)} key={about.info ? "info" : about.pictures[0]}>

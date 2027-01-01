@@ -36,6 +36,8 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
   const [engine, setEngine] = useState<Engine>();
   const [shown, setShown] = useState(() => way.inside && !isStopped());
   const leaving = useRef(false);
+  /** Mit A nach vorn geholt; beim Blättern steht die Konsole nur im Licht. */
+  const [front, setFront] = useState(false);
   const [round, setRound] = useState(0);
   const [held, setHeld] = useState<Held>();
   const at = useRef(Math.max(0, apps.findIndex((a) => a.appid === start)));
@@ -81,13 +83,11 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
     if (!engine || !apps.length) return;
     let alive = true;
     at.current = Math.min(at.current, apps.length - 1);
-    engine.exhibit(apps.map((a) => a.own!.exhibit!), at.current).then(
-      () => alive && setShown(true),
-      (e) => {
-        console.error("[heimspiel] Vitrine", e);
-        if (alive) onFail();
-      },
-    );
+    engine.exhibit(apps.map((a) => a.own!.exhibit!), at.current).catch((e) => {
+      console.error("[heimspiel] Vitrine", e);
+      if (alive) onFail();
+    });
+    setShown(true);
     return () => void (alive = false);
   }, [engine, ids]);
   useEffect(() => {
@@ -108,12 +108,20 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
     // Sind wir dann noch hier, ging etwas schief.
     await pause(3000);
     way.moving = leaving.current = false;
-    if (host.current) engine?.approach(false);
+    if (!host.current) return;
+    setFront(false);
+    engine?.approach(false);
+  };
+  const present = (on: boolean) => {
+    if (leaving.current) return;
+    setFront(on);
+    engine?.present(on);
   };
   const go = (i: number | undefined) => {
     if (leaving.current) return;
     if (i === undefined || !apps[i]) return;
     at.current = i;
+    setFront(false);
     onPick(apps[i].appid);
     engine?.choose(i);
   };
@@ -138,17 +146,17 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
           className="hs-regal"
           focusClassName={FOCUSED}
           noFocusRing
-          onActivate={() => void enter()}
-          onOKActionDescription="Öffnen"
+          onActivate={() => (front ? void enter() : present(true))}
+          onOKActionDescription={front ? "Zu den Spielen" : "Ansehen"}
           onGamepadDirection={onDirection}
           onGamepadFocus={() => void (bar.held = false)}
           {...upward}
+          {...(front ? { onCancelButton: () => present(false), onCancelActionDescription: "Zurückstellen" } : {})}
           onMenuButton={onLayout}
           onMenuActionDescription="Als Raster"
           {...({ navRef: nav } as any)}
         >
           <div ref={host} className={`hs-stage3d hs-vitrine ${shown ? "" : "hs-gone"}`} />
-          {!shown && <div className="hs-empty hs-pulse">Die Vitrine wird aufgebaut …</div>}
           {app && held && (
             <div className="hs-rcard hs-vcard" key={held.id} style={{ left: `calc(${held.right}px + 2vh)`, maxWidth: `calc(100vw - ${held.right}px - 6vh)` }}>
               <div className="hs-title">{app.display_name}</div>

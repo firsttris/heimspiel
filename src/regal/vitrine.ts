@@ -54,6 +54,8 @@ export interface Tools {
 export interface Cabinet {
   step: (selected: number, dt: number) => boolean;
   aim: () => void;
+  /** Holt die gewählte nach vorn oder stellt sie zurück. */
+  present: (front: boolean) => void;
   /** Fährt dicht vor die gewählte oder zurück; `from`: beginnt dort. */
   drive: (near: boolean, from?: boolean) => void;
   beside: (i: number, dir: number) => number | undefined;
@@ -77,6 +79,8 @@ interface Seat {
   row: number;
   x: number;
   p: number; vp: number; q: number; vq: number; bright: number; vbright: number;
+  /** Wie sehr der Strahler auf sie zeigt. */
+  lit: number; vlit: number;
   /** Seit wann sie vorn steht. */
   rest: number;
   yaw: number;
@@ -142,6 +146,13 @@ export function plastic(light: Light, grain: T.Texture, half: number, glow: T.IU
   // Für alle dasselbe Programm: Je Konsole eines zu übersetzen hielte das Bild beim Öffnen an.
   m.customProgramCacheKey = () => "konsole";
   return m;
+}
+
+/** Der Blick auf den Schrank, solange noch nichts darin steht. */
+export function emptyView(camera: T.PerspectiveCamera) {
+  camera.position.set(0, MIDDLE + HIGH, CABINET_VIEW / SLOPE);
+  camera.lookAt(0, MIDDLE, 0);
+  camera.updateMatrixWorld();
 }
 
 export async function createCabinet(root: T.Group, list: Exhibit[], width: number, camera: T.PerspectiveCamera, tools: Tools, start: number): Promise<Cabinet> {
@@ -302,8 +313,8 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
         pad.holder = solid(own, { logo: list[i].logo }, `controller-${list[i].pad}`, pad.group, glow);
         root.add(pad.group, pad.shade, ...(pad.holder ? [pad.holder] : []));
       }
-      const on = +(i === start);
-      seats[i] = { group, holder, shade, pad, glow, size, tilt: m ? TILT : 0.02, row: r, x: x + free + w / 2, p: on, vp: 0, q: on, vq: 0, bright: on, vbright: 0, rest: 0, yaw: (i % 2 ? -1 : 1) * 0.05 };
+      const lit = +(i === start);
+      seats[i] = { group, holder, shade, pad, glow, size, tilt: m ? TILT : 0.02, row: r, x: x + free + w / 2, p: 0, vp: 0, q: 0, vq: 0, lit, vlit: 0, bright: 0.45 + 0.75 * lit, vbright: 0, rest: 0, yaw: (i % 2 ? -1 : 1) * 0.05 };
       x += free + span[i];
     }
   });
@@ -342,6 +353,16 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     return { x: Math.max(-half + reach + 0.2, -half * 0.46), reach, half, hold };
   };
   let ready = false;
+  let front = false;
+  /** Der Strahler über der gewählten: wo er hinzeigt und wie hell er ist. */
+  const beam = { x: seats[start].x, vx: 0, k: 1, vk: 0 };
+  /** Mitte und halbe Breite von Gerät und Controller zusammen. */
+  const stand = (s: Seat) => {
+    const left = s.x - (s.size[0] * SCALE) / 2;
+    const right = s.pad ? s.pad.x + (s.pad.size[0] * SCALE) / 2 : s.x + (s.size[0] * SCALE) / 2;
+    return { x: (left + right) / 2, half: (right - left) / 2 };
+  };
+  const wider = { half: stand(seats[start]).half, v: 0 };
   /** Wie nah die Kamera ist, und wohin sie fährt. */
   const near = { k: 0, to: 0 };
   let chosen = seats[start];
@@ -399,7 +420,9 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   }
   return {
     aim,
+    present: (on) => void (front = on),
     drive(on, from) {
+      if (!on) front = false;
       near.to = +on;
       if (from) near.k = BACK_FROM;
     },
@@ -412,19 +435,30 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
       spring(cam, "x", "vx", seats[selected].x * 0.045, 0.6, dt);
       let busy = near.k !== near.to || Math.abs(cam.y - goal) > 0.001 || Math.abs(cam.vx) > 0.001;
       const held = seats[selected].p;
+      const day = 0.07 + 0.93 * smooth(0.1, 0.9, light.uniforms.glow.value);
+      const under = stand(chosen);
+      spring(beam, "x", "vx", under.x, 0.16, dt);
+      spring(wider, "half", "v", under.half, 0.16, dt);
+      // Steht sie vorn, ist der Platz auf dem Brett leer und der Strahler aus.
+      spring(beam, "k", "vk", front && !near.to ? 0.25 : 1, 0.25, dt);
+      if (Math.abs(beam.x - under.x) > 0.001 || Math.abs(beam.vk) > 0.002) busy = true;
+      (light.uniforms.beam.value as T.Vector4).set(beam.x, Math.max(0.5, wider.half), goal, beam.k);
       seats.forEach((s, i) => {
         const mine = i === selected;
         // Erst macht die vorige Platz.
         const free = !seats.some((o) => o !== s && o.p > CLEAR + 0.1);
-        spring(s, "q", "vq", mine && !near.to ? (free ? 1 : PEEK * 0.5) : 0, mine && !near.to ? 0.32 : 0.2, dt);
+        const out = mine && front && !near.to;
+        spring(s, "q", "vq", out ? (free ? 1 : PEEK * 0.5) : 0, out ? 0.32 : 0.2, dt);
         spring(s, "p", "vp", s.q, mine ? 0.32 : 0.2, dt);
         s.rest = mine && s.p > 0.9 ? s.rest + dt : mine ? 0 : s.rest;
-        const bright = 0.62 + 0.53 * smooth(0.1, 0.9, s.p) - 0.2 * (mine ? 0 : smooth(0.3, 1, held)) - (s.row === seats[selected].row ? 0 : 0.04) + (mine ? 0.4 * near.k * (1 - smooth(0.1, 0.9, s.p)) : 0);
-        spring(s, "bright", "vbright", bright, 0.25, dt);
-        s.glow.value = s.bright;
-        signs[i]?.material.color.setScalar(0.68 + 0.32 * smooth(0.1, 0.9, s.p));
+        spring(s, "lit", "vlit", +mine, 0.16, dt);
+        // Im Strahler steht nur die gewählte, die anderen bleiben im Halbdunkel erkennbar.
+        const bright = mine ? 1.2 : 0.46 - 0.06 * smooth(0.3, 1, held) - (s.row === seats[selected].row ? 0 : 0.04);
+        spring(s, "bright", "vbright", bright, 0.16, dt);
+        s.glow.value = s.bright * day;
+        signs[i]?.material.color.setScalar((0.42 + 0.58 * s.lit) * day);
         pose(s, time);
-        if (Math.abs(s.p - (mine ? 1 - near.to : 0)) > 0.0008 || Math.abs(s.vp) > 0.002 || Math.abs(s.vbright) > 0.002 || (mine && !near.to && s.rest < TURN_S)) busy = true;
+        if (Math.abs(s.p - +out) > 0.0008 || Math.abs(s.vp) > 0.002 || Math.abs(s.vbright) > 0.002 || (out && s.rest < TURN_S)) busy = true;
       });
       ready = held > 0.82 && near.k < 0.1;
       light.uniforms.focus.value = cam.y + 1;

@@ -6,7 +6,7 @@ const KEY = "heimspiel-huellen";
 const MOST = 20000;
 const SAVE_MS = 3000;
 
-function sum(text: string): string {
+export function sum(text: string): string {
   let [a, b] = [0x811c9dc5, 0x1000193];
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

@@ -38,7 +38,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   in der Hand auf, ohne Schnitt. Rechts liegt die Scheibe (bei Switch, DS und Vita die Spielkarte), links steckt das Heft mit den Folgen oder der Beschreibung, daneben stehen Bewertungen, Trailer und Bilder
   Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
 - **Zuletzt gespielt** und **Weiterschauen** auch als **Brett**: dasselbe Regal aus der Nähe, an der Rückwand hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
-- Konsolen als Karussell, **Vitrine** (ein Schrank in 3D, jede Konsole als Modell, nach Hersteller sortiert, die gewählte Konsole kommt nach vorn, mit A fährt die Kamera in ihr Spieleregal und mit B wieder heraus) oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
+- Konsolen als Karussell, **Vitrine** (ein Schrank in 3D, jede Konsole als Modell, nach Hersteller sortiert, die gewählte steht im Strahler, mit A kommt sie nach vorn, mit nochmal A fährt die Kamera in ihr Spieleregal und mit B wieder heraus) oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
 - Live-TV zeigt das Programm als Zeitleiste: die gewählte Zeile groß mit Bildern, Art der Sendung in Farbe, bei Filmen die IMDb-Note (über IMDb und
   Cinemeta nachgeschlagen), Y springt auf 20:15. Im laufenden Sender stehen Sendung, Restzeit, was danach und was nebenan läuft; ▲▼ schaltet um, Y legt
   das Programm über die untere Bildhälfte. Sender, die sich selbst als abgeschaltet melden, fehlen

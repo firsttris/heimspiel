@@ -7,7 +7,8 @@ import { BOARD, FRAME, FRONT, GAP, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL
 const ROUND = "0.028";
 
 const COMMON = /* glsl */ `
-uniform float focus, dim, seek, rowsN, HW, hall, cut;
+uniform float focus, dim, seek, rowsN, HW, hall, cut, glow;
+uniform vec4 beam;
 uniform sampler2D ends, hd, hn, hr, fo;
 varying vec3 W; varying vec3 N; varying vec2 V;
 #define P ${PITCH.toFixed(3)}
@@ -25,7 +26,15 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück, am meisten das obere: Davor steht die Leiste. */
 /* Beim Blättern steht nur die vorstehende Hülle im Licht, die anderen bleiben lesbar. */
 float spot(float z) { return mix(1., mix(.55, 1.12, smoothstep(.05, .1, z)), seek); }
-float eye() { return mix(W.y > focus ? .34 : mix(.58, .86, hall), 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
+/* Geht das Licht an, dann zuerst im gewählten Fach und von dort nach oben und unten. */
+float lamp() { return smoothstep(0., 1., glow * 1.6 - .6 * min(abs(W.y - focus) / (1.5 * P), 1.)); }
+/* Der Strahler in der Vitrine: x die Mitte, y halb so breit wie das Gerät, z der Boden des Fachs, w wie hell. Nach unten wird der Kegel breiter. */
+float spotlight() {
+  float h = clamp((W.y - beam.z) / H, 0., 1.), d = abs(W.x - beam.x) / (beam.y * mix(1.25, .45, h) + .12);
+  float in_row = smoothstep(-BO - .02, -BO + .02, W.y - beam.z) * smoothstep(H + .05, H - .02, W.y - beam.z);
+  return mix(1., .50 + 1.05 * in_row * exp(-d * d * d) * beam.w, hall);
+}
+vec3 eye() { return spotlight() * mix(vec3(.095, .105, .135), vec3(1.), lamp()) * mix(W.y > focus ? .34 : mix(.58, .86, hall), 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
 /* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht, z die Höhe der Hülle genau hier, w die Höhe ringsum. */
 vec4 around(float y, float x) {
   float r = -floor(y / P);
@@ -244,7 +253,7 @@ void main() {
     c = w * min(lm(leer_under, voll_under, vec2(lu(), 1. - z), m), vec3(1.6)) * EX;
     /* Die beiden Leuchtbänder in der Unterseite */
     float front = smoothstep(ZF - .32, ZF - .30, W.z) * smoothstep(ZF - .18, ZF - .20, W.z), rear = smoothstep(ZF - ZD + .11, ZF - ZD + .13, W.z) * smoothstep(ZF - ZD + .21, ZF - ZD + .19, W.z);
-    c = mix(c, vec3(1., .86, .68) * 3.2, max(front, rear) * smoothstep(.02, .06, HW - abs(W.x)));
+    c = mix(c, vec3(1., .86, .68) * 3.2 * lamp(), max(front, rear) * smoothstep(.02, .06, HW - abs(W.x)));
   } else {
     vec3 w = wood(vec2(W.x, V.y * BO), seed + 40., seed, vec2(0., BO), .066, ro, nn);
     /* Die Kante ist von Hand gebrochen und vom Anfassen etwas ungleich. */
@@ -259,7 +268,7 @@ void main() {
     vec3 v = normalize(cameraPosition - W);
     c = w * L * EX + (1. - gap) * room(reflect(-v, normalize(vec3(nn * .5 + vec2(0., e * .6 - u * .6), 1.))), ro) * .05;
     /* Liegt das Brett über dem Blick, sieht man unten einen Streifen der Leuchte. */
-    c += vec3(1., .86, .68) * 1.6 * smoothstep(.06, .03, V.y) * smoothstep(.75, .35, cameraPosition.y - W.y) * smoothstep(.02, .06, HW - abs(W.x));
+    c += vec3(1., .86, .68) * 1.6 * lamp() * smoothstep(.06, .03, V.y) * smoothstep(.75, .35, cameraPosition.y - W.y) * smoothstep(.02, .06, HW - abs(W.x));
   }
   show(c * eye());
 }`;
@@ -277,7 +286,7 @@ void main() {
   L += vec3(1., .90, .80) * max(dot(n, normalize(vec3(-.1, .55, 1.))), 0.) * .24 + vec3(.6, .72, 1.) * .04;
   /* Der Rahmen steht vor und wirft einen weichen Schatten. */
   L *= 1. - .55 * exp(-edge * 7.) - .25 * exp(-edge * 1.6);
-  show(c * L * 3.);
+  show(c * L * 3. * mix(.38, 1., lamp()));
 }`;
 
 const BODY_SHADER = /* glsl */ `
@@ -431,7 +440,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
   ]);
   const uniforms: Uniforms = {
-    focus: { value: 0 }, dim: { value: 0 }, seek: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, cut: { value: 0 }, ends: { value: null },
+    focus: { value: 0 }, dim: { value: 0 }, seek: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, cut: { value: 0 }, glow: { value: 1 }, beam: { value: new T.Vector4(0, 1, 0, 0) }, ends: { value: null },
     hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
     pd: { value: tiled(plaster, true) }, pn: { value: tiled(bumps) },
   };

@@ -3,6 +3,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { createMemory } from "./farben";
+import { createShelves, nameOf } from "./merken";
 import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain, rear } from "./print";
 import { createDock, type Device } from "./dock";
@@ -13,7 +14,7 @@ import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
 import type { Exhibit, Item, Options, Page, Regal, Setup } from "./types";
 import { besideOf, unpack, unpacked } from "./unpack";
-import { CABINET_VIEW, type Cabinet, createCabinet, grainMap, plastic as plastic3d } from "./vitrine";
+import { CABINET_VIEW, type Cabinet, createCabinet, emptyView, grainMap, plastic as plastic3d } from "./vitrine";
 
 /** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
 /** Die Geräte aus tools/regal/geraet.py. */
@@ -55,12 +56,22 @@ const STAGE_COVER_PX = 700;
 const SMALL_PX = 300;
 /** So oft erscheinen neue Bilder auf den Rücken, wenn sie einzeln eintreffen. */
 const ARRIVE_MS = 400;
+/** So lange nach dem letzten Cover wird ein Brett gespeichert. */
+const KEEP_MS = 1200;
+/** So lange bleibt es im Regal höchstens dunkel, bis alle Cover da sind; dann geht das Licht in dieser Zeit an. */
+const DARK_MS = 2500;
+const DAWN_S = 0.9;
+/** Ist alles so schnell da, war es für niemanden dunkel: Dann steht es gleich hell da. */
+const BLINK_MS = 300;
+const BLINK_S = 0.12;
+/** Danach kippt die gewählte Hülle an. */
+const TIP_S = 0.45;
 /** So lange wartet ein Brett außer Sicht auf seine Cover. */
 const PATIENCE_MS = 700;
 /** So lange blenden nachgeladene Cover ein. */
 const BLEND_S = 0.5;
 /** Pause zwischen zwei Covern, deren Farben im Voraus gelernt werden. */
-const STUDY_MS = 120;
+const STUDY_MS = 40;
 /** So viele Rücken zeichnet ein Bild höchstens, damit auch eine schnelle Fahrt weich bleibt. */
 const SPINES_PER_FRAME = 12;
 /** So viel kleiner ist das Bild eines Bretts, das im Voraus entsteht, und für so viele Bretter gibt es eines. */
@@ -103,7 +114,7 @@ interface Sheet { g: Ctx; texture: T.CanvasTexture }
 /** Das kleine Bild eines Bretts; `done` Rücken sind schon gezeichnet. */
 interface Sketch extends Sheet { list: Case3d[]; at: number[]; done: number }
 /** Ein Brett, das gerade steht. `sheet`: sein scharfes Bild, `work`: das nächste, noch in Arbeit, `back`: das vorige, solange es verblasst. */
-interface Slot { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; list: Case3d[]; detailed: boolean; sheet?: Sheet; work?: Sheet; back?: Sheet; blend: number; loading?: number }
+interface Slot { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; list: Case3d[]; detailed: boolean; sheet?: Sheet; work?: Sheet; back?: Sheet; blend: number; loading?: number; full?: boolean; flush?: () => void }
 interface Flank { mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>; map?: T.Texture }
 interface Held {
   i: number;
@@ -248,6 +259,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const colors = new Map<string, Colors>();
   const coverOf = (it: Item) => it.small[0] ?? it.name;
   const memory = createMemory();
+  const shelves = createShelves(view);
   const colorsFor = (it: Item) => colors.get(coverOf(it)) ?? memory.get(coverOf(it)) ?? PLAIN;
   function study(it: Item, p: Picture) {
     const cover = coverOf(it);
@@ -518,7 +530,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     signs();
   }
   /** Messingschilder, wo ein Buchstabe beginnt. */
+  let plates: T.MeshBasicMaterial[] = [];
+  const shineOn = (k: number) => plates.forEach((m) => m.color.setScalar(k));
   function signs() {
+    plates = [];
     if (board) return;
     const made = new Map<string, T.MeshBasicMaterial>();
     items.forEach((it, i) => {
@@ -528,6 +543,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         const g = context(96, 48);
         plate(g, it.group);
         made.set(it.group, (material = new T.MeshBasicMaterial({ map: colored(g), transparent: true, toneMapped: false })));
+        plates.push(material);
       }
       const sign = new T.Mesh(plane, material);
       sign.scale.set(0.27, 0.115, 1);
@@ -586,13 +602,22 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 4, bottom: -4, near: 0.5, far: 20 }).updateProjectionMatrix();
   }
   async function openCabinet(at: number) {
+    const since = performance.now();
     build([], Math.ceil(exhibits.length / 3) + 1);
     lamps(true);
     const mine = shelf;
     selected = clamp(at, 0, exhibits.length - 1);
+    // Bis die Konsolen geladen sind, steht der leere Schrank im Halbdunkel da.
+    uniforms.glow.value = 0;
+    uniforms.beam.value.set(0, 1, 0, 0);
+    uniforms.focus.value = 1;
+    emptyView(camera);
+    paint();
     const made = await createCabinet(shelf, exhibits, width, camera, { view, base, light, sun, plane, spring, context, picture, wake }, selected);
     if (closed || shelf !== mine) return made.dispose();
     cabinet = made;
+    night = since;
+    uniforms.glow.value = 0;
     wake();
   }
   let shown = -1;
@@ -605,32 +630,77 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     onHeld(free === undefined ? undefined : { id: selected, left: 0, right: (free * 0.5 + 0.5) * canvas.clientWidth });
   }
 
-  /* ---------- Farben im Voraus lernen, solange niemand blättert ---------- */
+  /* ---------- Bretter im Voraus bedrucken, solange niemand blättert ---------- */
   let studying = 0;
+  let lesson = 0;
+  /** Druckt ein Brett fertig, merkt es sich und zeichnet es in klein vor; so steht es beim Blättern gleich mit allen Covern da. */
+  async function prefab(row: number, rest: () => Promise<boolean>): Promise<void> {
+    const { w, h } = sheet();
+    const list = listOf(row);
+    const at = edges(list);
+    const name = nameOf(list, w, h);
+    const small = () => {
+      const s = sketches.get(row);
+      return s?.list[0] === list[0] ? s : undefined;
+    };
+    const known = await shelves.recall(name);
+    if (known) {
+      const s = small();
+      if (s) {
+        s.g.drawImage(known, 0, 0, w * SKETCH, h * SKETCH);
+        s.done = list.length;
+        s.texture.needsUpdate = true;
+      }
+      return known.close();
+    }
+    const { g, texture } = newSheet(w, h);
+    let all = true;
+    for (const [j, it] of list.entries()) {
+      if (!(await rest())) return;
+      let p = needsLarge(it.n) ? await first(it.large, COVER_PX) : undefined;
+      p ??= await first(it.small, SMALL_PX);
+      if (p) {
+        try {
+          study(it, p);
+          resketch(it, p);
+        } catch {
+          // Ohne Freigabe bleibt es bei der Notfarbe.
+          p = undefined;
+        }
+      }
+      all &&= !!p || !it.small.length;
+      print(g, it, at[j], p);
+      if (p && "close" in p) p.close();
+    }
+    if (all && (await rest())) await shelves.keep(name, g.canvas);
+    texture.dispose();
+  }
+  const first = async (urls: string[], most: number) => {
+    for (const url of urls) {
+      const p = await load(url, most);
+      if (p) return p;
+    }
+    return undefined;
+  };
   function learn() {
     view.clearTimeout(studying);
     const all = items;
-    const todo = all.filter((it) => it.small.length && !colors.has(coverOf(it)) && !memory.get(coverOf(it)));
-    todo.sort((a, b) => Math.abs(b.row - all[selected].row) - Math.abs(a.row - all[selected].row));
+    const mine = ++lesson;
+    const on = () => !closed && items === all && lesson === mine && canvas.isConnected;
+    const pause = (ms: number) => new Promise((done) => view.setTimeout(done, ms));
+    /** Wartet, bis niemand mehr blättert; `false`, wenn dieses Regal nicht mehr dasteht. */
+    const rest = async () => {
+      await pause(STUDY_MS);
+      while (on() && (dark() || (passing && Math.abs(finger.v) > 0.05) || jobs.length > 0 || pending.size > 0 || Math.abs(cam.vy) > 0.05)) await pause(300);
+      return on();
+    };
+    const todo = rows.map((_, r) => r);
     const next = async () => {
-      if (closed || items !== all || !canvas.isConnected) return;
-      const busy = (passing && Math.abs(finger.v) > 0.05) || jobs.length > 0 || pending.size > 0 || Math.abs(cam.vy) > 0.05;
-      const it = busy ? undefined : todo.pop();
-      if (it) {
-        for (const url of it.small) {
-          const p = await load(url, SMALL_PX);
-          if (!p) continue;
-          try {
-            study(it, p);
-            resketch(it, p);
-          } catch {
-            // Ohne Freigabe bleibt es bei der Notfarbe.
-          }
-          if ("close" in p) p.close();
-          break;
-        }
-      } else if (!busy) return;
-      studying = view.setTimeout(next, busy ? 600 : STUDY_MS);
+      while (todo.length && (await rest())) {
+        const here = all[selected].row;
+        todo.sort((a, b) => Math.abs(b - here) - Math.abs(a - here));
+        await prefab(todo.pop()!, rest);
+      }
     };
     // Zuerst alle Bretter klein vorzeichnen, die nächsten zuerst; das dauert nur Sekunden.
     const blank = rows.map((_, r) => r).sort((a, b) => Math.abs(a - all[selected].row) - Math.abs(b - all[selected].row)).slice(0, MOST_SKETCHES);
@@ -638,7 +708,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       if (closed || items !== all || !canvas.isConnected) return;
       while (blank.length && sketch(blank[0], 0).done === sketch(blank[0], 0).list.length) blank.shift();
       if (blank.length) sketch(blank[0], SPINES_PER_FRAME);
-      studying = blank.length ? view.setTimeout(outline, 16) : view.setTimeout(next, 1500);
+      studying = blank.length ? view.setTimeout(outline, 16) : view.setTimeout(() => void next(), 300);
     };
     studying = view.setTimeout(outline, 300);
   }
@@ -766,7 +836,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       mesh.frustumCulled = glass.frustumCulled = false;
       s = { mesh, glass, row, list, detailed: false, blend: 1 };
     }
-    Object.assign(s, { row, list });
+    Object.assign(s, { row, list, full: false, flush: undefined });
     settled(s, texture);
     for (const m of [s.mesh, s.glass]) {
       m.position.set(0, rows[row].y, 0.002);
@@ -789,6 +859,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const printed: string[] = [];
     const wants = (j: number) => `${colorsFor(list[j]).main}${colorsFor(list[j]).accent}${!!shots[j]}`;
     const gone = () => closed || s.list !== list;
+    const name = nameOf(list, w, h);
+    const complete = () => list.every((it, j) => shots[j] || !it.small.length);
+    /** Gespeichert wird, wenn gerade nichts mehr gezeichnet wird und niemand es merkt. */
+    const store = () => void view.setTimeout(() => {
+      if (gone() || !s.sheet || !complete()) return;
+      if (running) return store();
+      void shelves.keep(name, s.sheet.g.canvas);
+    }, KEEP_MS);
     let missing = list.length;
     /** Zeichnet auf ein zweites Bild, das danach weich über das erste blendet. */
     const renew = (which: number[], at_once = false) => {
@@ -821,6 +899,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
           if (small?.list[0] !== list[0] || !s.sheet) return;
           small.g.drawImage(s.sheet.g.canvas, 0, 0, w * SKETCH, h * SKETCH);
           small.texture.needsUpdate = true;
+          store();
         });
       for (const step of steps) {
         if (at_once) step();
@@ -835,19 +914,52 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       // Solange das Regal hinter einem aufgeklappten Titel wartet.
       if (!slots.includes(s)) return void (timer = view.setTimeout(redraw, 500));
       const stale = all.filter((j) => printed[j] !== wants(j));
-      if (!stale.length) return;
+      if (!stale.length) return void (s.full = !missing);
       if (s.work || s.back || s.blend < 1) return void (timer = view.setTimeout(redraw, 100));
-      renew(stale);
+      // Im Dunkeln sieht niemand, wie die Cover kommen.
+      const unseen = dark();
+      renew(stale, unseen);
+      s.full = unseen && !missing;
       wake();
     };
+    s.flush = redraw;
     // Beim Öffnen gleich scharf, sonst erst mit den Covern; so lange steht das kleine Bild da.
     if (now) renew(all, true);
-    else timer = view.setTimeout(redraw, PATIENCE_MS);
+    else if (!dark()) timer = view.setTimeout(redraw, PATIENCE_MS);
     // Beim ersten Besuch einer Konsole entstehen die kleinen Cover gerade erst; dann kommen sie in Schüben.
     // Die Cover neben der gewählten zuerst.
     const middle = row === items[selected].row ? selected - rows[row].from : list.length / 2;
     const queue = all.slice().sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
     s.loading = performance.now();
+    /** Das gemerkte Brett ersetzt alle Cover auf einmal. */
+    const restore = (p: ImageBitmap) => {
+      view.clearTimeout(timer);
+      if (s.work) spare.push(s.work);
+      s.work = undefined;
+      settled(s);
+      const ready = sheetOf(w, h);
+      ready.g.drawImage(p, 0, 0, w, h);
+      ready.texture.needsUpdate = true;
+      const unseen = dark();
+      [s.back, s.sheet] = [s.sheet, ready];
+      s.blend = 0;
+      for (const { material: { uniforms: u } } of [s.mesh, s.glass]) {
+        u.map.value = ready.texture;
+        u.blend.value = 0;
+      }
+      if (unseen) settled(s);
+      const little = sketches.get(row);
+      if (little?.list[0] === list[0]) {
+        little.g.drawImage(p, 0, 0, w * SKETCH, h * SKETCH);
+        little.done = list.length;
+        little.texture.needsUpdate = true;
+      }
+      p.close();
+      s.loading = undefined;
+      s.flush = undefined;
+      s.full = true;
+      wake();
+    };
     const fetchNext = async (): Promise<void> => {
       const j = gone() ? undefined : queue.shift();
       if (j === undefined) return;
@@ -856,10 +968,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         if (!gone()) s.loading = undefined;
         view.clearTimeout(timer);
         redraw();
-      } else timer ||= view.setTimeout(redraw, ARRIVE_MS);
+      } else if (!dark()) timer ||= view.setTimeout(redraw, ARRIVE_MS);
       return fetchNext();
     };
-    for (let n = 0; n < COVERS_AT_ONCE; n++) void fetchNext();
+    void shelves.recall(name).then((p) => {
+      if (gone()) return p?.close();
+      if (p) return restore(p);
+      for (let n = 0; n < COVERS_AT_ONCE; n++) void fetchNext();
+    });
   }
   let aim = { row: -1, since: 0 };
   function stream(): boolean {
@@ -1278,6 +1394,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }, 400);
   }
   function openStage(at: number) {
+    day();
     build([]);
     const mine = shelf;
     // Auch viele Staffeln passen nebeneinander, notfalls in schmaleren Hüllen.
@@ -1445,17 +1562,50 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     aimStage();
     return on.step(selected, dt) || fading || Math.abs(cam.vz) > 0.002 || Math.abs(cam.vx) > 0.002;
   }
+  /* ---------- Das Licht geht an, sobald alles fertig dasteht ---------- */
+  let night: number | undefined;
+  const dark = () => night !== undefined;
+  const day = () => {
+    [night, uniforms.glow.value] = [undefined, 1];
+    shineOn(1);
+  };
+  let dawning = DAWN_S;
+  function dawn() {
+    if (!dark()) return;
+    const quick = performance.now() - night! < BLINK_MS;
+    dawning = quick ? BLINK_S : DAWN_S;
+    night = undefined;
+    for (const h of held) h.wait = quick ? BLINK_S : TIP_S;
+    // Was bis jetzt fehlt, kommt im Hellen nach.
+    for (const s of slots) if (!s.full) s.flush?.();
+    wake();
+  }
+  function sunrise(dt: number): boolean {
+    const { glow } = uniforms;
+    if (dark() && cabinet) dawn();
+    else if (dark()) {
+      const here = items[selected].row;
+      if (performance.now() - night! > DARK_MS || slots.every((s) => Math.abs(s.row - here) > 1 || s.full)) dawn();
+    } else if (glow.value < 1) glow.value = Math.min(1, glow.value + dt / dawning);
+    shineOn(0.1 + 0.9 * smooth(0.1, 0.8, glow.value));
+    return glow.value < 1;
+  }
+  function sunriseIn(on: Cabinet, dt: number): boolean {
+    const dusk = sunrise(dt);
+    return on.step(selected, dt) || dusk;
+  }
   function step(dt: number): boolean {
+    const dusk = sunrise(dt);
     spring(cam, "my", "wy", goalY(), 0.25, dt);
     spring(cam, "y", "vy", cam.my, 0.25, dt);
     spring(cam, "mx", "wx", goalX(), 0.3, dt);
     spring(cam, "x", "vx", cam.mx, 0.3, dt);
     // Auf langen Wegen geht der Blick kurz etwas zurück.
     spring(cam, "z", "vz", clamp((Math.abs(cam.vy) - 7) * 0.16, 0, 5), 0.3, dt);
-    let busy = Math.abs(cam.vy) > 0.002 || Math.abs(cam.y - goalY()) > 0.001 || Math.abs(cam.vx) > 0.002 || Math.abs(cam.vz) > 0.002;
+    let busy = dusk || Math.abs(cam.vy) > 0.002 || Math.abs(cam.y - goalY()) > 0.001 || Math.abs(cam.vx) > 0.002 || Math.abs(cam.vz) > 0.002;
     for (const h of [...held]) {
       if (h.wait > 0) {
-        h.wait -= dt;
+        if (!dark()) h.wait -= dt;
         busy = true;
       }
       const time = board ? (h.goal ? 0.22 : 0.15) : h.goal ? 0.3 : 0.19;
@@ -1463,7 +1613,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const free = !board || !held.some((x) => x !== h && x.p > CLEAR);
       spring(h, "q", "vq", h.wait > 0 ? 0 : free ? h.goal : Math.min(h.goal, h.near ? 0 : PEEK), time, dt);
       spring(h, "p", "v", h.q, time, dt);
-      spring(h, "n", "vn", h.near, 0.14, dt);
+      spring(h, "n", "vn", h.wait > 0 ? 0 : h.near, 0.14, dt);
       if (h.goal === 1 && h.p > 0.9) {
         h.rest += dt;
         h.sway = smooth(0, 2.5, h.rest) * (1 - smooth(SWAY_S - 5, SWAY_S, h.rest));
@@ -1506,11 +1656,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     const now = held.find((h) => h.i === selected);
     uniforms.dim.value += ((now ? smooth(0.3, 1, now.p) : 0) - uniforms.dim.value) * Math.min(1, dt * 9);
-    const seek = passing ? 1 : 0;
+    const seek = passing && !dark() ? 1 : 0;
     if (Math.abs(uniforms.seek.value - seek) > 0.004) busy = true;
     uniforms.seek.value += (seek - uniforms.seek.value) * Math.min(1, dt * 9);
     uniforms.focus.value = cam.y - 0.1;
-    if (fade(dt, 1 - 0.2 * uniforms.dim.value)) busy = true;
+    if (fade(dt, (1 - 0.2 * uniforms.dim.value) * (0.12 + 0.88 * uniforms.glow.value))) busy = true;
     aimShelf();
     report(now);
     return busy;
@@ -1556,7 +1706,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const dt = last ? Math.min(0.034, (t - last) / 1000) : 0.016;
     last = t;
     const working = !stage && !cabinet ? stream() : false;
-    let busy = cabinet ? cabinet.step(selected, dt) : stage ? stepStage(stage, dt) : step(dt);
+    let busy = cabinet ? sunriseIn(cabinet, dt) : stage ? stepStage(stage, dt) : step(dt);
     if (cabinet) announce(cabinet);
     if (stepFlight(dt)) busy = true;
     paint();
@@ -1590,6 +1740,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** Lässt die jetzige Welt stehen, wie sie ist, und beginnt eine leere. */
   function leave(): World {
     const old = grab();
+    day();
     scene.remove(shelf);
     [items, rows, seasons, murals, slots, free, held, jobs] = [[], [], [], [], [], [], [], []];
     [stage, cabinet, still] = [undefined, undefined, undefined];
@@ -1930,6 +2081,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   /** Holt die gewählte Hülle ganz heraus. */
   function pull() {
+    dawn();
+    for (const h of held) h.wait = 0;
     view.clearTimeout(settle);
     passing = false;
     take(selected).goal = 1;
@@ -1943,9 +2096,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     wake();
   }
   function choose(i: number) {
+    dawn();
     if (returning) land();
     if (cabinet) {
-      selected = clamp(i, 0, exhibits.length - 1);
+      const next = clamp(i, 0, exhibits.length - 1);
+      if (next !== selected) cabinet.present(false);
+      selected = next;
       return wake();
     }
     if (stage) {
@@ -1981,12 +2137,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (seasons.length) return openStage(at);
     build(list);
     if (!items.length) return;
+    night = performance.now();
+    uniforms.glow.value = 0;
     selected = clamp(at, 0, items.length - 1);
     Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
     for (const r of [0, 1, -1].map((d) => items[selected].row + d)) if (rows[r]) detail(mount(r), true);
     // Wie beim Blättern: Die erste kippt nur an, heraus kommt sie mit A.
     Object.assign(finger, { at: selected, v: 0 });
     nudge();
+    for (const h of held) h.wait = TIP_S;
     learn();
     if (board) hang();
   }
@@ -2019,9 +2178,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       open(next, at);
       if (!photo) return;
       cam.z = 2.6;
-      for (const h of held) h.wait = 0.3;
       aimShelf();
       pass(photo, 1.5);
+    },
+    present(on) {
+      if (on) dawn();
+      cabinet?.present(on);
+      wake();
     },
     approach(on) {
       cabinet?.drive(on);
