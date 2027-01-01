@@ -16,7 +16,23 @@ export interface Programme {
   title: string;
   desc?: string;
   icon?: string;
+  genre?: keyof typeof GENRES;
+  /** IMDb-Note, nur bei Spielfilmen, die sicher erkannt sind. */
+  rating?: number;
+  year?: number;
 }
+/** Name und Farbe je Art; dieselben wie in py/sender.py. */
+export const GENRES = {
+  film: ["Film", "#a98bff"],
+  series: ["Serie", "#5aa2ff"],
+  doc: ["Doku", "#2fc3b4"],
+  news: ["Nachrichten", "#9fb0c2"],
+  kids: ["Kinder", "#ffd23e"],
+  music: ["Musik", "#e96bd0"],
+  sport: ["Sport", "#4fd37a"],
+  show: ["Unterhaltung", "#ff9d5c"],
+} as const;
+export const grade = (rating: number) => rating.toLocaleString("de-DE", { minimumFractionDigits: 1 });
 
 export interface Channel {
   id: string;

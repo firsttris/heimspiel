@@ -1,5 +1,5 @@
 import { Focusable } from "@decky/ui";
-import { Component, ReactNode, useEffect, useState } from "react";
+import { Component, ReactNode, useEffect, useRef, useState } from "react";
 
 export const FOCUSED = "hs-focused";
 
@@ -31,6 +31,27 @@ export function Art({ urls, className, fallback, wait }: { urls: string[]; class
       <img className={className} src={urls[i]} loading="lazy" decoding="async" draggable={false} onLoad={() => setReady(true)} onError={() => setI(i + 1)} />
     </>
   );
+}
+
+/** Die Farben eines Bildes, groß und weich über die ganze Seite. Winzig gezeichnet statt mit Filter verwischt: kostet beim Zeichnen nichts. */
+export function Glow({ url }: { url: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const view = canvas.current?.ownerDocument.defaultView as (Window & typeof globalThis) | null | undefined;
+    if (!view) return;
+    const image = new view.Image();
+    image.onload = () => {
+      const g = canvas.current?.getContext("2d");
+      if (!g) return;
+      g.filter = "blur(5px) saturate(1.5)";
+      g.drawImage(image, -8, -8, 80, 52);
+      setReady(true);
+    };
+    image.src = url;
+    return () => void (image.onload = null);
+  }, [url]);
+  return <canvas ref={canvas} width={64} height={36} className={`hs-glow ${ready ? "hs-on" : ""}`} />;
 }
 
 export function Btn({ main, first, onActivate, children }: { main?: boolean; first?: boolean; onActivate: () => void; children: ReactNode }) {

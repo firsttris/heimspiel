@@ -1,4 +1,4 @@
-"""Senderlogos für den Live-TV-Player: laden, auf eine Kachel setzen und als Rohbild für mpv ablegen."""
+"""Senderlogos und Bilder zu den Sendungen für den Live-TV-Player: laden, zuschneiden und als Rohbild für mpv ablegen."""
 import hashlib
 import os
 import queue
@@ -55,6 +55,13 @@ def judge(rgba: bytes) -> tuple[tuple[int, int, int, int], tuple[int, int, int]]
     return (min(columns), seen[0] // LOOK, max(columns) + 1, seen[-1] // LOOK + 1), DARK if pale > dim else LIGHT
 
 
+def still(data: bytes, width: int, height: int, soft: bool) -> bytes:
+    """Bild einer Sendung, formatfüllend; `soft`: nach links durchsichtig auslaufend, weil dort Text steht."""
+    fading = "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(1.7*X/W-0.05,0,1)'," if soft else ""
+    filters = f"[0]scale={width}:{height}:force_original_aspect_ratio=increase:flags=area,crop={width}:{height}:(iw-ow)/2:(ih-oh)*0.18,format=rgba,{fading}format=gbrap,premultiply=inplace=1"
+    return rounded(_ffmpeg(data, filters, "bgra", width * height * 4), width, height)
+
+
 def rounded(bgra: bytes, width: int, height: int) -> bytes:
     """Rundet die Ecken ab; mpv erwartet die Farben schon mit der Deckkraft verrechnet."""
     out, r = bytearray(bgra), max(2, height // 10)
@@ -96,11 +103,12 @@ class Logos:
         for _ in range(WORKERS):
             threading.Thread(target=self._work, daemon=True).start()
 
-    def get(self, url: str, width: int, height: int) -> str | None:
-        key = (url, width, height)
+    def get(self, url: str, width: int, height: int, kind: str = "logo") -> str | None:
+        """`kind`: logo, karte (ganzes Bild) oder zeile (links auslaufend)."""
+        key = (url, width, height, kind)
         if url and key not in self.asked:
             self.asked.add(key)
-            path = os.path.join(self.folder, f"{hashlib.sha1(url.encode()).hexdigest()}-{width}x{height}")
+            path = os.path.join(self.folder, f"{hashlib.sha1(url.encode()).hexdigest()}-{width}x{height}{'' if kind == 'logo' else '-' + kind}")
             if os.path.exists(path):
                 self.ready[key] = path
             else:
@@ -116,7 +124,7 @@ class Logos:
                     data = answer.read(MAX_BYTES)
                 part = f"{path}.{threading.get_ident()}"
                 with open(part, "wb") as f:
-                    f.write(tile(data, key[1], key[2]))
+                    f.write(tile(data, key[1], key[2]) if key[3] == "logo" else still(data, key[1], key[2], key[3] == "zeile"))
                 os.replace(part, path)
                 self.ready[key] = path
             except Exception:  # Ohne Logo steht das Kürzel da; beim nächsten Start neuer Versuch.
