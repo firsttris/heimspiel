@@ -1,0 +1,34 @@
+name: Release
+
+# Ein Tag vX.Y.Z (Actions → „Bump version“) veröffentlicht diese Fassung. Die Geräte holen sie sich nachts selbst, siehe py/pflege.py.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Tag und package.json passen zusammen
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: python3 -m py_compile main.py py/*.py
+      - name: Packen
+        run: |
+          cp py/*.py dist/
+          tar -czf heimspiel.tar.gz --exclude='*.map' dist main.py package.json plugin.json einrichten.sh
+      - name: Veröffentlichen
+        run: gh release create "$GITHUB_REF_NAME" heimspiel.tar.gz --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

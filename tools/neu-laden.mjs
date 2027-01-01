@@ -1,4 +1,7 @@
 // neu-laden.mjs <port>: lädt Heimspiel in Decky neu, erst das Backend, dann die Oberfläche.
+import { readFileSync } from "node:fs";
+
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const port = process.argv[2];
 const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 const page = pages.find((p) => p.title === "SharedJSContext");
@@ -8,7 +11,7 @@ await new Promise((r) => (ws.onopen = r));
 const expression = `(async () => {
   await DeckyBackend.callable("loader/reload_plugin")("Heimspiel");
   await new Promise((r) => setTimeout(r, 1500));
-  await DeckyPluginLoader.importPlugin("Heimspiel", "0.1.0", 1, true, 15000);
+  await DeckyPluginLoader.importPlugin("Heimspiel", "${version}", 1, true, 15000);
   return "neu geladen";
 })()`;
 ws.onmessage = (m) => {

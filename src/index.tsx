@@ -11,6 +11,7 @@ import { Home } from "./Home";
 import { loadingScreen, startLaden } from "./Laden";
 import { MediathekPage } from "./MediathekPage";
 import { startMenue, stopMenue } from "./Menue";
+import { Pflege, startPflege, stopPflege } from "./pflege";
 import { ReihePage } from "./ReihePage";
 import { SearchPage } from "./SearchPage";
 import { STORE_ROUTE, StorePage } from "./StoreDetail";
@@ -204,10 +205,11 @@ export default definePlugin(() => {
   startStremio();
   startApps();
   startFps();
+  startPflege();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
-    content: <><Panel /><Namarr /><LiveTv /><StremioSettings /></>,
+    content: <><Panel /><Namarr /><LiveTv /><StremioSettings /><Pflege /></>,
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();
@@ -220,6 +222,7 @@ export default definePlugin(() => {
       stopStremio();
       stopApps();
       stopFps();
+      stopPflege();
       for (const [path] of ROUTES) routerHook.removeRoute(path);
       setActive(false);
     },
