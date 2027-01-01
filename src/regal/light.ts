@@ -7,7 +7,7 @@ import { BOARD, FRAME, FRONT, GAP, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL
 const ROUND = "0.028";
 
 const COMMON = /* glsl */ `
-uniform float focus, dim, rowsN, HW, hall;
+uniform float focus, dim, seek, rowsN, HW, hall;
 uniform sampler2D ends, hd, hn, hr, fo;
 varying vec3 W; varying vec3 N; varying vec2 V;
 #define P ${PITCH.toFixed(3)}
@@ -23,6 +23,8 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 #define WB vec3(.97, 1., 1.06)
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück, am meisten das obere: Davor steht die Leiste. */
+/* Beim Blättern steht nur die vorstehende Hülle im Licht, die anderen bleiben lesbar. */
+float spot() { return mix(1., mix(.55, 1.12, smoothstep(.08, .3, W.z)), seek); }
 float eye() { return mix(W.y > focus ? .34 : mix(.58, .86, hall), 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
 /* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht, z die Höhe der Hülle genau hier, w die Höhe ringsum. */
 vec4 around(float y, float x) {
@@ -264,7 +266,7 @@ void main() {
     vec3 t = (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .33 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, base) * 1.5 * smoothstep(-1.2, 0., W.z) + back(normalize(vec3((s - .1) * .1, 1., 0.)), base) * (1. - .5 * s);
     c = mix(c, t, up);
   }
-  show(c * eye());
+  show(c * eye() * spot());
 }`;
 
 const SPINE_SHADER = /* glsl */ `
@@ -302,7 +304,9 @@ void main() {
   /* Die runde Oberkante fängt die Leuchtleiste. */
   float top = smoothstep(.965, .99, A.y) * (1. - .5 * smoothstep(.992, 1., A.y));
   c += (t * texture2D(voll_lid, vec2(lu(), .02)).rgb * WB * EX * 1.2 + strip(normalize(vec3(a * .12, .75, .66)), .24, ground) * 2. + .035) * top;
-  show(c * eye());
+  /* Der Rand in der Farbe, die überall die Auswahl zeigt */
+  c = mix(c * eye() * spot(), vec3(1., .15, .014) * 1.3, seek * smoothstep(.08, .3, W.z) * smoothstep(-.024, -.018, o));
+  show(c);
   gl_FragColor.a = soft;
 }`;
 
@@ -375,7 +379,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
   ]);
   const uniforms: Uniforms = {
-    focus: { value: 0 }, dim: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, ends: { value: null },
+    focus: { value: 0 }, dim: { value: 0 }, seek: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, ends: { value: null },
     hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
     pd: { value: tiled(plaster, true) }, pn: { value: tiled(bumps) },
   };

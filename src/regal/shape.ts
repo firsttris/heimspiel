@@ -49,7 +49,9 @@ export function playerOf({ player, case: box }: Pick<Item, "player" | "case">): 
   return model && DOCK_MS[model] ? model : undefined;
 }
 
-/** So weit steht die Hülle vor, an der man gerade vorbeifährt (Teil des ganzen Weges). */
+/** So weit steht die Hülle beim Blättern vor; sie gleitet dafür gerade über das Brett. */
+export const PROUDER = 0.36;
+/** Ab hier wandert sie auf dem Weg in die Hand auch zur Seite; auf dem Brett wartet sie hier, bis Platz ist. */
 export const PEEK = 0.27;
 /** Auf dem Brett dreht sich eine Hülle erst heraus, wenn die vorige so weit zurück ist. */
 export const CLEAR = 0.3;
