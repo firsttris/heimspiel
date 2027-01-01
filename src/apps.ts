@@ -34,21 +34,27 @@ async function sync() {
   }
 }
 
+/** Der neue Steam Controller hat keine eigenen Vorlagen, für ihn gelten die des Steam Decks. */
+const STEAM_CONTROLLER = 10;
+const STEAM_DECK = 4;
+
 /**
- * Bei bekannten Namen wie Netflix gibt Steam dem Controller von sich aus Tasten für einen Webbrowser, A ist dann die
- * Leertaste. Unsere Erweiterung erwartet ein Gamepad. Wer selbst eine Belegung gewählt hat, behält sie.
+ * Bei bekannten Namen wie Netflix gibt Steam dem Controller von sich aus Tasten für einen Webbrowser, hoch und runter
+ * scrollen dann nur. Unsere Erweiterung erwartet ein Gamepad. Wer selbst eine andere Belegung gewählt hat, behält sie.
  */
 async function useGamepad(appid: number) {
   const store = controllerConfiguratorStore;
   for (const { nControllerIndex: index, eControllerType: type } of store.m_controllerList ?? []) {
     const now = await SteamClient.Input.GetConfigForAppAndController(appid, index);
-    if (!now?.URL?.startsWith("default://")) continue;
+    if (!/^default:|_webbrowser\.vdf$/.test(now?.URL ?? "")) continue;
     store.QueryConfigsForApp(appid, index);
+    const from = type === STEAM_CONTROLLER ? STEAM_DECK : type;
     const until = Date.now() + LAYOUT_MS;
     let pad: any;
     while (!pad && Date.now() < until) {
       await new Promise((done) => window.setTimeout(done, 100));
-      pad = store.m_mapAppConfigs.get(appid)?.find((c: any) => c.nControllerType === type && /^template:.*_gamepad_joystick\.vdf$/.test(c.URL));
+      const all = (store.m_mapAppConfigs.get(appid) ?? []).filter((c: any) => c.nControllerType === from);
+      pad = all.find((c: any) => /^template:.*_gamepad_joystick\.vdf$/.test(c.URL)) ?? all.find((c: any) => /^template:.*_gamepad_fps\.vdf$/.test(c.URL));
     }
     if (pad) store.SetActiveConfigForApp(appid, index, pad.URL, false);
   }
