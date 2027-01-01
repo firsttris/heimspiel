@@ -77,6 +77,35 @@ def post(key: str) -> bool:
             return False
 
 
+class Awake:
+    """Steam zählt Eingaben, um zu wissen, ob noch jemand da ist; unsere Tasten zählen nicht mit.
+
+    Eine Taste ohne Bedeutung (F24) beendet den Bildschirmschoner und hält ihn fern, solange man drückt.
+    """
+
+    F24 = 194
+
+    def __init__(self):
+        try:
+            self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        except OSError:
+            self.fd = None  # ohne Recht darauf geht alles andere trotzdem
+            return
+        fcntl.ioctl(self.fd, 0x40045564, KEY)  # UI_SET_EVBIT
+        fcntl.ioctl(self.fd, 0x40045565, self.F24)  # UI_SET_KEYBIT
+        fcntl.ioctl(self.fd, 0x405C5503, struct.pack("HHHH80sI", 3, 0x1209, 0x4854, 1, b"Heimspiel wach", 0))  # UI_DEV_SETUP
+        fcntl.ioctl(self.fd, 0x5501)  # UI_DEV_CREATE
+
+    def tap(self) -> None:
+        if self.fd is not None:
+            for value in (1, 0):
+                os.write(self.fd, EVENT.pack(0, 0, KEY, self.F24, value) + EVENT.pack(0, 0, 0, 0, 0))
+
+    def close(self) -> None:
+        if self.fd is not None:
+            os.close(self.fd)
+
+
 def listen(fd: int, tell) -> None:
     """Meldet Tasten, bis das Gerät verschwindet (OSError)."""
     held, since, due = None, 0.0, 0.0
@@ -104,21 +133,26 @@ def listen(fd: int, tell) -> None:
 
 def run(show) -> None:
     """Läuft für immer. `show(taste, wiederholt)` bekommt, was kein Programm angenommen hat."""
-    def tell(key: str, again: bool) -> None:
-        if not post(key):
-            show(key, again)
-
     while True:
         path = find()
         if path:
             try:
                 fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                awake = Awake()
+
+                def tell(key: str, again: bool) -> None:
+                    if not post(key):
+                        show(key, again)
+                    # Erst danach: Die Oberfläche soll noch sehen, dass der Bildschirmschoner lief.
+                    awake.tap()
+
                 try:
                     # Sonst bekämen Browser und Player jede Taste doppelt.
                     fcntl.ioctl(fd, EVIOCGRAB, 1)
                     listen(fd, tell)
                 finally:
                     os.close(fd)
+                    awake.close()
             except OSError:
                 pass  # Fernseher aus, neu angemeldet, oder noch ohne Leserecht
         time.sleep(SCAN_S)

@@ -102,6 +102,7 @@ interface Sheet { g: Ctx; texture: T.CanvasTexture }
 interface Sketch extends Sheet { list: Case3d[]; at: number[]; done: number }
 /** Ein Brett, das gerade steht. `sheet`: sein scharfes Bild, `work`: das nächste, noch in Arbeit, `back`: das vorige, solange es verblasst. */
 interface Slot { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; list: Case3d[]; detailed: boolean; sheet?: Sheet; work?: Sheet; back?: Sheet; blend: number; loading?: number }
+interface Flank { mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>; map?: T.Texture }
 interface Held {
   i: number;
   group: T.Group;
@@ -118,6 +119,10 @@ interface Held {
   near: number;
   /** Der Rand um den Rücken, solange sie nur vorsteht. */
   rim: T.Mesh<T.ShapeGeometry, T.MeshBasicMaterial>;
+  /** Das Cover im Licht des Regals, solange sie noch nicht draußen ist. */
+  flank: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>;
+  /** So weit ist sie aus dem Licht des Regals heraus. */
+  free: number;
   /** Für welchen Stand das Licht im Fach zuletzt gerechnet wurde. */
   lit: number;
   p: number;
@@ -183,6 +188,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const box = new T.BoxGeometry(1, 1, 1);
   const rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.1);
   const scratch = context(20, 30);
+  const blank = new T.Texture();
   const colored = (g: Ctx) => {
     const t = new T.CanvasTexture(g.canvas);
     t.colorSpace = T.SRGBColorSpace;
@@ -219,6 +225,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let held: Held[] = [];
   /** Hüllen, die nur ein Stück vorstehen: je Nummer, wie weit und wie schnell. */
   let peeks = new Map<number, { p: number; v: number }>();
+  /** Cover von Hüllen, neben denen rechts keine steht. */
+  let flanks = new Map<number, Flank>();
   /** Es wird geblättert: Alle stecken im Regal, die gewählte steht nur ein Stück vor. */
   let passing = false;
   let strode = 0;
@@ -389,12 +397,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const corners = (it: Case3d) => ([[0, it.tall], [it.case.width, it.tall], [0, 0], [it.case.width, 0]] as const).map(([x, y]) => new T.Vector3(x, y, 0.001).applyMatrix4(it.base));
   const moved = new T.Object3D();
   const size4 = new T.Matrix4();
-  /** Stellt eine Hülle ins Regal, auf Wunsch ein Stück vorgezogen, oder nimmt sie heraus. */
-  function put(i: number, there: boolean, n = 0) {
+  /** Stellt eine Hülle ins Regal, auf Wunsch ein Stück vorgezogen oder genau dahin, wo `like` ist, oder nimmt sie heraus. */
+  function put(i: number, there: boolean, n = 0, like?: T.Object3D) {
     const it = items[i];
     const { width: w, depth: d } = it.case;
-    if (n) {
-      path(moved, it, 0, 0, 0, 0, n);
+    if (n || like) {
+      if (like) moved.position.copy(like.position), moved.quaternion.copy(like.quaternion);
+      else path(moved, it, 0, 0, 0, 0, n);
       moved.updateMatrix();
       place4.copy(moved.matrix).multiply(size4.makeScale(w, it.tall, d));
     } else if (there) {
@@ -407,9 +416,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (!slot) return;
     const position = slot.mesh.geometry.attributes.position;
     const at = (i - rows[it.row].from) * 4;
-    const places = n
+    const places = n || like
       ? [0, 1, 2, 3].map((k) => {
-          const v = new T.Vector3(k % 2 ? w / 2 : -w / 2, k < 2 ? it.tall / 2 : -it.tall / 2, d / 2 + 0.003).applyMatrix4(moved.matrix);
+          const v = new T.Vector3(k % 2 ? w / 2 : -w / 2, k < 2 ? it.tall / 2 : -it.tall / 2, d / 2 + (like ? 0.0006 : 0.003)).applyMatrix4(moved.matrix);
           v.y -= rows[it.row].y;
           return v;
         })
@@ -539,6 +548,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     uniforms.dim.value = 0;
     held.forEach(drop);
     held = [];
+    flanks.forEach(removeFlank);
+    flanks = new Map();
     peeks = new Map();
     jobs = [];
     for (const s of slots) retire(s);
@@ -761,7 +772,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       shelf.add(m);
     }
     slots.push(s);
-    for (const x of held) if (items[x.i].row === row) put(x.i, false);
+    for (const x of held) if (items[x.i].row === row) put(x.i, x.free < 1, 0, x.free < 1 ? x.group : undefined);
     for (const [i, x] of peeks) if (items[i].row === row) put(i, true, x.p);
     return s;
   }
@@ -871,7 +882,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
 
   /* ---------- Eine herausgezogene Hülle ---------- */
   const plastic = (o: T.MeshPhysicalMaterialParameters) =>
-    new T.MeshPhysicalMaterial({ envMap: light.studio, roughness: 0.5, clearcoat: 1, clearcoatRoughness: 1, clearcoatRoughnessMap: light.film, ...o });
+    new T.MeshPhysicalMaterial({ envMap: light.studio, roughness: 0.5, specularIntensity: 0.3, clearcoat: 1, clearcoatRoughness: 1, clearcoatRoughnessMap: light.film, ...o });
   const shadow = (() => {
     const g = context(128, 128);
     const f = g.createRadialGradient(64, 64, 8, 64, 64, 64);
@@ -1117,11 +1128,70 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     rim.position.z = it.case.depth / 2 + 0.003;
     rim.renderOrder = 9;
     group.add(rim);
-    const h: Held = { ...parts, i, shade, rim, start: startOf(it), n, vn: 0, near: 0, p: 0, v: 0, q: 0, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0, lit: 0 };
+    const flank = new T.Mesh(plane, light.cover(parts.textures[0]));
+    flank.renderOrder = 6;
+    beside(flank, it);
+    group.add(flank);
+    for (const m of [parts.body, ...parts.prints]) m.transparent = true;
+    const h: Held = { ...parts, i, shade, rim, flank, free: 0, start: startOf(it), n, vn: 0, near: 0, p: 0, v: 0, q: 0, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0, lit: 0 };
     held.push(h);
-    put(i, false);
     pose(h);
     return h;
+  }
+  /** Bringt ein Cover an die rechte Seite einer Hülle, deren Mitte im Ursprung liegt. */
+  function beside(o: T.Object3D, it: Case3d) {
+    const { width: w, depth: d, band, foot, side = 0.025 } = it.case;
+    o.rotation.y = Math.PI / 2;
+    o.position.set(w / 2 + 0.0006, (foot - band) / 2, -0.002);
+    o.scale.set(d - 2 * side, it.tall - band - foot, 1);
+  }
+  const removeFlank = ({ mesh, map }: Flank) => {
+    mesh.parent?.removeFromParent();
+    mesh.material.dispose();
+    map?.dispose();
+  };
+  /** Die letzte Hülle einer Reihe und die neben einer Lücke zeigen ihr Cover; bei allen anderen sieht man es nicht. */
+  function showFlanks() {
+    const wanted = new Set(slots.map((s) => rows[s.row].to));
+    for (const { i } of held) if (i && items[i - 1].row === items[i].row) wanted.add(i - 1);
+    for (const [i, x] of flanks) {
+      if (wanted.has(i)) continue;
+      flanks.delete(i);
+      removeFlank(x);
+    }
+    for (const i of wanted) {
+      if (!flanks.has(i)) addFlank(i);
+      const { mesh } = flanks.get(i)!;
+      const n = Math.max(0, peeks.get(i)?.p ?? 0);
+      mesh.visible = !held.some((h) => h.i === i);
+      mesh.material.uniforms.proud.value = n;
+      path(mesh.parent!, items[i], 0, 0, 0, 0, n);
+    }
+  }
+  function addFlank(i: number) {
+    const it = items[i];
+    const mesh = new T.Mesh(plane, light.cover(blank));
+    const made: Flank = { mesh };
+    flanks.set(i, made);
+    mesh.renderOrder = 3;
+    beside(mesh, it);
+    shelf.add(new T.Group().add(mesh));
+    const print = (p?: Picture) => {
+      if (closed || mesh.parent?.parent == null) return;
+      const px = board ? 700 : 320;
+      const g = context(px, Math.round((px * mesh.scale.y) / mesh.scale.x));
+      front(g, look(it, p));
+      made.map?.dispose();
+      made.map = mesh.material.uniforms.map.value = colored(g);
+      made.map.anisotropy = 8;
+      wake();
+    };
+    print();
+    void small(it).then(async (p) => {
+      if (p) print(p);
+      const large = board || !p ? await picture(it.large, COVER_PX) : undefined;
+      if (large) print(large);
+    });
   }
   function frameOf(w: number, h: number) {
     const edge = (o: T.Shape | T.Path, by: number) => {
@@ -1136,20 +1206,21 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   function drop(h: Held) {
     scrapCase(h);
+    h.flank.material.dispose();
     h.rim.geometry.dispose();
     h.rim.material.dispose();
     h.shade.removeFromParent();
     h.shade.material.dispose();
   }
-  /** Im Regal so matt wie die Nachbarn, draußen im vollen Licht. */
+  /** Im Regal so matt wie die Nachbarn, draußen im vollen Licht. Nur wenig Folienglanz, sonst liegt ein Schleier über den Farben. */
   function shine({ body, prints }: Pick<Parts, "body" | "prints">, { plastic, card }: Item["case"], lit: number) {
     const gloss = card ? 0.25 : 1;
     body.envMapIntensity = 0.05 + 0.95 * lit;
-    body.clearcoat = 0.7 * gloss * (0.2 + 0.8 * lit);
+    body.clearcoat = 0.35 * gloss * (0.2 + 0.8 * lit);
     body.color.set(plastic).multiplyScalar(0.45 + 0.55 * lit);
     for (const m of prints) {
       m.envMapIntensity = (0.22 + 0.78 * lit) * (card ? 0.5 : 1);
-      m.clearcoat = (0.2 + 0.8 * lit) * gloss;
+      m.clearcoat = (0.1 + 0.3 * lit) * gloss;
       m.color.setScalar(0.95 + 0.05 * lit);
     }
   }
@@ -1311,6 +1382,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     h.x = apart ?? clamp(middle + (it.x - middle) * near, first, last);
     const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, clamp(h.n, 0, 1), h.start);
     shine(h, it.case, Math.max(smooth(0.08, 0.6, p), 0.5 * h.n));
+    // Solange sie im Regal steckt, gilt sein Licht, genau wie für die Nachbarn. Erst auf dem Weg hinaus blendet das volle darüber.
+    const was = h.free;
+    h.free = smooth(0.03, 0.3, p);
+    for (const m of [h.body, h.label, ...h.prints]) m.opacity = h.free;
+    for (const o of h.group.children) if (o !== h.rim && o !== h.flank) o.visible = h.free > 0;
+    h.flank.visible = h.free < 1;
+    h.flank.material.uniforms.proud.value = h.n;
+    if (h.free < 1 || was < 1) put(h.i, h.free < 1, 0, h.free < 1 ? h.group : undefined);
     h.rim.material.opacity = smooth(0.25, 0.9, h.n) * (1 - smooth(0, 0.12, p));
     h.rim.visible = h.rim.material.opacity > 0.01;
     // An der Seitenwand läuft der Schatten weich aus, statt abgeschnitten zu werden.
@@ -1413,6 +1492,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       put(i, true, peeks.has(i) ? Math.max(0, x.p) : 0);
       if (!there) busy = true;
     }
+    showFlanks();
     for (const s of slots) {
       if (s.blend >= 1) continue;
       s.blend = Math.min(1, s.blend + dt / BLEND_S);
@@ -1489,12 +1569,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
    */
   function grab() {
     const { dim, focus, ends, rowsN, HW } = uniforms;
-    return { list, items, rows, selected, stage, cabinet, exhibits, lens: `${canvas.width}x${canvas.height}`, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
+    return { list, items, rows, selected, stage, cabinet, exhibits, lens: `${canvas.width}x${canvas.height}`, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, flanks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
   }
   type World = ReturnType<typeof grab>;
   let parked: World | undefined;
   function enter(w: World) {
-    ({ list, items, rows, selected, stage, cabinet, exhibits, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, jobs } = w);
+    ({ list, items, rows, selected, stage, cabinet, exhibits, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, flanks, jobs } = w);
     Object.assign(finger, w.finger);
     Object.assign(cam, w.cam);
     const { dim, focus, ends, rowsN, HW } = uniforms;
@@ -1509,7 +1589,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     scene.remove(shelf);
     [items, rows, seasons, murals, slots, free, held, jobs] = [[], [], [], [], [], [], [], []];
     [stage, cabinet, still] = [undefined, undefined, undefined];
-    [shelf, peeks, sketches] = [new T.Group(), new Map(), new Map()];
+    [shelf, peeks, flanks, sketches] = [new T.Group(), new Map(), new Map(), new Map()];
     uniforms.ends.value = null;
     return old;
   }

@@ -1,7 +1,7 @@
 from _pad import *
 
 P = Pad(1.48, 0.13)
-BOUNDS, FACES = bounds(0.3, 1.5, 0.75), 24000
+BOUNDS, FACES, FAR = bounds(0.3, 1.5, 0.75), 30000, 0.03
 INK = "#8b8f96"
 PRINTS = [P.print("logo", 0.0, -0.625, 0.15, 0.07, color=INK), P.print("a", 0, 0.30, 0.04, 0.04, text="A", color=INK), P.print("minus", -0.105, 0.062, 0.022, 0.03, text="–", color=INK), P.print("plus", 0.105, 0.062, 0.025, 0.03, text="+", color=INK),
           P.print("one", 0, -0.315, 0.03, 0.04, text="1", color=INK), P.print("two", 0, -0.435, 0.03, 0.04, text="2", color=INK)]

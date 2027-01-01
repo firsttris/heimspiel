@@ -28,9 +28,8 @@ def parts():
         u, v, w = lid(p)
         d = rise(rect(u, v, 0.651, H / 2 - 0.019, 0.042), w, 0.0, 0.037, 0.003)
         for s in (-1, 1):
-            for i in range(3):
-                for j in range(3):
-                    d = pocket(d, hyp(u - s * (0.565 + (i - 1) * 0.036), v - 0.04 - (j - 1) * 0.036) - 0.009, w, 0.01, 0.001)
+            for i, j in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1.4, 1.4), (1.4, -1.4), (-1.4, 1.4), (-1.4, -1.4)):
+                d = pocket(d, hyp(u - s * 0.545 - i * 0.026, v - 0.01 - j * 0.026) - 0.0075, w, 0.01, 0.001)
         return pocket(d, hyp(u, v - 0.305) - 0.012, w, 0.03, 0.002)
     def hinge(p):
         x, y, z = p
@@ -58,6 +57,9 @@ def parts():
     def shoulder(p):
         x, y, z = p
         return both(rise(rect(x, z, 0.672, D + 0.003, 0.055), y, 0.030, 0.078, 0.008), np.maximum(0.50 - np.abs(x), z + D - 0.07), 0.006)
-    aqua = "#1f8f9f"
-    return [("low", low, aqua, 0.22, 0), ("top", top, aqua, 0.18, 0), ("pane", pane, "#101114", 0.12, 0), ("hinge", hinge, "#17181b", 0.3, 0), ("glass", glass, "#23262c", 0.07, 0),
-            ("frame", frame, "#101114", 0.25, 0), ("slide", slide, "#8f959b", 0.6, 0), ("keys", keys, "#15161a", 0.28, 0), ("bar", bar, "#17181b", 0.3, 0), ("shoulder", shoulder, "#101114", 0.25, 0)]
+    def power(p):
+        x, y, z = p
+        return rise(rect(x - 0.445, z - 0.262, 0.027, 0.027, 0.008), y, 0.05, 0.128, 0.004)
+    aqua, dark = "#147a98", "#0f5f78"
+    return [("low", low, aqua, 0.22, 0), ("top", top, aqua, 0.18, 0), ("pane", pane, "#101114", 0.12, 0), ("hinge", hinge, aqua, 0.24, 0), ("glass", glass, "#23262c", 0.07, 0),
+            ("frame", frame, dark, 0.25, 0), ("slide", slide, "#9a97a6", 0.5, 0), ("keys", keys, "#12708c", 0.26, 0), ("bar", bar, dark, 0.28, 0), ("power", power, "#12708c", 0.28, 0), ("shoulder", shoulder, "#101114", 0.25, 0)]
