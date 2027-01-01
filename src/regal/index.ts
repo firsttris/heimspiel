@@ -413,9 +413,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       high.fill(it.case.height < 1.7 ? it.case.height : LIT_HEIGHT, column(left), column(next - right < 0.2 ? next : right));
     }
     // Licht hat hier keine harten Kanten.
-    const reach = Math.max(1, Math.round((0.3 / width) * COLUMNS));
-    const data = map.image.data as Uint16Array;
-    for (let c = 0; c < COLUMNS; c++) {
+    const soft = (c: number, size: number) => {
+      const reach = Math.max(1, Math.round((size / width) * COLUMNS));
       let [many, sum, tall] = [0, 0, 0];
       for (let k = -reach; k <= reach; k++) {
         const at = clamp(c + k, 0, COLUMNS - 1);
@@ -424,9 +423,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         sum += weight * there[at];
         tall += weight * there[at] * high[at];
       }
-      const o = (r * COLUMNS + c) * 4;
-      data[o] = T.DataUtils.toHalfFloat(sum > 0.01 ? tall / sum : LIT_HEIGHT);
-      data[o + 1] = T.DataUtils.toHalfFloat(sum / many);
+      return { dense: sum / many, tall: sum > 0.01 ? tall / sum : LIT_HEIGHT };
+    };
+    const data = map.image.data as Uint16Array;
+    for (let c = 0; c < COLUMNS; c++) {
+      const near = soft(c, 0.3);
+      [near.tall, near.dense, there[c] * high[c], soft(c, 1.2).tall].forEach((x, k) => (data[(r * COLUMNS + c) * 4 + k] = T.DataUtils.toHalfFloat(x)));
     }
     map.needsUpdate = true;
   }
