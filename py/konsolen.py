@@ -8,6 +8,7 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import threading
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -199,8 +200,13 @@ class Konsolen:
         root = system["path"].replace("%ROMPATH%", self._settings["roms"])
         listing = os.path.join(self.esde, "gamelists", name, "gamelist.xml")
         meta, default = {}, None
-        if os.path.exists(listing):
-            xml = xml_root(listing)
+        try:
+            xml = xml_root(listing) if os.path.exists(listing) else None
+        except (OSError, ET.ParseError) as e:
+            # Halb geschrieben oder mit einem Zeichen, das dort nicht hingehört: Die Spiele heißen dann wie ihre Dateien, und die übrigen Konsolen bleiben da.
+            print(f"Spieleliste {name}: {e}", file=sys.stderr, flush=True)
+            xml = None
+        if xml is not None:
             default = xml.findtext("alternativeEmulator/label")
             for g in xml.iter("game"):
                 meta[os.path.normpath(g.findtext("path") or "")] = g
