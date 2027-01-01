@@ -117,8 +117,8 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   /** Aus der Vitrine geht es ohne Pause weiter. */
   const [arriving] = useState(() => !home && way.moving && !isStopped());
   const [hidden, setHidden] = useState(!arriving);
-  /** `in`: beim Blättern, alle Hüllen stecken. `taken`: mit A herausgeholt. Ohne Angabe steht sie von selbst draußen. */
-  const [grip, setGrip] = useState<"in" | "taken">();
+  /** `in`: alle Hüllen stecken, die gewählte ist nur angekippt. `taken`: mit A herausgeholt. */
+  const [grip, setGrip] = useState<"in" | "taken">("in");
   const [held, setHeld] = useState<Held>();
   const [text, setText] = useState<{ appid: number; info: Info }>();
   /** Immer aktuell, auch wenn Tastendrücke schneller kommen, als gezeichnet wird. */
@@ -192,7 +192,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       return regal.show(items, on, { stage, carry: inner ? "in" : "back" });
     }
     const fill = () => {
-      setGrip(undefined);
+      setGrip(inner ? "taken" : "in");
       regal.show(items, on, { stage, inside });
       setHidden(false);
     };
@@ -237,18 +237,18 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     return { small: covers, large: covers, ...shelfOf(a)!, name: a.display_name, id, group: groupOf(a) };
   };
 
-  const go = (i: number, down = false) => {
+  const go = (i: number) => {
     const { apps, inner } = now.current;
     const next = Math.max(0, Math.min((inner?.list ?? apps).length - 1, i));
     if (inner) place.at = next;
     else {
       // Am Ende des Regals bleibt alles, wie es ist.
-      if (down && next === at.current) return;
-      setGrip(down ? "in" : undefined);
+      if (next === at.current) return;
+      setGrip("in");
       at.current = next;
       if (apps[next]) onPick(apps[next].appid);
     }
-    regal?.choose(next, down);
+    regal?.choose(next);
   };
   // Neue Reihenfolge: Die Auswahl zieht mit.
   const lastIds = useRef(ids);
@@ -264,7 +264,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       at.current = i;
       if (!inner) {
         setGrip("in");
-        regal?.choose(i, true);
+        regal?.choose(i);
       }
     }
   }, [jump?.n]);
@@ -361,11 +361,11 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       } else if (at !== undefined) {
         if (by < 0 && about.screen) press(SCREEN);
       } else if (by) turnTo(Math.max(0, Math.min(inner.list[place.at].lines().length - 1, episode + by)));
-    } else if (button === GamepadButton.DIR_LEFT) go((inner ? place.at : at.current) - 1, true);
-    else if (button === GamepadButton.DIR_RIGHT) go((inner ? place.at : at.current) + 1, true);
+    } else if (button === GamepadButton.DIR_LEFT) go((inner ? place.at : at.current) - 1);
+    else if (button === GamepadButton.DIR_RIGHT) go((inner ? place.at : at.current) + 1);
     else if (button === GamepadButton.DIR_UP || button === GamepadButton.DIR_DOWN) {
       const next = inner ? undefined : regal?.beside(at.current, button === GamepadButton.DIR_UP ? -1 : 1);
-      if (next !== undefined) go(next, true);
+      if (next !== undefined) go(next);
       else if (!inner && onBoard?.(button === GamepadButton.DIR_UP ? -1 : 1)) void 0;
       else if (button === GamepadButton.DIR_UP && !inner && home) return onUp(e);
     } else return;

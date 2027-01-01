@@ -7,7 +7,7 @@ import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain, rear } from "./print";
 import { createDock, type Device } from "./dock";
 import { loadPhoto, loadShot } from "./geraet";
-import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, PROUDER, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
+import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, PROUDER, SLOPE, TIP, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
@@ -74,8 +74,6 @@ const REST_MS = 420;
 const COVERS_AT_ONCE = 6;
 /** So lange wartet das nächste Brett höchstens auf die Cover des vorigen. */
 const ROW_WAIT_MS = 1500;
-/** So lange nach einem Sprung auf ein anderes Brett kommt die Hülle heraus. */
-const HOP_MS = 320;
 /** Kommen die Schritte schneller, fährt man am Regal entlang: Dann rücken nur einfache Hüllen vor, und die echte kommt, sobald man steht. */
 const STRIDE_MS = 230;
 const MAX_PICTURES = 500;
@@ -1264,17 +1262,23 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     s.y += rows[it.row].y;
     return s;
   }
-  /** Der Weg einer Hülle: oben ankippen, herausgleiten, erst draußen drehen, zur Ruhe kommen. */
+  /**
+   * Der Weg einer Hülle: wie mit dem Finger oben ankippen, unten bleibt sie auf dem Brett stehen; dann herausgleiten,
+   * sich dabei aufrichten, erst draußen drehen, zur Ruhe kommen.
+   */
   function path(o: T.Object3D, it: Case3d, p: number, aim: number, rest: number, sway: number, n = 0, s = startOf(it)) {
-    // Wer schon vorsteht, muss nicht mehr gekippt werden.
-    const tilt = board ? 0 : (1 - n) * smooth(0, 0.11, p) * (1 - smooth(0.15, 0.44, p));
     const { out, turn, across } = board ? emerge(p) : { out: smoother(0.05, 0.8, p), turn: smoother(0.3, 1, p), across: smoother(PEEK, 0.96, p) };
+    const tip = TIP * Math.max(n, board ? 0 : 0.6 * smooth(0, 0.11, p)) * (1 - smooth(0.12, 0.5, p));
+    // Gedreht wird um die vordere untere Kante, auf der sie steht.
+    const [high, deep] = [it.tall / 2, it.case.depth / 2];
+    const rise = high * (Math.cos(tip) - 1) + deep * Math.sin(tip);
+    const lead = high * Math.sin(tip) + deep * (1 - Math.cos(tip));
     const from = s.z + PROUDER * n;
     const x = s.x + (aim - s.x) * across;
     const y = s.y + (rows[it.row].y + frame().lift - s.y) * out + (board ? 0 : 0.1 * Math.sin(Math.PI * out));
-    o.position.set(x, y - 0.02 * tilt + Math.sin(rest * 1.1) * 0.012 * sway, from + (pullOf(it) - from) * out + 0.075 * tilt);
+    o.position.set(x, y + rise + Math.sin(rest * 1.1) * 0.012 * sway, from + (pullOf(it) - from) * out + lead);
     o.rotation.set(
-      0.105 * tilt - 0.025 * out + Math.sin(rest * 0.8) * 0.012 * sway,
+      tip - 0.025 * out + Math.sin(rest * 0.8) * 0.012 * sway,
       it.yaw * (1 - out) + TURN * turn + Math.sin(rest * 0.62) * 0.05 * sway,
       it.lean * (1 - out) - 0.045 * Math.sin(Math.PI * turn),
     );
@@ -1726,7 +1730,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     Object.assign(take(selected), { goal: 0, near: 1 });
     wake();
   }
-  function choose(i: number, down = false) {
+  function choose(i: number) {
     if (returning) land();
     if (cabinet) {
       selected = clamp(i, 0, exhibits.length - 1);
@@ -1743,14 +1747,6 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (board) {
       view.clearTimeout(telling);
       telling = view.setTimeout(hang, TELL_MS);
-    }
-    if (!down) {
-      if (Math.abs(cam.y - goalY()) < PITCH / 2) return pull();
-      // Erst hinfahren: Wer gleich weiterspringt, lädt die großen Cover dazwischen gar nicht erst.
-      passing = false;
-      view.clearTimeout(settle);
-      settle = view.setTimeout(pull, HOP_MS);
-      return wake();
     }
     // Am Ende des Regals gibt es nichts mehr, woran man vorbeifahren könnte.
     if (held.some((h) => h.i === selected && h.goal === 1)) return;
@@ -1776,7 +1772,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     selected = clamp(at, 0, items.length - 1);
     Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
     for (const r of [0, 1, -1].map((d) => items[selected].row + d)) if (rows[r]) detail(mount(r), true);
-    choose(selected);
+    // Wie beim Blättern: Die erste kippt nur an, heraus kommt sie mit A.
+    Object.assign(finger, { at: selected, v: 0 });
+    nudge();
     learn();
     if (board) hang();
   }

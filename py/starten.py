@@ -37,10 +37,16 @@ print(f"Vorbereitet nach {time.monotonic() - awake:.2f} s", file=log, flush=True
 # Startet etwas zu schnell, wäre das Ladebild nur kurz aufgeblitzt.
 time.sleep(max(0, job.get("hold", 0) - (time.monotonic() - awake)))
 begin = time.time()
+helper = None
+if "lichii" in " ".join(job["argv"]).lower():  # zeigt sonst beim Laden erst sekundenlang seine Spieleliste
+    helper = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "verdecken.py"), "lichii"],
+                              stdout=log, stderr=log)
 try:
     code = subprocess.run(job["argv"], env={**os.environ, **job["env"]}, cwd=job["cwd"], stdout=log, stderr=log).returncode
     print("Ende mit", code, file=log)
 finally:
+    if helper:
+        helper.kill()
     try:
         with open(job["played"], encoding="utf-8") as f:
             played = json.load(f)
