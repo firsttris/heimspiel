@@ -229,11 +229,12 @@ def _word(title: str) -> str:
     return re.sub(r"[^a-z0-9äöüß]+", "", title.lower())
 
 
-def _once(titles: list[dict]) -> list[dict]:
-    """Jeden Titel nur einmal, auch wenn ihn beide Sender haben."""
+def _once(titles: list[dict], show: str = "") -> list[dict]:
+    """Jeden Titel nur einmal, auch wenn ihn beide Sender haben. `show`: Was nur wie die Sendung heißt, ist jeden Tag eine andere Ausgabe."""
     seen, out = set(), []
     for t in titles:
-        mine = {t["id"], (_word(t["title"]), t["season"], t["episode"], t["kind"])}
+        issue = show and not t["episode"] and _word(t["title"]) == _word(show)
+        mine = {t["id"], (_word(t["title"]), t["season"], t["episode"], t["kind"], datetime.fromtimestamp(t["date"], BERLIN).date() if issue else None)}
         if not mine & seen:
             seen |= mine
             out.append(t)
@@ -532,7 +533,7 @@ class Rubriken:
         now = time.time()
         # Manche Sendung zeigt auf ihrer eigenen Seite nur die neueste Ausgabe, auf der des Bereichs aber mehr.
         more = [e for page in list(self.pages.values()) for e in (page.get("parts") or {}).get(ref, [])]
-        episodes = _once([e for e in [*found["episodes"], *more] if not e["until"] or e["until"] > now])
+        episodes = _once([e for e in [*found["episodes"], *more] if not e["until"] or e["until"] > now], found["title"]["title"])
         # Jahreszahlen sind keine Staffeln, die man von vorn schaut.
         counted = [e for e in episodes if 0 < e["season"] < 1900 and e["episode"]]
         story = not found["endless"] and len(counted) * 2 > len(episodes)
