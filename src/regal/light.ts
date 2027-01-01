@@ -7,7 +7,7 @@ import { BOARD, FRAME, FRONT, GAP, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL
 const ROUND = "0.028";
 
 const COMMON = /* glsl */ `
-uniform float focus, dim, rowsN, HW;
+uniform float focus, dim, rowsN, HW, hall;
 uniform sampler2D ends, hd, hn, hr, fo;
 varying vec3 W; varying vec3 N; varying vec2 V;
 #define P ${PITCH.toFixed(3)}
@@ -23,7 +23,7 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 #define WB vec3(.97, 1., 1.06)
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück, am meisten das obere: Davor steht die Leiste. */
-float eye() { return mix(W.y > focus ? .34 : .58, 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
+float eye() { return mix(W.y > focus ? .34 : mix(.58, .86, hall), 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
 /* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht, z die Höhe der Hülle genau hier, w die Höhe ringsum. */
 vec4 around(float y, float x) {
   float r = -floor(y / P);
@@ -38,15 +38,62 @@ float lit(float h, float t) { return clamp((h < t ? h * CH / t : CH + (h - t) * 
 float lu() { return clamp((HW - abs(W.x)) / ${LIT_REACH.toFixed(1)}, .002, .998); }
 vec3 lh(sampler2D a, sampler2D b, float x, float h, vec2 s) { return mix(texture2D(a, vec2(x, clamp(h / H, 0., 1.))).rgb, texture2D(b, vec2(x, lit(h, s.x))).rgb, s.y) * WB; }
 vec3 lm(sampler2D a, sampler2D b, vec2 q, float m) { return mix(texture2D(a, q).rgb, texture2D(b, q).rgb, m) * WB; }
-/* Nussbaum aus dem Scan, dunkel geölt; seed: jedes Brett bekommt ein anderes Stück. */
-vec3 wood(vec2 p, float seed, out float ro, out vec2 nn) {
+float vn(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f *= f * (3. - 2. * f);
+  return mix(mix(hs(i), hs(i + vec2(1., 0.)), f.x), mix(hs(i + vec2(0., 1.)), hs(i + 1.), f.x), f.y);
+}
+/* Ein Ast je Stück, aber nicht in jedem: xy von der Mitte aus, z wie groß (0: keiner). */
+vec3 knot(vec2 p, float seed, vec2 span, float big) {
+  const float LONG = 4.6;
+  float i = floor(p.x / LONG);
+  vec2 k = vec2(i, seed * 1.37);
+  float size = big * mix(.6, 1.15, hs(k + 5.1)) * step(hs(k + 9.7), .36);
+  return vec3(p - vec2((i + mix(.3, .7, hs(k + 2.3))) * LONG, mix(span.x, span.y, mix(.25, .75, hs(k + 4.9)))), size);
+}
+/* Kleine Druckstelle: xy die Neigung am Rand, z wie tief. */
+vec3 dent(vec2 p, float seed, vec2 span) {
+  const float LONG = 3.7;
+  float i = floor(p.x / LONG);
+  vec2 k = vec2(i, seed * 2.11 + 40.);
+  vec2 d = (p - vec2((i + mix(.2, .8, hs(k))) * LONG, mix(span.x, span.y, hs(k + 3.)))) / vec2(mix(.03, .075, hs(k + 6.)), .017);
+  float g = exp(-dot(d, d)) * step(hs(k + 8.), .45);
+  return vec3(d * g, g);
+}
+/*
+ * Nussbaum aus dem Scan, dunkel geölt. p.x läuft mit der Faser; seed: jede Fläche bekommt ein anderes Stück,
+ * plank: alle Flächen eines Bretts haben denselben Ton; span: von wo bis wo die Fläche quer zur Faser reicht.
+ */
+vec3 wood(vec2 p, float seed, float plank, vec2 span, float big, out float ro, out vec2 nn) {
+  vec3 k = knot(p, seed, span, big), d = dent(p, seed, span);
+  /* Die Faser schwingt leicht und fließt um den Ast herum wie Wasser um einen Stein. */
+  vec2 e = k.xy * vec2(.55, 1.);
+  float rr = dot(e, e), s2 = k.z * k.z, r = sqrt(rr) / max(k.z, 1e-4);
+  vec2 b = e / max(k.z, 1e-4);
+  /* Kein Ast ist rund. */
+  r += k.z > 0. ? (vn(b * 1.3 + seed * 7.) - .5) * .55 * min(r, 1.) + (vn(b * 4. + seed) - .5) * .10 : 0.;
+  float ast = k.z > 0. ? smoothstep(1.12, .74, r) : 0.;
+  float flow = k.z > 0. ? s2 / max(rr, s2) * smoothstep(1.3, .5, abs(k.x)) : 0.;
+  p.y += (vn(vec2(p.x * .38, seed * 3.1)) - .5) * .30 + (vn(vec2(p.x * 1.1, p.y * 1.3 + seed)) - .5) * .09 - k.y * flow;
   vec2 q = p / 7.5 + vec2(hs(vec2(seed, 3.)), hs(vec2(seed, 7.)));
   vec3 c = texture2D(hd, q).rgb;
   float l = dot(c, vec3(.3, .59, .11)) / .286;
   c *= pow(max(l, .05), 1.7) * (.86 + .67 * texture2D(hd, q * .31 + .37).g);
-  ro = clamp(texture2D(hr, q).r * .75, .22, .8);
+  /* Breite dunklere Jahresringe, die der Scan nicht hat */
+  c *= mix(1.10, .74, smoothstep(.45, .85, vn(vec2(p.x * .10 + seed, p.y * 6.5))));
+  ro = clamp(texture2D(hr, q).r * .75 + (vn(p * vec2(.9, 2.6) + seed) - .5) * .30, .22, .85);
   nn = (texture2D(hn, q).xy * 2. - 1.) * .9;
   c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, .82);
+  /* Um den Ast wird das Holz dunkler, innen liegen Ringe um einen fast schwarzen Kern. */
+  c *= 1. - .42 * (k.z > 0. ? exp(-max(r - 1., 0.) * 1.5) : 0.) * (1. - ast);
+  float ring = mix(.5, .5 + .5 * sin(r * 27. + 5. * vn(b * 2.2 + 9.)), .25 + .6 * vn(b * 3. + 21.)) + (vn(b * vec2(9., 14.)) - .5) * .5;
+  c = mix(c, c * vec3(.62, .50, .42) * (.74 + .36 * ring) * mix(.38, 1., smoothstep(.0, .55, r + (vn(b * 5. + 3.) - .5) * .3)) * (1. - .38 * smoothstep(.30, .0, abs(r - .90)) * vn(b * 1.7 + 13.) * 1.5), ast);
+  ro = mix(ro, .34, ast * .7);
+  /* Kein Brett hat genau den Ton des anderen. */
+  float t = hs(vec2(plank, 17.)), u = hs(vec2(plank, 29.));
+  c *= mix(.84, 1.18, t) * mix(vec3(1.06, .97, .90), vec3(.97, 1.01, 1.06), u);
+  nn += d.xy * 1.5;
+  c *= 1. - .38 * d.z;
   return c * vec3(.47, .385, .345);
 }
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; return a2 / (3.1416 * d * d); }
@@ -114,7 +161,7 @@ void main() {
   vec2 q = W.xy * .17 + .31;
   float spots = dot(texture2D(pd, q).rgb, vec3(.333)) / .376;
   vec3 n = texture2D(pn, q).xyz * 2. - 1.;
-  vec3 c = vec3(.070, .067, .066) * mix(1., spots, .8);
+  vec3 c = vec3(.070, .067, .066) * mix(1., spots, .8) * (1. + .9 * hall);
   vec3 L = lh(leer_wall, voll_wall, lu(), h, behind(W.y, W.x)) * vec3(.86, 1., 1.24);
   L = L / (1. + .12 * L) * max(1. + n.y * (1.1 + 1.9 * smoothstep(1.4, .1, H - h)) + n.x * .25, .25);
   show(c * L * EX * eye());
@@ -125,7 +172,9 @@ uniform sampler2D leer_side, voll_side, leer_post;
 void main() {
   float h = mod(W.y, P), ro;
   vec2 nn;
-  vec3 w = wood(vec2(W.y, W.z + W.x), floor(W.x) + 5., ro, nn);
+  float s = sign(W.x);
+  bool face = N.z > .5;
+  vec3 w = wood(vec2(W.y, face ? W.x : W.z), s * 2. + (face ? 5. : 9.), s + 60., face ? vec2(s * HW, s * (HW + FR)) : vec2(ZF - ZD, ZF), face ? .062 : .12, ro, nn);
   float x = clamp((abs(W.x) - HW) / FR, 0., 1.);
   vec3 L = texture2D(leer_post, vec2(1. - x, fract((W.y + BO) / P))).rgb * WB * (1. + nn.x * .5);
   if (abs(N.z) < .5) {
@@ -151,18 +200,20 @@ void main() {
   vec2 nn;
   vec3 c;
   if (N.y > .5) {
-    vec3 w = wood(W.xz, seed + 20., ro, nn);
+    vec3 w = wood(W.xz, seed + 20., seed, vec2(ZF - .9, ZF), .10, ro, nn);
     vec3 L = lm(leer_top, voll_top, vec2(lu(), z), m) * (1. + nn.y * .4);
     c = w * L * EX + strip(normalize(vec3(nn.x * .6, 1., -nn.y * .6)), ro * .72, W.y) * (1. - m * smoothstep(.06, -.04, W.z));
   } else if (N.y < -.5) {
-    vec3 w = wood(W.xz, seed + 30., ro, nn);
+    vec3 w = wood(W.xz, seed + 30., seed, vec2(ZF - ZD, ZF), .11, ro, nn);
     c = w * min(lm(leer_under, voll_under, vec2(lu(), 1. - z), m), vec3(1.6)) * EX;
     /* Die beiden Leuchtbänder in der Unterseite */
     float front = smoothstep(ZF - .32, ZF - .30, W.z) * smoothstep(ZF - .18, ZF - .20, W.z), rear = smoothstep(ZF - ZD + .11, ZF - ZD + .13, W.z) * smoothstep(ZF - ZD + .21, ZF - ZD + .19, W.z);
     c = mix(c, vec3(1., .86, .68) * 3.2, max(front, rear) * smoothstep(.02, .06, HW - abs(W.x)));
   } else {
-    vec3 w = wood(vec2(W.x, W.y + W.z), seed + 40., ro, nn);
-    float e = smoothstep(.86, .95, V.y), u = smoothstep(.12, .03, V.y);
+    vec3 w = wood(vec2(W.x, V.y * BO), seed + 40., seed, vec2(0., BO), .066, ro, nn);
+    /* Die Kante ist von Hand gebrochen und vom Anfassen etwas ungleich. */
+    float y = V.y + (vn(vec2(W.x * 1.7, seed)) - .5) * .05 + (vn(vec2(W.x * 9., seed + 4.)) - .5) * .022;
+    float e = smoothstep(.86, .95, y), u = smoothstep(.12, .03, y);
     vec3 L = texture2D(leer_edge, vec2(lu(), V.y)).rgb * WB * (1. + nn.y * .5);
     /* Oben ist die Kante gerundet und fängt Licht aus dem Fach darüber, unten läuft sie ins Dunkle. */
     L = mix(L, lm(leer_top, voll_top, vec2(lu(), .01), m) * .55 + L * .9, e) * (1. - .45 * u) * (1. - .35 * smoothstep(.975, 1., V.y));
@@ -324,7 +375,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
   ]);
   const uniforms: Uniforms = {
-    focus: { value: 0 }, dim: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, ends: { value: null },
+    focus: { value: 0 }, dim: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, ends: { value: null },
     hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
     pd: { value: tiled(plaster, true) }, pn: { value: tiled(bumps) },
   };
