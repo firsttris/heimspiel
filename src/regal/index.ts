@@ -7,7 +7,7 @@ import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
 import { createDock, type Device } from "./dock";
 import { loadPhoto, loadShot } from "./geraet";
-import { BOARD, CLEAR, COLUMNS, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
+import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
@@ -20,6 +20,8 @@ import { CABINET_VIEW, type Cabinet, createCabinet, grainMap, plastic as plastic
 const PHOTOS = new Set(["dvd", "bluray", "uhd", "pc"]);
 /** Konsolen, von denen es ein Foto aus tools/regal/konsolenfoto.py gibt. */
 const SHOTS = new Set("n64 snes genesis mastersystem sega32x gb gbc gba gamegear dos nes psx saturn dreamcast gc segacd ps2 3do wii wiiu ps3 psp switch switch2 nds n3ds".split(" "));
+/** So weit reicht die Zimmerwand neben dem Regal. */
+const ROOM = 9;
 const framing = (view: number, rest: { high: number; middle: number; lift: number; follow: number; rim: number; spinePx: number }) => ({ ...rest, view, distance: view / SLOPE });
 /** Vor dem ganzen Schrank oder nah vor einem einzelnen Brett. */
 const FAR = framing(6.1, { high: 1.75, middle: 1.06, lift: 1.66, follow: 0.1, rim: 1.15, spinePx: 300 });
@@ -457,10 +459,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     shelf.add(wall);
     for (const s of [-1, 1]) {
       const side = new T.Mesh(box, light.side);
-      side.scale.set(0.14, top - low, FRONT - WALL + 0.06);
-      side.position.set(s * (width / 2 + 0.07), (top + low) / 2, (FRONT + WALL) / 2 + 0.03);
+      side.scale.set(FRAME, top - low, FRONT - WALL + PROUD);
+      side.position.set((s * (width + FRAME)) / 2, (top + low) / 2, (FRONT + WALL + PROUD) / 2);
       side.renderOrder = 3.5;
-      shelf.add(side);
+      // Daneben geht das Zimmer weiter.
+      const room = new T.Mesh(plane, light.room);
+      room.scale.set(ROOM, top - low, 1);
+      room.position.set(s * (width / 2 + FRAME + GAP + ROOM / 2), (top + low) / 2, FRONT);
+      room.renderOrder = 3.5;
+      shelf.add(side, room);
     }
     const boards = new T.InstancedMesh(box, light.board, count + 5);
     for (let r = 0; r < boards.count; r++) boards.setMatrixAt(r, place4.makeScale(width, BOARD, FRONT - WALL).setPosition(0, -(r - 2) * PITCH - BOARD / 2, (FRONT + WALL) / 2));
