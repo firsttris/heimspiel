@@ -13,21 +13,33 @@ import sys
 import textwrap
 import time
 
-from film import ACCENT, APP, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
+from film import ACCENT, APP, FONT, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
 from logos import Logos
 
 GUIDE_ROWS = 7
+GUIDE_MIDDLE = 3
 SLOT_S = 1800
 # So viel Programm steht nebeneinander, und so weit reicht der Auftrag.
-SPAN_S = 4 * SLOT_S
+SPAN_S = 6 * SLOT_S
 AHEAD_S = 6 * 3600
 VOL_STEP = 5
 AUTO_SKIP_S = 1.5
 MAX_AUTO_SKIPS = 5
 # mpvs eigene Kennung, für Sender ohne besondere.
 USER_AGENT = "libmpv"
-# Kacheln der Senderlogos: im Banner und in der Programmübersicht.
-BIG, SMALL = (230, 138), (100, 60)
+# Kacheln der Senderlogos: im Banner, in der gewählten Zeile der Übersicht, in den übrigen und bei den Nachbarn im Banner.
+BIG, CHOSEN, SMALL = (270, 162), (166, 100), (66, 40)
+# Bilder zu den Sendungen: in der gewählten Zeile und das der nächsten im Banner.
+STILL, CARD = (290, 150), (360, 203)
+# So breit ist die gewählte Sendung mindestens, auch wenn sie nur kurz dauert.
+WIDE = 620
+ROW, TALL = 54, 170
+# Name und Farbe (BGR) je Art; dieselben wie GENRES in src/tv.ts.
+GENRES = {
+    "film": ("Film", "FF8BA9"), "series": ("Serie", "FFA25A"), "doc": ("Doku", "B4C32F"), "news": ("Nachrichten", "C2B09F"),
+    "kids": ("Kinder", "3ED2FF"), "music": ("Musik", "D06BE9"), "sport": ("Sport", "7AD34F"), "show": ("Unterhaltung", "5C9DFF"),
+}
+GOLD, WHITE, GROUND = "4DC9FF", "F4F1EE", "0A0808"
 
 
 def hhmm(ts: int) -> str:
@@ -36,6 +48,72 @@ def hhmm(ts: int) -> str:
 
 def shorten(words: str, limit: int) -> str:
     return words if len(words) <= limit else words[: limit - 1] + "…"
+
+
+def width(words: str, size: float) -> float:
+    """Ungefähre Breite in Zeichenpunkten; mpv verrät sie nicht."""
+    ems = sum(0.3 if c in " .,:;'|!ijlIftr()-·" else 0.93 if c in "mwMW—…@%" else 0.7 if c.isupper() else 0.58 for c in words)
+    return ems * size * 0.92
+
+
+def fit(words: str, size: float, space: float) -> str:
+    """Kürzt auf den vorhandenen Platz; leer, wenn kaum etwas übrig bliebe."""
+    if width(words, size) <= space:
+        return words
+    while words and width(words + "…", size) > space:
+        words = words[:-1]
+    return words.rstrip() + "…" if len(words) > 2 else ""
+
+
+def remaining(seconds: float) -> str:
+    minutes = max(1, round(seconds / 60))
+    hours, rest = divmod(minutes, 60)
+    return f"noch {minutes} Min." if not hours else f"noch {hours} Std. {rest} Min." if rest else f"noch {hours} Std."
+
+
+def ink(color: str, words: str) -> str:
+    return f"{{\\1c&H{color}&}}{clean(words)}"
+
+
+def tags(show: dict | None) -> list[str]:
+    """Art und Note, farbig."""
+    genre, rating = GENRES.get((show or {}).get("genre") or ""), (show or {}).get("rating")
+    return [*([ink(genre[1], genre[0])] if genre else []), *([ink(GOLD, "★ " + f"{rating:.1f}".replace(".", ","))] if rating else [])]
+
+
+def joined(parts: list[str], color: str = MUTED) -> str:
+    return ink(color, "   ·   ").join(filter(None, parts))
+
+
+def fade(top: int, bottom: int, steps: list[tuple[float, float]]) -> list[str]:
+    """Verlauf über die ganze Breite; `steps`: Stelle von 0 bis 1 und Deckkraft dort. mpv kennt nur Flächen, darum viele schmale."""
+    out, high = [], 12
+    for y in range(top, bottom, high):
+        at = (y - top) / (bottom - top)
+        (a, x), (b, z) = next(((p, q) for p, q in zip(steps, steps[1:]) if at <= q[0]), (steps[-2], steps[-1]))
+        out.append(box(0, y, 1920, min(bottom, y + high), GROUND, f"{round(255 * (1 - (x + (z - x) * (at - a) / (b - a)))):02X}"))
+    return out
+
+
+def frame(x0: float, y0: float, x1: float, y1: float, color: str, alpha: str, edge: int = 0, round_by: int = 10) -> str:
+    """Abgerundete Fläche, mit `edge` orange umrandet."""
+    r = min(round_by, (x1 - x0) / 2, (y1 - y0) / 2)
+    k = r * 0.45
+    shape = (
+        f"m {x0 + r:.0f} {y0:.0f} l {x1 - r:.0f} {y0:.0f} b {x1 - k:.0f} {y0:.0f} {x1:.0f} {y0 + k:.0f} {x1:.0f} {y0 + r:.0f} "
+        f"l {x1:.0f} {y1 - r:.0f} b {x1:.0f} {y1 - k:.0f} {x1 - k:.0f} {y1:.0f} {x1 - r:.0f} {y1:.0f} "
+        f"l {x0 + r:.0f} {y1:.0f} b {x0 + k:.0f} {y1:.0f} {x0:.0f} {y1 - k:.0f} {x0:.0f} {y1 - r:.0f} l {x0:.0f} {y0 + r:.0f} b {x0:.0f} {y0 + k:.0f} {x0 + k:.0f} {y0:.0f} {x0 + r:.0f} {y0:.0f}"
+    )
+    return f"{{\\an7\\pos(0,0)\\bord{edge}\\3c&H{ACCENT}&\\shad0\\1c&H{color}&\\1a&H{alpha}&\\p1}}{shape}{{\\p0}}"
+
+
+def bold(x: float, y: float, align: int, size: int, words: str, color: str = WHITE) -> str:
+    return line(x, y, align, size, "{\\b1}" + words, color)
+
+
+def keys(*pairs: tuple[str, str]) -> str:
+    """Tastenhilfe unten rechts."""
+    return line(1860, 1058, 3, 25, ink(MUTED, "      ").join("{\\b700}" + ink(WHITE, key) + "{\\b0}" + ink(MUTED, "  " + words) for key, words in pairs))
 
 
 def now_next(channel: dict) -> tuple[dict | None, dict | None]:
@@ -276,15 +354,27 @@ class LivePlayer:
             return wide, []
         return wide, [box(x, y, x + wide, y + size[1], "FFFFFF", "D8"), line(x + wide / 2, round(y + size[1] * 0.68), 2, round(size[1] * 0.45), clean(channel["name"][:3].strip()))]
 
+    def picture(self, slot: int, show: dict | None, right: float, y: float, size: tuple[int, int], kind: str) -> float:
+        """Bild zur Sendung, rechtsbündig. Gibt zurück, wie breit es ist; ohne Bild 0."""
+        sx, sy = self.screen()
+        width, height = round(size[0] * sy), round(size[1] * sy)
+        path = self.logos.get((show or {}).get("icon") or "", width, height, kind) if self.logos else None
+        if not path:
+            return 0
+        self.wanted[slot] = (round(right * sx) - width, round(y * sy), path, width, height)
+        return width / sx
+
     def prepare(self):
         """Holt die Logos der Nachbarn, damit sie beim Umschalten und Blättern schon da sind."""
         if not self.logos:
             return
         _, sy = self.screen()
-        middle, size, reach = (self.cursor, SMALL, 2 * GUIDE_ROWS) if self.menu else (self.index, BIG, 3)
+        sizes, reach = ((SMALL, CHOSEN), GUIDE_ROWS) if self.menu else ((SMALL, BIG), 3)
+        middle = self.cursor if self.menu else self.index
         for step in range(min(reach, len(self.channels) // 2), 0, -1):
             for at in (middle - step, middle + step):
-                self.logos.get(self.channels[at % len(self.channels)].get("logo") or "", round(size[0] * sy), round(size[1] * sy))
+                for size in sizes:
+                    self.logos.get(self.channels[at % len(self.channels)].get("logo") or "", round(size[0] * sy), round(size[1] * sy))
 
     def place(self):
         for slot in [n for n in self.shown if n not in self.wanted]:
@@ -306,86 +396,135 @@ class LivePlayer:
             self.send("osd-overlay", 1, "ass-events" if text else "none", text, 1920, 1080)
         self.place()
 
+    def corner(self, words: str) -> list[str]:
+        """Oben rechts: was läuft und wie spät es ist."""
+        # Auf dunklem Grund, weil viele Sender ihr Logo genau dort haben.
+        return [frame(1860 - 172 - width(words, 32), 40, 1860, 100, "0D0B0B", "20", 0, 30),
+                bold(1834, 84, 3, 32, ink("3651FF", "●  ") + ink(WHITE, f"{words}      {time.strftime('%H:%M')}"))]
+
     def bar(self) -> str:
-        """Live-Banner unten mit Sender, laufender Sendung, Fortschritt und Tasten."""
+        """Einblendung unten: Sender, laufende Sendung, was danach kommt und was auf den Nachbarsendern läuft."""
         ch = self.current
-        left, width = 80, 1760
-        now_ts = int(time.time())
+        left, now = 60, time.time()
         cur, nxt = now_next(ch)
-
-        status_right = self.error or self.note or ("Pause" if self.state["pause"] else f"● LIVE   {time.strftime('%H:%M')}")
-        status_color = "4B5EFF" if self.error else ACCENT
-        heading = f"{self.index + 1}  ·  {ch['name']}"
-        wide, tile = self.logo(0, ch, left, 806, BIG)
-        left, width = left + wide + 36, width - wide - 36
-        out = [
-            box(0, 770, 1920, 1080, "0D0B0B", "45"),
-            *tile,
-            line(left, 855, 1, 46, clean(shorten(heading, 42))),
-            line(left + width, 855, 3, 30, clean(status_right), status_color),
-        ]
-
+        out = [*fade(470, 1080, [(0, 0), (0.5, 0.72), (1, 0.95)]), *self.corner("Pause" if self.state["pause"] else "LIVE")]
+        wide, drawn = self.logo(0, ch, left, 742, BIG)
+        out += drawn
+        x, right = left + wide + 44, 1400
+        note = ink("4B5EFF", self.error) if self.error else ink(ACCENT, self.note) if self.note else ""
+        over = joined([ink(WHITE, f"{self.index + 1}   {fit(ch['name'], 30, 600)}"), *tags(cur)])
+        out.append(bold(x, 768, 1, 30, over))
         if cur:
-            span = max(1, cur["stop"] - cur["start"])
-            ratio = max(0.0, min(1.0, (now_ts - cur["start"]) / span))
-            y = 928
-            out.append(line(left, 908, 1, 30, clean(shorten(cur["title"], 60))))
-            out.append(line(left + width, 908, 3, 28, f"{hhmm(cur['start'])} – {hhmm(cur['stop'])}", MUTED))
-            out.append(box(left, y, left + width, y + 8, "FFFFFF", "B0"))
-            out.append(box(left, y, left + width * ratio, y + 8, ACCENT, "00"))
-            if nxt:
-                out.append(line(left, 985, 1, 26, clean(f"Danach:  {shorten(nxt['title'], 56)}  ({hhmm(nxt['start'])})"), MUTED))
+            done = max(0.0, min(1.0, (now - cur["start"]) / max(1, cur["stop"] - cur["start"])))
+            out.append(bold(x, 838, 1, 62, clean(fit(cur["title"], 62, right - x))))
+            out += [line(x, 888, 1, 31, hhmm(cur["start"])), line(right, 888, 3, 31, hhmm(cur["stop"]))]
+            x0, x1 = x + 96, right - 96
+            out += [frame(x0, 872, x1, 880, "FFFFFF", "B0", 0, 4), frame(x0, 872, x0 + max(8, (x1 - x0) * done), 880, ACCENT, "00", 0, 4)]
+            out.append(line(x, 934, 1, 31, note or ink("548FFF", remaining(cur["stop"] - now))))
         else:
-            sub = "  ·  ".join(filter(None, (ch.get("group"), ch.get("badge"))))
-            out.append(line(left, 920, 1, 28, clean(sub), MUTED))
-
-        out.append(line(960, 1048, 2, 25, "L1 R1 / ▲ ▼  Sender      Y  Programm      A  Pause      X  Ton      L2 R2  Lautstärke      B  Beenden", MUTED))
+            out.append(bold(x, 838, 1, 62, clean(fit(ch["name"], 62, right - x))))
+            out.append(line(x, 888, 1, 31, note or ink(MUTED, "  ·  ".join(filter(None, (ch.get("group"), ch.get("badge")))))))
+        if nxt:
+            shown = self.picture(1, nxt, 1860, 722, CARD, "karte")
+            edge = 1860 - CARD[0]
+            out.append(bold(edge, 708, 1, 27, ink(MUTED, f"Danach um {hhmm(nxt['start'])}")))
+            for i, words in enumerate(textwrap.wrap(nxt["title"], 25, max_lines=2, placeholder=" …")):
+                out.append(bold(edge, (960 if shown else 746) + 34 * i, 1, 29, clean(words)))
+        if len(self.channels) > 2:
+            for slot, step, y, arrow in ((2, 1, 680, "▲"), (3, -1, 950, "▼")):
+                other = self.channels[(self.index + step) % len(self.channels)]
+                show, _ = now_next(other)
+                w, drawn = self.logo(slot, other, left + 40, y, SMALL)
+                out += [*drawn, line(left, y + 32, 1, 26, arrow, ACCENT), line(left + 56 + w, y + 32, 1, 28, clean(fit(show["title"] if show else other["name"], 28, 600)), "D8DDE0")]
+        out.append(keys(("▲ ▼", "Sender"), ("Y", "Programm"), ("A", "Pause"), ("X", "Ton"), ("L2 R2", "Lautstärke"), ("B", "Beenden")))
         return "\n".join(out)
 
     def panel(self) -> str:
-        """Programmübersicht über dem laufenden Bild, aufgebaut wie die auf der Startseite."""
-        left, right, names, top, row = 70, 1850, 390, 468, 74
+        """Programmübersicht über dem laufenden Bild, aufgebaut wie die auf der Startseite. Oben bleibt das Bild frei."""
+        left, right, names, top = 60, 1860, 290, 500
         grid = left + names
         scale = (right - grid) / SPAN_S
         now = time.time()
         at, show = self.chosen()
-        start = now - now % SLOT_S
+        start = now - 600 - (now - 600) % SLOT_S
         if at >= start + SPAN_S - SLOT_S:
             start = at - at % SLOT_S - SLOT_S
         end = start + SPAN_S
-        first = max(0, min(self.cursor - GUIDE_ROWS // 2 + 1, len(self.channels) - GUIDE_ROWS))
-        here = self.channels[self.cursor]
-        out = [
-            box(0, 190, 1920, 1080, "0D0B0B", "14"),
-            line(left, 272, 1, 54, clean(shorten(show["title"] if show else here["name"], 60))),
-            line(right, 272, 3, 30, f"{self.cursor + 1} / {len(self.channels)}", MUTED),
-            line(left, 320, 1, 33, clean("  ·  ".join(filter(None, (here["name"], f"{hhmm(show['start'])} – {hhmm(show['stop'])}" if show else "Kein Programm gemeldet")))), ACCENT),
-        ]
-        for i, words in enumerate(textwrap.wrap((show or {}).get("desc", ""), 105)[:2]):
-            out.append(line(left, 364 + 38 * i, 1, 31, clean(words), MUTED))
+        first = max(0, min(self.cursor - GUIDE_MIDDLE, len(self.channels) - GUIDE_ROWS))
+        shown = self.channels[first : first + GUIDE_ROWS]
+        bottom = top + ROW * (len(shown) - 1) + TALL
+        place = lambda t: grid + (max(start, min(end, t)) - start) * scale
+        out = [*fade(190, 1080, [(0, 0), (0.33, 0.86), (0.5, 0.93), (1, 0.97)]), *self.corner(f"Du schaust {shorten(self.current['name'], 30)}")]
         for i in range(SPAN_S // SLOT_S):
-            out.append(line(grid + i * SLOT_S * scale + 10, top - 12, 1, 27, hhmm(int(start + i * SLOT_S)), MUTED))
-        for i, ch in enumerate(self.channels[first : first + GUIDE_ROWS]):
-            idx, y = first + i, top + row * i
-            wide, tile = self.logo(1 + i, ch, left, y + 7, SMALL)
-            out += tile
-            out.append(line(left + wide + 16, y + 48, 1, 31, clean(("▶ " if idx == self.index else "") + shorten(ch["name"], 18)), "F4F1EE" if idx in (self.cursor, self.index) else MUTED))
+            t = start + i * SLOT_S
+            # Neben der Uhrzeit wäre kein Platz.
+            if abs(t + 300 - now) > 660:
+                out.append(bold(place(t) + 4, top - 12, 1, 26, ink(MUTED, hhmm(int(t)))))
+        y, slot, chosen = top, 1, []
+        for i, ch in enumerate(shown):
+            idx = first + i
+            big = idx == self.cursor
             shows = [p for p in ch.get("programme") or [] if p["stop"] > start and p["start"] < end]
-            if idx == self.cursor and not show:
-                x = grid + (at - at % SLOT_S - start) * scale
-                out.append(box(max(grid, x), y + 3, min(right, x + SLOT_S * scale) - 5, y + row - 3, ACCENT, "00"))
-            for p in shows:
-                x0, x1 = grid + max(0, p["start"] - start) * scale, grid + min(SPAN_S, p["stop"] - start) * scale - 5
-                on = idx == self.cursor and p is show
-                out.append(box(x0, y + 3, x1, y + row - 3, ACCENT if on else "FFFFFF", "00" if on else "D8" if p["start"] <= now else "E8"))
-                room = int((x1 - x0 - 24) / 15)
-                if room > 3:
-                    out.append(line(x0 + 12, y + 48, 1, 31, clean(shorten(p["title"], room))))
-        if start <= now:
-            x = grid + (now - start) * scale
-            out.append(box(x, top - 6, x + 3, top + row * min(GUIDE_ROWS, len(self.channels)), ACCENT, "00"))
-        out.append(line(960, 1050, 2, 29, "▲ ▼  Sender      ◀ ▶  Zeit      L2 R2  blättern      A  umschalten      B  schließen", MUTED))
+            if big:
+                wide, drawn = self.logo(0, ch, left, y + 28, CHOSEN)
+                out += [*drawn, bold(left, y + 158, 1, 25, clean(fit(ch["name"], 25, names - 10)))]
+                chosen = self.chosen_row(shows, show, at, y + 6, y + TALL - 8, place, start, end, now)
+            else:
+                wide, drawn = self.logo(slot, ch, left, y + 7, SMALL)
+                slot += 1
+                out += [*drawn, bold(left + wide + 14, y + 37, 1, 26, clean(fit(ch["name"], 26, names - wide - 26)), ACCENT if idx == self.index else "D2CCC7")]
+                for p in shows:
+                    x0, x1 = place(p["start"]), place(p["stop"]) - 6
+                    if x1 - x0 < 6:
+                        continue
+                    live = p["start"] <= now < p["stop"]
+                    out.append(frame(x0, y + 3, x1, y + ROW - 3, "FFFFFF", "D6" if live else "E6"))
+                    out.append(box(x0, y + 5, x0 + 5, y + ROW - 5, GENRES.get(p.get("genre") or "", ("", "8A8A8A"))[1], "00"))
+                    rating = tags({"rating": p.get("rating")}) if x1 - x0 > 320 else []
+                    out.append(line(x0 + 18, y + 37, 1, 27, clean(fit(p["title"], 27, x1 - x0 - 30 - (90 if rating else 0)))))
+                    if rating:
+                        out.append(bold(x1 - 12, y + 37, 3, 25, rating[0]))
+            y += TALL if big else ROW
+        if start <= now < end:
+            x = place(now)
+            out += [box(x - 1, top - 6, x + 2, bottom, ACCENT, "00"), frame(x - 44, top - 42, x + 44, top - 8, ACCENT, "00", 0, 17), f"{{\\an5\\pos({x:.0f},{top - 25})\\fn{FONT}\\fs30\\b1\\bord0\\shad0\\1c&H000814&}}{hhmm(int(now))}"]
+        out += chosen
+        out.append(keys(("A", "Umschalten"), ("◀ ▶", "Zeit"), ("L2 R2", "Blättern"), ("B", "Schließen")))
         return "\n".join(out)
+
+    def chosen_row(self, shows: list[dict], show: dict | None, at: float, y0: float, y1: float, place, start: float, end: float, now: float) -> list[str]:
+        """Die große Zeile mit Bildern. Die gewählte Sendung liegt über ihren Nachbarn und hat immer genug Platz für ihren Text."""
+        begin = show["start"] if show else at - at % SLOT_S
+        x0, x1 = place(begin), place(show["stop"] if show else begin + SLOT_S) - 6
+        x1 = max(x1, x0 + WIDE)
+        if x1 > place(end):
+            x0, x1 = max(place(start), min(x0, place(end) - WIDE)), place(end)
+        out = []
+        for n, p in enumerate(shows):
+            a, b = place(p["start"]), place(p["stop"]) - 6
+            if p is show or b - a < 6:
+                continue
+            # Was die gewählte verdeckt, fällt weg.
+            a, b = (a, min(b, x0 - 6)) if a < x0 else (max(a, x1 + 6), b)
+            if b - a < 30:
+                continue
+            out.append(frame(a, y0, b, y1, "2A2526", "18", 0, 16))
+            wide = self.picture(20 + n, p, b, y0 + 1, STILL, "zeile") if b - a >= STILL[0] + 130 else 0
+            words = fit(p["title"], 28, b - a - 36 - wide * 0.72)
+            if words:
+                out += [bold(a + 20, y1 - 48, 1, 28, ink("B4B0AE", words)), line(a + 20, y1 - 16, 1, 25, joined([ink(MUTED, hhmm(p["start"])), *(tags({"rating": p.get("rating")}) if b - a > 240 else [])]))]
+        out.append(frame(x0, y0, x1, y1, "1E1A1B", "00", 4, 16))
+        wide = self.picture(19, show, x1 - 1, y0 + 1, STILL, "zeile")
+        space = x1 - x0 - 44 - wide * 0.8
+        title = show["title"] if show else "Kein Programm gemeldet"
+        size = next((n for n in (38, 34, 30) if width(title, n) <= space), 30)
+        out.append(bold(x0 + 22, y0 + 46, 1, size, clean(fit(title, size, space))))
+        if show:
+            live = show["start"] <= now < show["stop"]
+            out.append(line(x0 + 22, y0 + 81, 1, 27, joined([ink(WHITE, f"{hhmm(show['start'])} – {hhmm(show['stop'])}"), *tags(show), ink("548FFF", remaining(show["stop"] - now)) if live and space > 560 else ""])))
+            for i, words in enumerate(textwrap.wrap(show.get("desc") or "", max(20, int(space / 11.6)), max_lines=2, placeholder=" …")):
+                out.append(line(x0 + 22, y0 + 114 + 29 * i, 1, 25, clean(words), "D0CCCA"))
+        return out
 
     def save(self):
         if not self.job.get("result") or not self.channels:

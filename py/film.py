@@ -79,8 +79,12 @@ def box(x0: float, y0: float, x1: float, y1: float, color: str, alpha: str) -> s
     return f"{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H{color}&\\1a&H{alpha}&\\p1}}m {x0:.0f} {y0:.0f} l {x1:.0f} {y0:.0f} {x1:.0f} {y1:.0f} {x0:.0f} {y1:.0f}{{\\p0}}"
 
 
+# Steams eigene Schrift liegt nicht auf dem Gerät; diese kommt ihr am nächsten. Bei gleicher Angabe fällt sie kleiner aus.
+FONT, FONT_SCALE = "Noto Sans", 1.17
+
+
 def line(x: float, y: float, align: int, size: int, words: str, color: str = "F4F1EE") -> str:
-    return f"{{\\an{align}\\pos({x:.0f},{y})\\fs{size}\\bord1.5\\3c&H000000&\\shad0\\1c&H{color}&}}{words}"
+    return f"{{\\an{align}\\pos({x:.0f},{y})\\fn{FONT}\\fs{size * FONT_SCALE:.0f}\\bord1.5\\3c&H000000&\\shad0\\1c&H{color}&}}{words}"
 
 
 def clean(words: str) -> str:

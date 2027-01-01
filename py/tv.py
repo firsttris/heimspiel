@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 
 from ablage import read as _read, write
 from konsolen import Fehler
+from noten import Noten
 
 TIMEOUT_S = 20
 LIST_MAX_AGE_S = 6 * 3600
@@ -25,8 +26,12 @@ LIST_MAX_AGE_S = 6 * 3600
 EPG_MAX_AGE_S = 8 * 3600
 EPG_PAST_S = 3600
 EPG_FUTURE_S = 32 * 3600
+# Was je Sendung gemerkt wird; ältere Ablagen werden neu geholt.
+EPG_VERSION = 2
 # So weit kennt der Player das Programm, ohne nachzuladen.
 PLAYER_AHEAD_S = 6 * 3600
+# Die Übersicht zeigt auch, was gerade zu Ende ging.
+PLAYER_PAST_S = 3600
 # Ein Sender, der an mehreren Abenden nicht kam, verschwindet für eine Weile aus der Liste.
 DEAD_AFTER = 2
 DEAD_S = 7 * 86400
@@ -116,6 +121,23 @@ PACKS = [
         ],
     },
 ]
+
+# Aus den vielen Bezeichnungen der Programmlisten wird eine von wenigen Arten; die erste passende zählt.
+GENRES = [(name, re.compile(words)) for name, words in (
+    ("news", r"nachrichten|\bnews|politi|wetter"),
+    ("sport", r"sport|fu(ß|ss)ball|football|soccer|boxen|wrestling|tennis"),
+    ("kids", r"kinder|\bkids|children|zeichentrick|ages \d"),
+    ("music", r"musi[ck]\b|konzert|concert"),
+    ("doc", r"do[ck]u|wissen|natur|geschichte|history|reise|travel|report|tier|bildung|educational|\bscience\b(?! ?fiction)"),
+    ("show", r"reality|show|unterhaltung|magazin|talk|koch|cooking|lifestyle|ratgeber|kultur|gesellschaft"),
+    ("series", r"serie|series|sitcom|soap|krimi|crime|drama|com.die|comedy|action|fantasy|thriller|mystery|fiction|sci-fi|abenteuer|adventure|animation|anime|telenovela|western|romanti|horror"),
+)]
+FILM = re.compile(r"\bfilm|spielfilm|\bmovie")
+STORY = re.compile(r"drama|com.die|comedy|action|krimi|thriller|romanti|western|horror|fiction|fantasy|abenteuer|animation|kinder|mystery")
+NO_FILM = re.compile(r"serie|sitcom|soap|telenovela|do[ck]u|nachrichten|\bnews|sport|magazin|show|reality|musi|natur|politi|report|unterhaltung|ratgeber|erwachsene|eroti|wissen")
+FILM_S = (65 * 60, 4 * 3600)
+# So heißt es im Programm, wenn ein Sender den Betrieb eingestellt hat.
+GONE = re.compile(r"sender nicht mehr verfügbar|sendebetrieb eingestellt|sender eingestellt", re.I)
 
 ATTR = re.compile(r'([\w-]+)="([^"]*)"')
 NORM = re.compile(r"\b(hd|sd|uhd|fhd|4k|de|at|ch)\b|[^a-z0-9]+")
@@ -227,6 +249,13 @@ def _xmltv_ts(raw: str) -> int | None:
     return int(dt.timestamp())
 
 
+def genre_of(words: list[str], seconds: int, episode: bool) -> str | None:
+    all_words = ", ".join(words).lower()
+    if FILM_S[0] <= seconds <= FILM_S[1] and not episode and not NO_FILM.search(all_words) and (FILM.search(all_words) or STORY.search(all_words)):
+        return "film"
+    return next((name for name, pattern in GENRES if pattern.search(all_words)), None)
+
+
 def parse_xmltv(data: bytes, wanted: dict[str, str], now: float | None = None) -> dict[str, list[dict]]:
     """Liest XMLTV (auch gzip-komprimiert) im Stream und behält nur Sendungen der aktiven Sender im Zeitfenster.
 
@@ -275,6 +304,15 @@ def parse_xmltv(data: bytes, wanted: dict[str, str], now: float | None = None) -
                         icon = elem.find("icon")
                         if icon is not None and icon.attrib.get("src", "").startswith("https://"):
                             entry["icon"] = icon.attrib["src"]
+                        genre = genre_of([c.text or "" for c in elem.findall("category")], stop - start, elem.find("episode-num") is not None)
+                        if genre:
+                            entry["genre"] = genre
+                        if genre == "film":
+                            year = (elem.findtext("date") or "")[:4]
+                            # 1970 steht dort, wo niemand das Jahr kennt.
+                            if year.isdigit() and 1900 < int(year) != 1970:
+                                entry["year"] = int(year)
+                                entry["director"] = [d.text.strip() for d in elem.findall("credits/director") if (d.text or "").strip()][:4]
                         if ch_key:
                             out.setdefault(ch_key, []).append(entry)
                         else:
@@ -302,6 +340,7 @@ class Tv:
         self._lock = threading.Lock()
         self._epg_loading = False
         self._epg: tuple[float, dict] = (0, {})
+        self._noten = Noten(os.path.join(runtime, "tv-noten.json"))
 
     def _config(self) -> dict:
         saved = _read(self.config_path, {})
@@ -469,11 +508,23 @@ class Tv:
                     except Exception as e:
                         print(f"tv epg: {type(e).__name__}", file=sys.stderr, flush=True)
                 if merged:
-                    _write(self.epg_path, {"at": int(time.time()), "programmes": merged})
+                    _write(self.epg_path, {"at": int(time.time()), "version": EPG_VERSION, "programmes": merged})
+                self._learn_ratings(merged)
             finally:
                 self._epg_loading = False
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _learn_ratings(self, programmes: dict[str, list[dict]]):
+        """Noten für die Filme, die noch kommen, die nächsten zuerst."""
+        now = time.time()
+        self._noten.learn(sorted((p for shows in programmes.values() for p in shows if p.get("year") and p["stop"] > now), key=lambda p: p["start"]))
+
+    def _told(self, show: dict) -> dict:
+        """Eine Sendung, wie die Oberfläche sie braucht, mit Note statt Regie."""
+        told = {k: v for k, v in show.items() if k != "director"}
+        rating = self._noten.of(show)
+        return {**told, "rating": rating} if rating else told
 
     def _epg_map(self) -> dict[str, list[dict]]:
         """Das Programm aller Sender; mehrere MB, darum nur nach einer Änderung neu gelesen."""
@@ -520,10 +571,12 @@ class Tv:
                 "favOrder": pos,
                 "last": played.get(ch["id"], 0),
             }
+            if current and GONE.search(current["title"]):
+                continue
             if current:
-                item["now"] = current
+                item["now"] = self._told(current)
             if nxt:
-                item["next"] = nxt
+                item["next"] = self._told(nxt)
             out.append(item)
         return out
 
@@ -551,7 +604,8 @@ class Tv:
                 elif failed:
                     error = f"Teilweise nicht erreichbar: {', '.join(failed)}"
 
-        epg_age = now - _read(self.epg_path, {}).get("at", 0)
+        stored = _read(self.epg_path, {})
+        epg_age = now - stored.get("at", 0) if stored.get("version") == EPG_VERSION else now
         if not cached and fresh_list and (force or epg_age > EPG_MAX_AGE_S):
             self._refresh_epg_async(known.get("epgUrls", []), fresh_list)
 
@@ -572,7 +626,7 @@ class Tv:
         """Das Programm dieser Sender; die Übersicht fragt nur, was sie gerade zeigt."""
         epg = self._epg_map()
         keys = {c["id"]: c.get("tvgId") or c["id"] for c in _read(self.cache_path, {}).get("channels", [])}
-        return {i: epg.get(keys.get(i, ""), []) for i in ids}
+        return {i: [self._told(p) for p in epg.get(keys.get(i, ""), [])] for i in ids}
 
     def channel_details(self, channel_id: str) -> dict:
         known = _read(self.cache_path, {}).get("channels", [])
@@ -584,7 +638,7 @@ class Tv:
         fav_order = (fav_list.index(ch["id"]) + 1) if ch["id"] in fav_list else None
         epg = self._epg_map().get(ch.get("tvgId") or ch["id"], [])
         now = int(time.time())
-        upcoming = [p for p in epg if p["stop"] > now][:12]
+        upcoming = [self._told(p) for p in epg if p["stop"] > now][:12]
         current = upcoming[0] if upcoming and upcoming[0]["start"] <= now else None
         later = upcoming[1:] if current else upcoming
         return {
@@ -633,7 +687,7 @@ class Tv:
             if (c.get("logo") or "").startswith("https://"):
                 entry["logo"] = c["logo"]
             progs = epg.get(c.get("tvgId") or c["id"], [])
-            entry["programme"] = [{k: p[k] for k in ("title", "start", "stop", "desc") if k in p} for p in progs if p["stop"] > now and p["start"] < now + PLAYER_AHEAD_S]
+            entry["programme"] = [{k: v for k, v in self._told(p).items() if k != "year" and (k != "icon" or v.startswith("https://"))} for p in progs if p["stop"] > now - PLAYER_PAST_S and p["start"] < now + PLAYER_AHEAD_S]
             compact.append(entry)
 
         # Zuletzt geschaut sofort merken.
