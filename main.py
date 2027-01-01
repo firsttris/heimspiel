@@ -311,6 +311,11 @@ class ConsoleService:
         )
         self.url = json.loads(self.proc.stdout.readline())
 
+    def remote(self, tell):
+        """Meldet jede Taste der Fernbedienung, bis der Dienst endet."""
+        for line in self.proc.stdout:
+            tell(*json.loads(line))
+
     def call(self, name: str, *args) -> dict:
         """{"result": …} oder {"error": …} mit einem Text zum Anzeigen."""
         request = urllib.request.Request(f"{self.url}/{name}", data=json.dumps(args).encode())
@@ -372,6 +377,9 @@ class Plugin:
         # Eigene Helfer: ein nicht erreichbarer Server soll Laufzeit nicht mit blockieren.
         self.pool = ThreadPoolExecutor(4)
         self.service = await self._console(ConsoleService)
+        loop = asyncio.get_running_loop()
+        tell = lambda *key: asyncio.run_coroutine_threadsafe(decky.emit("fernbedienung", *key), loop)
+        threading.Thread(target=self.service.remote, args=(tell,), daemon=True).start()
 
     async def _unload(self):
         self.service.close()

@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 
+from cec import Inbox
 from folgen import sections, times
 from namarr import NamarrFehler, ask, full, read_config
 
@@ -40,6 +41,9 @@ STICK_ON, STICK_OFF = 0.6, 0.4
 TRIGGER_ON = 0.5
 REPEAT_FIRST_S, REPEAT_S = 0.45, 0.18
 SHIFT = {"zurück": -0.1, "vor": 0.1}
+# Die Fernbedienung des Fernsehers hat nur diese Tasten.
+REMOTE_MENU = {"links": "zurück", "rechts": "vor", "ok": "pause", "play": "pause", "zurück": "ende"}
+REMOTE = {**REMOTE_MENU, "hoch": "zeigen", "runter": "text"}
 SEEK = {"zurück": -10, "vor": 10, "weit zurück": -60, "weit vor": 60}
 LANGUAGES = {"de": "Deutsch", "deu": "Deutsch", "ger": "Deutsch", "en": "Englisch", "eng": "Englisch", "fr": "Französisch", "fra": "Französisch", "fre": "Französisch",
              "es": "Spanisch", "spa": "Spanisch", "it": "Italienisch", "ita": "Italienisch", "ja": "Japanisch", "jpn": "Japanisch"}
@@ -291,6 +295,8 @@ class Player:
         self.drawn: dict[int, str] = {}
         self.ticked = time.monotonic()
         self.audio: str | None = None
+        # Zuletzt mit der Fernbedienung bedient: Dann heißen die Tasten in den Hinweisen anders.
+        self.by_remote = False
         self.begin(job)
 
     def begin(self, job: dict):
@@ -517,6 +523,10 @@ class Player:
         self.alone = 0
         self.do(action)
 
+    def remote(self, key: str):
+        self.by_remote = True
+        self.press(REMOTE_MENU.get(key, key) if self.menu else REMOTE[key])
+
     def do(self, action: str):
         if self.menu:
             self.in_menu(action)
@@ -624,7 +634,7 @@ class Player:
         left, right, y = 1400, 1840, 690
         return "\n".join([
             box(left, y, right, y + 76, "0D0B0B", "28"), box(left, y, left + 8, y + 76, ACCENT, "00"),
-            line(left + 40, y + 51, 1, 32, "A", ACCENT), line(left + 84, y + 50, 1, 30, self.skip[2]),
+            line(left + 40, y + 51, 1, 32, "OK" if self.by_remote else "A", ACCENT), line(left + (106 if self.by_remote else 84), y + 50, 1, 30, self.skip[2]),
         ])
 
     def offer_next(self) -> str:
@@ -638,7 +648,7 @@ class Player:
             box(left, y, right, y + 186, "0D0B0B", "28"), box(left, y, left + 8, y + 186, ACCENT, "00"),
             line(left + 40, y + 52, 1, 28, head, MUTED), line(right - 36, y + 52, 3, 28, state, ACCENT),
             line(left + 40, y + 106, 1, 38, name if len(name) <= 32 else name[:31] + "…"),
-            line(left + 40, y + 160, 1, 26, "A  Abspielen      B  Schließen", MUTED),
+            line(left + 40, y + 160, 1, 26, "OK  Abspielen      Zurück  Schließen" if self.by_remote else "A  Abspielen      B  Schließen", MUTED),
         ])
 
     def bar(self) -> str:
@@ -655,7 +665,7 @@ class Player:
             box(left, y, done, y + 8, ACCENT, "00"),
             line(left, 995, 1, 30, f"{clock(now)}  /  {clock(total)}"),
             line(left + width, 995, 3, 30, f"Endet um {ends}"),
-            line(960, 1050, 2, 26, "A  Pause      ◀ ▶  10 Sek.      L2 R2  1 Min.      L1 R1  Kapitel      X  Ton      Y  Untertitel      B  Beenden", MUTED),
+            line(960, 1050, 2, 26, "OK  Pause      ◀ ▶  10 Sek.      ▼  Untertitel      Zurück  Beenden" if self.by_remote else "A  Pause      ◀ ▶  10 Sek.      L2 R2  1 Min.      L1 R1  Kapitel      X  Ton      Y  Untertitel      B  Beenden", MUTED),
         ])
 
     def panel(self) -> str:
@@ -687,7 +697,8 @@ class Player:
             moved = "wie im Original" if not delay else f"{abs(delay):.1f} Sek. {'später' if delay > 0 else 'früher'}".replace(".", ",", 1)
             out.append(line(left + 40, end + 56, 1, 30, "Verschieben", "F4F1EE" if chosen else MUTED))
             out.append(line(right - 40, end + 56, 3, 30, f"◀  {moved}  ▶" if chosen else "–", ACCENT if delay and chosen else MUTED))
-        out.append(line((left + right) / 2, end + 120, 2, 24, "▲ ▼  wählen      A  suchen      B  Fertig" if self.wanted else "▲ ▼  wählen      ◀ ▶  verschieben      B  Fertig" if tracks else "▲ ▼  wählen      B  Fertig", MUTED))
+        ok, back = ("OK", "Zurück") if self.by_remote else ("A", "B")
+        out.append(line((left + right) / 2, end + 120, 2, 24, f"▲ ▼  wählen      {ok}  suchen      {back}  Fertig" if self.wanted else f"▲ ▼  wählen      ◀ ▶  verschieben      {back}  Fertig" if tracks else f"▲ ▼  wählen      {back}  Fertig", MUTED))
         return "\n".join(out)
 
     def save(self, done: bool = False):
@@ -746,19 +757,23 @@ def main():
     if os.path.exists(SOCKET):
         os.remove(SOCKET)
     process = subprocess.Popen(command(job))
-    player, pads, awake = Player(job, process), Pads(), Awake()
+    player, pads, awake, remote = Player(job, process), Pads(), Awake(), Inbox()
     try:
         player.connect()
         while player.sock and process.poll() is None:
             if time.monotonic() - pads.scanned > RESCAN_S:
                 pads.scan()
-            ready, _, _ = select.select([player.sock, *pads.open.values()], [], [], 0.1)
+            ready, _, _ = select.select([player.sock, remote, *pads.open.values()], [], [], 0.1)
             for source in ready:
                 if source is player.sock:
                     if not player.read():
                         return
+                elif source is remote:
+                    for key in remote.read():
+                        player.remote(key)
                 else:
                     for action in pads.actions(source):
+                        player.by_remote = False
                         player.press(action)
             for action in pads.repeat():
                 player.press(action)

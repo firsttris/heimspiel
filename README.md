@@ -44,6 +44,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   sagen sein Name und sein Programm. Welche Senderpakete geladen werden, steht unter Decky → Heimspiel; Radio, Welt-News, Musik und Plex sind anfangs aus
 - **Radio** ist ein altes Röhrenradio im Regal: ◀ ▶ dreht den Zeiger über die Sender, ▲ ▼ drückt die Tasten (Favoriten, Pop, Rock, Dance, 80er, Schlager, Klassik, News, Kinder, Regional),
   A schaltet ein und aus. Daneben steht, welches Lied läuft, sofern der Sender es mitschickt; das Cover dazu kommt von Deezer. Es spielt, solange man auf der Seite ist. ☰ zeigt Kacheln
+- **Fernbedienung des Fernsehers:** Über HDMI-CEC reichen Pfeile, Mitte und Zurück für alles; Play/Pause öffnet in den Menüs, was sonst auf X, Y und ☰ liegt. Unten stehen dann ihre Tasten, bis jemand
+  wieder einen Controller nimmt. In Spielen bleibt sie aus. Am Fernseher muss CEC an sein (bei Samsung „Anynet+“)
 - YouTube, Netflix und Prime Video öffnen die Symbole daneben, sobald [Brave](https://flathub.org/apps/com.brave.Browser) da ist
   (`flatpak install --user flathub com.brave.Browser`). Die Seiten laufen bildschirmfüllend in einem eigenen Profil und sind für
   Controller umgebaut: wandernder Rahmen, Bildschirmtastatur, Spulen mit ◀ ▶ und L2/R2, ▼ für die Steuerleiste, B zurück. YouTube

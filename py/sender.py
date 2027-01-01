@@ -13,7 +13,8 @@ import sys
 import textwrap
 import time
 
-from film import ACCENT, APP, FONT, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
+from cec import Inbox
+from film import REMOTE_MENU, ACCENT, APP, FONT, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
 from logos import Logos
 
 GUIDE_ROWS = 7
@@ -142,6 +143,8 @@ class LivePlayer:
         self.error = ""
         self.drawn = ""
         self.menu = False
+        # Zuletzt mit der Fernbedienung bedient: Dann heißen die Tasten in den Hinweisen anders.
+        self.by_remote = False
         # Gewählte Zeit in der Übersicht; 0 heißt jetzt.
         self.when = 0.0
         self.last_dir = 1
@@ -314,6 +317,13 @@ class LivePlayer:
             self.menu = False
             self.until = 0
 
+    def remote(self, key: str):
+        """OK öffnet das Programm und schaltet darin um, Play/Pause hält an."""
+        self.by_remote = True
+        if key == "play" and self.menu:
+            return
+        self.do("text" if key == "ok" and not self.menu else REMOTE_MENU.get(key, key))
+
     def do(self, action: str):
         if self.menu:
             self.in_menu(action)
@@ -443,7 +453,10 @@ class LivePlayer:
                 show, _ = now_next(other)
                 w, drawn = self.logo(slot, other, left + 40, y, SMALL)
                 out += [*drawn, line(left, y + 32, 1, 26, arrow, ACCENT), line(left + 56 + w, y + 32, 1, 28, clean(fit(show["title"] if show else other["name"], 28, 600)), "D8DDE0")]
-        out.append(keys(("▲ ▼", "Sender"), ("Y", "Programm"), ("A", "Pause"), ("X", "Ton"), ("L2 R2", "Lautstärke"), ("B", "Beenden")))
+        if self.by_remote:
+            out.append(keys(("▲ ▼", "Sender"), ("OK", "Programm"), ("Play", "Pause"), ("Zurück", "Beenden")))
+        else:
+            out.append(keys(("▲ ▼", "Sender"), ("Y", "Programm"), ("A", "Pause"), ("X", "Ton"), ("L2 R2", "Lautstärke"), ("B", "Beenden")))
         return "\n".join(out)
 
     def panel(self) -> str:
@@ -496,7 +509,7 @@ class LivePlayer:
             x = place(now)
             out += [box(x - 1, top - 6, x + 2, bottom, ACCENT, "00"), frame(x - 44, top - 42, x + 44, top - 8, ACCENT, "00", 0, 17), f"{{\\an5\\pos({x:.0f},{top - 25})\\fn{FONT}\\fs30\\b1\\bord0\\shad0\\1c&H000814&}}{hhmm(int(now))}"]
         out += chosen
-        out.append(keys(("A", "Umschalten"), ("◀ ▶", "Zeit"), ("L2 R2", "Blättern"), ("B", "Schließen")))
+        out.append(keys(("OK", "Umschalten"), ("▲ ▼", "Sender"), ("◀ ▶", "Zeit"), ("Zurück", "Schließen")) if self.by_remote else keys(("A", "Umschalten"), ("◀ ▶", "Zeit"), ("L2 R2", "Blättern"), ("B", "Schließen")))
         return "\n".join(out)
 
     def chosen_row(self, shows: list[dict], show: dict | None, at: float, y0: float, y1: float, place, start: float, end: float, now: float) -> list[str]:
@@ -587,19 +600,23 @@ def main():
     if os.path.exists(SOCKET):
         os.remove(SOCKET)
     process = subprocess.Popen(command(job))
-    player, pads, awake = LivePlayer(job, process), Pads(), Awake()
+    player, pads, awake, remote = LivePlayer(job, process), Pads(), Awake(), Inbox()
     try:
         player.connect()
         while player.sock and process.poll() is None:
             if time.monotonic() - pads.scanned > RESCAN_S:
                 pads.scan()
-            ready, _, _ = select.select([player.sock, *pads.open.values()], [], [], 0.1)
+            ready, _, _ = select.select([player.sock, remote, *pads.open.values()], [], [], 0.1)
             for source in ready:
                 if source is player.sock:
                     if not player.read():
                         return
+                elif source is remote:
+                    for key in remote.read():
+                        player.remote(key)
                 else:
                     for action in pads.actions(source):
+                        player.by_remote = False
                         player.do(action)
             for action in pads.repeat():
                 player.do(action)

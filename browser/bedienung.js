@@ -185,6 +185,12 @@
       question.remove();
       return void (question = undefined);
     }
+    if (what === "play") {
+      const video = watching() && (page.video?.() ?? document.querySelector("video"));
+      if (!video) return;
+      video.paused ? video.play() : video.pause();
+      return wake();
+    }
     if (keys.isOpen) return keys.press(what);
     if (watching()) return page.player ? page.player(what) : play(what);
     if (what === "A") press(chosen);
@@ -197,7 +203,7 @@
     else if (what === "L2" || what === "R2") scrollBy({ top: (what === "L2" ? -0.8 : 0.8) * innerHeight, behavior: "smooth" });
   }
   // Die Controller kommen als Tasten an, siehe py/fernbedienung.py.
-  const KEYS = { ArrowLeft: "links", ArrowRight: "rechts", ArrowUp: "hoch", ArrowDown: "runter", Enter: "A", Escape: "B", F13: "X", F14: "Y", F15: "L1", F16: "R1", F17: "start", F18: "L2", F19: "R2" };
+  const KEYS = { ArrowLeft: "links", ArrowRight: "rechts", ArrowUp: "hoch", ArrowDown: "runter", Enter: "A", Escape: "B", F13: "X", F14: "Y", F15: "L1", F16: "R1", F17: "start", F18: "L2", F19: "R2", F20: "play" };
   for (const kind of ["keydown", "keyup"])
     addEventListener(kind, (e) => {
       const what = KEYS[e.code];
