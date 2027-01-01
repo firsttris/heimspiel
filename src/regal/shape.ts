@@ -10,6 +10,8 @@ export const LIT_HEIGHT = 1.9;
 export const LIT_DEPTH = 1.32;
 /** So weit vom Rand ist das Licht gerechnet, danach bleibt es gleich. */
 export const LIT_REACH = 4;
+/** In so viele Spalten ist ein Fach geteilt, um zu wissen, wo Hüllen stehen und wie hoch. */
+export const COLUMNS = 128;
 
 /** Blickwinkel der Kamera und wie hoch das Bild damit je Einheit Abstand ist. */
 export const FOV = 26;

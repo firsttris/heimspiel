@@ -7,7 +7,7 @@ import { type Light, loadLight } from "./light";
 import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain } from "./print";
 import { createDock, type Device } from "./dock";
 import { loadPhoto, loadShot } from "./geraet";
-import { BOARD, CLEAR, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
+import { BOARD, CLEAR, COLUMNS, FOV, FRONT, LIT_HEIGHT, PEEK, PITCH, SLOPE, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { type Model, drawing, loadModel } from "./modelle";
 import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
@@ -112,6 +112,8 @@ interface Held {
   label: T.MeshBasicMaterial;
   textures: T.Texture[];
   start: T.Vector3;
+  /** Für welchen Stand das Licht im Fach zuletzt gerechnet wurde. */
+  lit: number;
   p: number;
   v: number;
   q: number;
@@ -392,25 +394,55 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     position.needsUpdate = true;
   }
 
+  /** Sagt dem Licht, wo in diesem Fach etwas steht und wie hoch. Was herausgezogen ist, lässt Licht in seine Lücke. */
+  function stock(r: number) {
+    const map = uniforms.ends.value as T.DataTexture | null;
+    if (!map || !rows[r]) return;
+    const { from, to } = rows[r];
+    const there = new Float32Array(COLUMNS);
+    const high = new Float32Array(COLUMNS);
+    const column = (x: number) => clamp(Math.round((x / width + 0.5) * COLUMNS), 0, COLUMNS);
+    for (let i = from; i <= to; i++) {
+      const it = items[i];
+      const out = held.find((h) => h.i === i)?.p ?? 0;
+      // Das bisschen Luft zur Wand und zur nächsten Hülle zählt nicht als Lücke.
+      const left = i === from && it.left + width / 2 < 0.2 ? -width / 2 : it.left;
+      const next = i < to ? items[i + 1].left : width / 2;
+      const right = it.left + it.case.width;
+      there.fill(1 - smooth(0.1, 0.6, out), column(left), column(next - right < 0.2 ? next : right));
+      high.fill(it.case.height < 1.7 ? it.case.height : LIT_HEIGHT, column(left), column(next - right < 0.2 ? next : right));
+    }
+    // Licht hat hier keine harten Kanten.
+    const reach = Math.max(1, Math.round((0.3 / width) * COLUMNS));
+    const data = map.image.data as Uint16Array;
+    for (let c = 0; c < COLUMNS; c++) {
+      let [many, sum, tall] = [0, 0, 0];
+      for (let k = -reach; k <= reach; k++) {
+        const at = clamp(c + k, 0, COLUMNS - 1);
+        const weight = reach + 1 - Math.abs(k);
+        many += weight;
+        sum += weight * there[at];
+        tall += weight * there[at] * high[at];
+      }
+      const o = (r * COLUMNS + c) * 4;
+      data[o] = T.DataUtils.toHalfFloat(sum > 0.01 ? tall / sum : LIT_HEIGHT);
+      data[o + 1] = T.DataUtils.toHalfFloat(sum / many);
+    }
+    map.needsUpdate = true;
+  }
+
   /** `floors`: So viele Bretter stehen mindestens da, auch leer. */
   function build(list: Item[], floors = 0) {
     clear();
     arrange(list);
     shelf = new T.Group();
     scene.add(shelf);
-    const ends = new Float32Array(Math.max(1, rows.length) * 4);
-    rows.forEach((r, i) => {
-      const tallest = Math.max(...items.slice(r.from, r.to + 1).map((it) => it.case.height));
-      ends[i * 4] = tallest < 1.7 ? tallest : LIT_HEIGHT;
-      ends[i * 4 + 1] = items[r.to].left + items[r.to].case.width;
-      // Beginnt die Reihe an der Wand, bleibt es bis in die Ecke dunkel.
-      ends[i * 4 + 2] = apart === undefined ? -width : items[r.from].left;
-    });
-    const map = new T.DataTexture(ends, Math.max(1, rows.length), 1, T.RGBAFormat, T.FloatType);
-    map.needsUpdate = true;
+    const map = new T.DataTexture(new Uint16Array(Math.max(1, rows.length) * COLUMNS * 4), COLUMNS, Math.max(1, rows.length), T.RGBAFormat, T.HalfFloatType);
+    map.minFilter = map.magFilter = T.LinearFilter;
     uniforms.ends.value = map;
     uniforms.rowsN.value = rows.length;
     uniforms.HW.value = width / 2;
+    rows.forEach((_, r) => stock(r));
 
     const top = PITCH * 3;
     const count = Math.max(rows.length, floors);
@@ -1038,7 +1070,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     // Was schon ein Stück vorsteht, kommt von dort weiter.
     const p = peeks.get(i)?.p ?? 0;
     peeks.delete(i);
-    const h: Held = { ...parts, i, shade, start: startOf(it), p, v: 0, q: p, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0 };
+    const h: Held = { ...parts, i, shade, start: startOf(it), p, v: 0, q: p, vq: 0, goal: 0, wait: 0, rest: 0, sway: 0, x: 0, lit: 0 };
     held.push(h);
     put(i, false);
     pose(h);
@@ -1207,8 +1239,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     h.x = apart ?? clamp(middle + (it.x - middle) * near, first, last);
     const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, h.start);
     shine(h, it.case, smooth(0.08, 0.6, p));
-    h.shade.position.set(x + 0.1, h.start.y - 0.1, 0.075);
-    h.shade.scale.set(it.case.width * 2.2 + 2.5 * turn + 0.6 * out, it.tall * (1.15 + 0.35 * out), 1);
+    // An der Seitenwand läuft der Schatten weich aus, statt abgeschnitten zu werden.
+    const reach = (it.case.width * 2.2 + 2.5 * turn + 0.6 * out) / 2;
+    const [from, to] = [Math.max(x + 0.1 - reach, -width / 2), Math.min(x + 0.1 + reach, width / 2)];
+    h.shade.position.set((from + to) / 2, h.start.y - 0.1, 0.075);
+    h.shade.scale.set(Math.max(0.01, to - from), it.tall * (1.15 + 0.35 * out), 1);
+    if (Math.abs(p - h.lit) > 0.02 || (p !== h.lit && (p === 0 || p === 1))) {
+      h.lit = p;
+      stock(it.row);
+    }
     h.shade.material.opacity = 0.9 * smooth(0.04, 0.45, p);
   }
   function aimStage() {
@@ -1278,6 +1317,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       if (h.goal === 0 && h.p < 0.004 && h.q < 0.004) {
         held.splice(held.indexOf(h), 1);
         put(h.i, true);
+        stock(items[h.i].row);
         drop(h);
         busy = true;
         continue;

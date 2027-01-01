@@ -21,24 +21,15 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück. */
 float eye() { return mix(.42, 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
-/* Ob hier Hüllen stehen: Hinter ihnen ist es dunkel. */
-float full(float y, float x) {
+/* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht. Hinter Hüllen ist es dunkel, durch Lücken fällt Licht. */
+vec2 stock(float y, float x) {
   float r = -floor(y / P);
-  if (r < 0. || r >= rowsN) return 0.;
-  vec4 e = texelFetch(ends, ivec2(int(r), 0), 0);
-  return smoothstep(e.y + .30, e.y - .15, x) * smoothstep(e.z - .30, e.z + .15, x);
+  return r < 0. || r >= rowsN ? vec2(CH, 0.) : texture2D(ends, vec2(x / (2. * HW) + .5, (r + .5) / rowsN)).xy;
 }
-/* So hoch stehen die Hüllen in diesem Fach. Gerechnet ist das Licht für hohe; bei niedrigen wird es passend gestaucht. */
-float high(float y) {
-  float r = -floor(y / P);
-  return r < 0. || r >= rowsN ? CH : texelFetch(ends, ivec2(int(r), 0), 0).x;
-}
-float lit(float h, float y) {
-  float t = high(y);
-  return clamp((h < t ? h * CH / t : CH + (h - t) * (H - CH) / (H - t)) / H, 0., 1.);
-}
+/* Gerechnet ist das Licht für hohe Hüllen; bei niedrigen wird es passend gestaucht. */
+float lit(float h, float t) { return clamp((h < t ? h * CH / t : CH + (h - t) * (H - CH) / (H - t)) / H, 0., 1.); }
 float lu() { return clamp((HW - abs(W.x)) / ${LIT_REACH.toFixed(1)}, .002, .998); }
-vec3 lh(sampler2D a, sampler2D b, float x, float h, float y, float m) { return mix(texture2D(a, vec2(x, clamp(h / H, 0., 1.))).rgb, texture2D(b, vec2(x, lit(h, y))).rgb, m) * WB; }
+vec3 lh(sampler2D a, sampler2D b, float x, float h, vec2 s) { return mix(texture2D(a, vec2(x, clamp(h / H, 0., 1.))).rgb, texture2D(b, vec2(x, lit(h, s.x))).rgb, s.y) * WB; }
 vec3 lm(sampler2D a, sampler2D b, vec2 q, float m) { return mix(texture2D(a, q).rgb, texture2D(b, q).rgb, m) * WB; }
 /* Nussbaum aus dem Scan, dunkel geölt; seed: jedes Brett bekommt ein anderes Stück. */
 vec3 wood(vec2 p, float seed, out float ro, out vec2 nn) {
@@ -114,7 +105,7 @@ void main() {
   float h = mod(W.y, P), ro;
   vec2 nn;
   vec3 w = wood(W.xy, floor(W.y / P), ro, nn);
-  vec3 L = lh(leer_wall, voll_wall, lu(), h, W.y, full(W.y, W.x)) * (1. + nn.y * .55);
+  vec3 L = lh(leer_wall, voll_wall, lu(), h, stock(W.y, W.x)) * (1. + nn.y * .55);
   show((w * L * EX + strip(normalize(vec3(nn, 1.)), ro, W.y - h) * smoothstep(.0, .6, L.g * 20.)) * eye());
 }`;
 
@@ -126,7 +117,7 @@ void main() {
   vec3 w = wood(vec2(W.y, W.z + W.x), floor(W.x) + 5., ro, nn);
   vec3 L = texture2D(leer_edge, vec2(.5)).rgb * WB;
   if (abs(N.z) < .5 && W.z < ZF) {
-    L = lh(leer_side, voll_side, clamp((ZF - W.z) / ZD, .003, .997), h, W.y, full(W.y, W.x * .98)) * (1. + nn.y * .5);
+    L = lh(leer_side, voll_side, clamp((ZF - W.z) / ZD, .003, .997), h, stock(W.y, W.x * .98)) * (1. + nn.y * .5);
     if (h > H) L *= .3;
   }
   show(w * L * EX * eye());
@@ -135,7 +126,7 @@ void main() {
 const BOARD_SHADER = /* glsl */ `
 uniform sampler2D leer_top, voll_top, leer_under, voll_under, leer_edge;
 void main() {
-  float ro, m = full(W.y + .06, W.x), z = clamp((ZF - W.z) / ZD, .003, .997), seed = floor(W.y / P + .5);
+  float ro, m = stock(W.y + .06, W.x).y, z = clamp((ZF - W.z) / ZD, .003, .997), seed = floor(W.y / P + .5);
   vec2 nn;
   vec3 c;
   if (N.y > .5) {
@@ -189,7 +180,7 @@ void main() {
   if (blend < 1.) t = mix(texture2D(old, V, mirror * 2.9 - .7).rgb, t, smoothstep(0., 1., blend * 1.6 - V.x * .6));
   t = pow(t, vec3(2.2));
   float h = clamp(mirror > .5 ? ground - W.y : W.y - ground, 0., CH);
-  vec3 L = texture2D(voll_spine, vec2(lu(), clamp(h / high(ground + .1), 0., 1.))).rgb * WB + .020;
+  vec3 L = texture2D(voll_spine, vec2(lu(), clamp(h / stock(ground + .1, W.x).x, 0., 1.))).rgb * WB + .020;
   if (mirror > .5) {
     vec3 q = mix(cameraPosition, W, (ground - cameraPosition.y) / (W.y - cameraPosition.y));
     if (q.z > ZF) discard;
