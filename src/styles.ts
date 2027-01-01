@@ -254,7 +254,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-stream.hs-focused { background: var(--hs-acc); box-shadow: 0 0 0 0.35vh #fff; transform: scale(1.03); }
 .hs-stream.hs-focused b, .hs-stream.hs-focused span { color: #140800; }
 /* Auf dem Deck wird die Reiterzeile sonst breiter als der Bildschirm. */
-@media (max-aspect-ratio: 2/1) { .hs-tab { padding: 0.9vh 1.5vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
+@media (max-aspect-ratio: 2/1) { .hs-tab { padding: 0.9vh 1.2vh; font-size: 1.95vh; } .hs-tabs { gap: 0.4vh; } }
 
 /* ---------- Regal ---------- */
 .hs-asregal { background: #060608; }
