@@ -13,8 +13,9 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from datetime import datetime, timezone
+from functools import partial
+from statistics import median
 
 from ablage import read as _read, write
 from konsolen import Fehler
@@ -190,7 +191,8 @@ def parse_m3u(text: str, pack: str, badge: str, color: str, filter_group: str | 
             continue
         if line.startswith("#EXTINF"):
             attrs = dict(ATTR.findall(line))
-            _, _, title = line.partition(",")
+            # Der Name steht hinter dem letzten Attribut; auch in Attributen kommen Kommas vor.
+            title = line.rpartition('",')[2] if '",' in line else line.partition(",")[2]
             name = (title.strip() or attrs.get("tvg-name", "").strip())
             # Marker aus Free-TV (Ⓖ, Ⓢ, Ⓨ) aus dem Anzeigenamen entfernen, falls vorhanden.
             name = re.sub(r"\s*[ⒼⓈⓎ]+\s*$", "", name).strip()
@@ -254,6 +256,47 @@ def genre_of(words: list[str], seconds: int, episode: bool) -> str | None:
     if FILM_S[0] <= seconds <= FILM_S[1] and not episode and not NO_FILM.search(all_words) and (FILM.search(all_words) or STORY.search(all_words)):
         return "film"
     return next((name for name, pattern in GENRES if pattern.search(all_words)), None)
+
+
+# Was ein Sender zeigt, wenn sein Name es verrät; das gilt vor dem Programm, das oft ungenau oder leer ist.
+NAMED = [(name, re.compile(words, re.I)) for name, words in (
+    ("news", r"nachrichten|\bnews|euronews|tagesschau|\bn-?tv\b|^welt$|reuters|bloomberg|\bcnni?\b|^bild$|phoenix|france 24|oe24"),
+    ("music", r"musi[ck]|\bvevo|schlager|k-?pop|\bxite|deluxe (dance|rap|deutschpop|lounge|winter)|trace urban|metal\.rocks|folx|visualradio|\bhits?\b(?<!action hits)(?<!comedy hits)|smtown|goldstar|stingray"),
+    ("kids", r"\bkids?\b|kika|nick(elodeon|toons| jr)|teen nick|teletubbies|pingu|pocoyo|mascha und|fix ?& ?foxi|spongebob|ducktv|supertoons|storyzoo|looloo|lilo\.tv|toons|emily erdbeer|rabbids|barbie|beyblade|moviedome family"),
+    ("sport", r"sport|fu(ß|ss)ball|dazn|real madrid|\bfifa|\bnfl\b|tennis|poker|snooker|darts|rally|pr1de|red bull tv|fishing|find the pro"),
+    ("film", r"\bfilme?|filmgold|kino(?!der)|\bmovies?|moviesphere|sony one|free comedy|\bdefa\b"),
+    ("doc", r"do[ck]u|animals|nature|history|science|(tv|^)\s?space\b|zoo\b|terra mater|curiosity|stadt land kunst|fluss.monster|royalworld|mark rober|motor(magazin| sport)|island vibes|auto bild"),
+    ("series", r"\bserien?\b|sitcoms?|krimi|crime|bronco|montalbano|telenovela|anim[ei]|naruto|andromeda|90210|rauchende colts|poldark|herzfrequenz|dhar mann|all romance|zee "),
+    ("tv", r"^(df1|tele ?5|ddr tv)\b"),
+    ("show", r"\bshows?\b|reality|lifestyle|kitchen|kocht|cooking|jamie oliver|tv food|dating|vibes|fireplace|bares für rares|bob ross|ice pilots|keeping up|people are awesome|comedy central|failarmy|pet collective|stand-up|tv total|swamp people|auction|hgtv|talk|\bmtv\b"),
+)]
+# So nennen die Senderlisten ihre Gruppen.
+GROUPS = {"musik": "music", "sport": "sport", "nachrichten": "news", "kinder / jugend": "kids"}
+PACK_KINDS = {"radio": "radio", "music": "music", "news": "news"}
+# Ab diesem Anteil am Programm gehört ein Sender zu einer Art.
+CLEAR, LIKELY = 0.6, 0.3
+# Manche Anbieter nennen jede Sendung „Serie“; ab dieser üblichen Länge sind es Filme.
+MOSTLY_FILMS_S = 80 * 60
+
+
+def kinds_of(channel: dict, shows: list[dict]) -> list[str]:
+    """Worunter ein Sender in der Auswahl steht. Das normale Fernsehen steht immer unter „tv“, Musiksender nie."""
+    fixed = "radio" if channel.get("radio") else PACK_KINDS.get(channel["pack"]) or GROUPS.get(channel["group"].lower())
+    share: dict[str, int] = {}
+    for p in shows:
+        share[p.get("genre") or ""] = share.get(p.get("genre") or "", 0) + p["stop"] - p["start"]
+    whole = sum(share.values())
+    share.pop("", None)
+    most = max(share, key=share.__getitem__) if share else None
+    part = share[most] / whole if most else 0
+    named = fixed or next((name for name, pattern in NAMED if pattern.search(channel["name"])), None)
+    if channel["pack"] == "dach":
+        kind = named or (most if part > CLEAR and most != "show" else None)
+        return [kind] if kind in ("music", "radio") else ["tv", kind] if kind and kind != "tv" else ["tv"]
+    if most == "series" and median(p["stop"] - p["start"] for p in shows) >= MOSTLY_FILMS_S:
+        most = "film"
+    kind = named or (most if part > LIKELY else None)
+    return [kind] if kind else []
 
 
 def parse_xmltv(data: bytes, wanted: dict[str, str], now: float | None = None) -> dict[str, list[dict]]:
@@ -547,6 +590,9 @@ class Tv:
     def _attach_state(self, channels: list[dict]) -> list[dict]:
         self._absorb_last()
         fav_list = self._favorites_list()
+        # Denselben Sender gibt es oft in zwei Paketen, aber nur in einem mit brauchbarem Programm.
+        kinds = {c["id"]: kinds_of(c, self._epg_map().get(c.get("tvgId") or c["id"], [])) for c in channels}
+        twins = {_norm_name(c["name"]): kinds[c["id"]] for c in channels if kinds[c["id"]] and c["pack"] != "dach"}
         fav_pos = {cid: i + 1 for i, cid in enumerate(fav_list)}
         played = _read(self.played_path, {})
         dead = self._dead()
@@ -567,6 +613,7 @@ class Tv:
                 "badge": ch["badge"],
                 "color": ch["color"],
                 "radio": bool(ch.get("radio")),
+                "kinds": kinds[ch["id"]] or twins.get(_norm_name(ch["name"]), []),
                 "favorite": pos is not None,
                 "favOrder": pos,
                 "last": played.get(ch["id"], 0),
@@ -590,7 +637,7 @@ class Tv:
         error: str | None = None
 
         if not enabled:
-            return {"set": False, "channels": [], "packs": []}
+            return {"set": False, "channels": []}
 
         if not cached and stale:
             with self._lock:
@@ -609,15 +656,7 @@ class Tv:
         if not cached and fresh_list and (force or epg_age > EPG_MAX_AGE_S):
             self._refresh_epg_async(known.get("epgUrls", []), fresh_list)
 
-        packs_present = []
-        seen_packs = {c["pack"] for c in fresh_list}
-        for p in PACKS:
-            if p["id"] in seen_packs:
-                packs_present.append({"id": p["id"], "label": p["label"]})
-        if "custom" in seen_packs:
-            packs_present.append({"id": "custom", "label": "Eigene Liste"})
-
-        answer = {"set": True, "channels": self._attach_state(fresh_list), "packs": packs_present}
+        answer = {"set": True, "channels": self._attach_state(fresh_list)}
         if error:
             answer["error"] = error
         return answer
@@ -681,6 +720,7 @@ class Tv:
                 "url": c["url"],
                 "group": c["group"],
                 "badge": c["badge"],
+                "radio": bool(c.get("radio")),
             }
             if c.get("headers"):
                 entry["headers"] = c["headers"]

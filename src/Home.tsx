@@ -177,7 +177,9 @@ export function Home() {
   const early = mixed && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
   if (consoles && shape === "vitrine") return <Vitrine apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onFail={toggleShape} onButtonDown={onButtonDown} tabs={tabs} />;
-  if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
+  // Radiosender haben kein Programm, für sie gibt es nur die Kacheln.
+  const radio = view === "tv" && sub === "radio";
+  if (view === "tv" && tvLayout === "guide" && !radio) return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
   if (shelves) {
     const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(ownKinds)));
     if (!discover && watchingShape === "regal" && rows.length) {
@@ -233,8 +235,8 @@ export function Home() {
       letters={!consoles && !recent && !(media && mediaSort === "recent")}
       front={frontFor(view, media ? "recent" : sort, sub)}
       layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : mixed ? mixedLayout : gameLayout}
-      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : mixed ? toggleMixedLayout : toggleGameLayout}
-      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[mixed ? nextMixedLayout : nextGameLayout]}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : radio ? undefined : view === "tv" ? toggleTvLayout : mixed ? toggleMixedLayout : toggleGameLayout}
+      layoutLabel={consoles ? "Als Karussell" : radio ? undefined : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[mixed ? nextMixedLayout : nextGameLayout]}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}

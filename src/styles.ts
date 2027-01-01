@@ -338,7 +338,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-glow.hs-on { opacity: 0.34; }
 .hs-tvguide .hs-hero { height: 58vh; width: 72%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 48%), linear-gradient(#000 50%, transparent 88%); -webkit-mask-composite: source-in; }
 .hs-tvguide .hs-hero img { object-position: center 15%; }
-.hs-tvguide .hs-shade { background: linear-gradient(#0b0b0dcc, transparent 16%, transparent 30%, #0b0b0d99 62%, #0b0b0dcc); }
+.hs-tvguide .hs-shade { background: linear-gradient(#0b0b0de6, #0b0b0d99 10%, transparent 20%, transparent 30%, #0b0b0d99 62%, #0b0b0dcc); }
 .hs-tvguide .hs-info { top: 11.5vh; height: 26vh; gap: 1.1vh; max-width: 60vw; }
 .hs-tvguide .hs-title { font-size: 4.8vh; letter-spacing: -0.02em; padding-bottom: 0.1em; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .hs-tvguide .hs-meta b { color: #ff8f54; }
