@@ -3,6 +3,7 @@ import asyncio
 import base64
 import glob
 import html
+import http.client
 import json
 import os
 import re
@@ -60,6 +61,8 @@ WantedBy=timers.target
 """,
 }
 BACKUP_LATE_S = 4 * 86400
+# Adressen kommen auch aus fremden Listen: mit Leerzeichen, Umlauten oder Tippfehlern darin melden sie sich nicht als OSError.
+NOT_FETCHED = (OSError, ValueError, http.client.HTTPException)
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -101,9 +104,11 @@ def read_json(path: str, default):
 
 def write_json(path: str, value):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
+    # Je Helfer eine eigene Zwischendatei: Die Oberfläche fragt manches zugleich.
+    work = f"{path}.tmp-{threading.get_ident()}"
+    with open(work, "w", encoding="utf-8") as f:
         json.dump(value, f)
-    os.replace(path + ".tmp", path)
+    os.replace(work, path)
 
 
 def systemctl(*args: str):
@@ -268,7 +273,7 @@ def artwork(key: str, game_id: str, cover: str | None, wide: str | None) -> dict
     if not local("_hero") and not key.startswith("local"):
         try:
             hero = store_info(key)["hero"]
-        except (OSError, ValueError) as e:
+        except NOT_FETCHED as e:
             decky.logger.warning(f"Store-Bild für {key}: {e}")
 
     out = {}
@@ -276,7 +281,7 @@ def artwork(key: str, game_id: str, cover: str | None, wide: str | None) -> dict
         source = local(suffix) or url
         try:
             found = image(source) if source else None
-        except OSError as e:
+        except NOT_FETCHED as e:
             decky.logger.warning(f"Bild {name} für {game_id}: {e}")
             found = None
         if found:
@@ -454,7 +459,7 @@ def launch(service: ConsoleService, *call) -> dict:
     for name, source in answer["result"]["art"].items():
         try:
             art[name] = image(source) if source else None
-        except OSError as e:
+        except NOT_FETCHED as e:
             decky.logger.warning(f"Startbild {name}: {e}")
     script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/starten.py")
     return {"script": f'"{script}" "{RUNTIME}"', "art": {k: v for k, v in art.items() if v}}

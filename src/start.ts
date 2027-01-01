@@ -40,6 +40,9 @@ async function launcher(script: string): Promise<App> {
   throw new Error("Steam hat den Starteintrag nicht angelegt");
 }
 
+/** Was gerade vorbereitet wird. Bis Quellen und Bilder da sind, vergehen Sekunden, und ein zweites A bekäme sonst seinen eigenen Start. */
+let preparing: { key: string; name: string } | undefined;
+
 /** Startet, was `prepare` bereitlegt; läuft es schon, geht es dort weiter. Meldet, ob es jetzt startet. */
 export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediathek", key: string, name: string, prepare: () => Promise<Job>, extra: Extra = {}): Promise<boolean> {
   const now = Router.MainRunningApp;
@@ -48,6 +51,11 @@ export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediat
     else toaster.toast({ title: "Es läuft schon etwas", body: `Beende zuerst ${now.display_name}` });
     return false;
   }
+  if (preparing) {
+    if (preparing.key !== key) toaster.toast({ title: "Es startet schon etwas", body: preparing.name });
+    return false;
+  }
+  preparing = { key, name };
   try {
     const job = await prepare();
     if (job.error || !job.script) throw new Error(job.error);
@@ -73,5 +81,7 @@ export async function startJob(page: "rom" | "film" | "stremio" | "tv" | "mediat
     console.error("[heimspiel] Start", e);
     toaster.toast({ title: `${name} startet nicht`, body: e instanceof Error ? e.message : String(e) });
     return false;
+  } finally {
+    preparing = undefined;
   }
 }

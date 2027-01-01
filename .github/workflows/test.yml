@@ -26,3 +26,4 @@ jobs:
           RUNDEN: 1
       - run: python3 -m py_compile main.py py/*.py
       - run: python3 -m unittest discover -s tests
+      - run: npm test
