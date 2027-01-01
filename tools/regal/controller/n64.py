@@ -8,22 +8,6 @@ FAR = 0.05
 at = lambda x, y: ((x - 640) / 765, (647 - y) / 765)
 mirrored = lambda pts: np.array([at(*p) for p in pts] + [(-at(*p)[0], at(*p)[1]) for p in reversed(pts) if p[0] != 640])
 
-def outline(pts, step=0.004, pad=0.5):
-    """Runder Umriss durch die Punkte; der Abstand dazu steht in einem Raster und wird weich abgelesen."""
-    k = np.linspace(0, 1, 10, endpoint=False)[:, None]
-    a, b, c, d = (np.roll(pts, s, 0)[:, None] for s in (1, 0, -1, -2))
-    line = (0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k ** 2 + (3 * b - a - 3 * c + d) * k ** 3)).reshape(-1, 2)
-    lo, hi = pts.min(0) - pad, pts.max(0) + pad
-    n = np.ceil((hi - lo) / step).astype(int) + 1
-    x, y = np.meshgrid(lo[0] + np.arange(n[0]) * step, lo[1] + np.arange(n[1]) * step, indexing="ij")
-    grid = poly(x.ravel(), y.ravel(), [tuple(p) for p in line]).reshape(n)
-    def f(u, v):
-        p = np.clip((u - lo[0]) / step, 1, n[0] - 3), np.clip((v - lo[1]) / step, 1, n[1] - 3)
-        i = [np.rint(q).astype(int) for q in p]
-        w = [(0.5 * (0.5 - r) ** 2, 0.75 - r ** 2, 0.5 * (0.5 + r) ** 2) for r in (p[0] - i[0], p[1] - i[1])]
-        return sum(w[0][a] * w[1][b] * grid[i[0] + a - 1, i[1] + b - 1] for a in range(3) for b in range(3))
-    return f
-
 FACE = outline(mirrored([(640, 53), (720, 58), (800, 74), (858, 95), (877, 112), (886, 135), (897, 154), (950, 161), (1030, 174), (1105, 200), (1165, 240), (1203, 300), (1220, 370), (1222, 440), (1206, 510), (1160, 566), (1090, 600),
                          (1000, 616), (915, 630), (858, 660), (826, 710), (806, 800), (790, 900), (770, 1000), (745, 1100), (712, 1185), (680, 1225), (640, 1240)]))
 GRIP = outline(np.array([at(*p) for p in [(1180, 400), (1222, 450), (1243, 560), (1252, 680), (1244, 790), (1222, 880), (1192, 950), (1155, 985), (1120, 978), (1088, 930), (1062, 850), (1040, 760), (1015, 690), (985, 640), (985, 560), (1060, 440)]]))
@@ -40,13 +24,6 @@ def front(u, v):
     a = np.abs(u)
     wing = ss(0.0, 0.026, a - 0.285 - 0.05 * np.maximum(v - 0.42, 0)) * ss(0.40, 0.64, v)
     return T - 0.085 * wing - 0.05 * ss(0.45, 0.8, a) ** 2 - 0.16 * ss(-0.15, -0.85, v) ** 2
-def arrow(x, y, turned, r):
-    """Dreieck, das nach oben (0), rechts, unten oder links zeigt."""
-    x, y = turn(x, y, -90 * turned)
-    return np.maximum(-y - 0.5 * r, 0.866 * np.abs(x) + 0.5 * y - 0.5 * r)
-def line(u, v, a, b):
-    k = np.clip(((u - a[0]) * (b[0] - a[0]) + (v - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1)
-    return hyp(u - a[0] - k * (b[0] - a[0]), v - a[1] - k * (b[1] - a[1]))
 
 def parts():
     def shell(u, v, w):

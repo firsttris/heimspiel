@@ -167,6 +167,17 @@ def split(v, t, n, others, far=0.15, close=0.02):
         t = np.concatenate(out)
     return v, t, n
 
+def measured(f, v, t, n):
+    """Geteilte Kanten haben nur gemittelte Richtungen; neben Vertiefungen gäbe das Lichtzacken. Wo die Fläche ringsum glatt ist, gilt die Richtung der Form."""
+    a, b, c = (v[t[:, k]] for k in range(3))
+    face = np.cross(b - a, c - a)
+    around = np.stack([sum(np.bincount(t[:, k], face[:, j], len(v)) for k in range(3)) for j in range(3)], -1)
+    around /= np.maximum(np.linalg.norm(around, axis=1, keepdims=True), 1e-12)
+    real = slope(f, v, STEP * 0.35)
+    real /= np.maximum(np.linalg.norm(real, axis=1, keepdims=True), 1e-9)
+    smooth = np.einsum("ij,ij->i", around, real) > 0.985
+    return np.where(smooth[:, None], real, n)
+
 t0 = time.time()
 def swung(p):
     """Punkte (n, 3) der Klappe, ganz geöffnet."""
@@ -211,6 +222,7 @@ for i, (name, f, color, rough, grain) in enumerate(parts):
     if (np.einsum("ij,ij->i", face, n[t[:, 0]]) < 0).mean() > 0.5:
         t = t[:, ::-1]
     v, t, n = split(*crisp(f, v, t, n), [g for _, g, *_ in parts if g is not f], FAR)
+    n = measured(f, v, t, n)
     G.append(np.full(len(v), i >= STAY))
     P.append(v); N.append(n); T_.append(t + count)
     C.append(np.tile(srgb(color), (len(v), 1))); S.append(np.tile([round(rough * 255), grain * 255], (len(v), 1)))

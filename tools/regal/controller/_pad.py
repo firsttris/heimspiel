@@ -53,3 +53,39 @@ def pillow(q, w, back, front, r):
     return both(q, slab(w, -back, front), r)
 def bounds(w, h, d=0.55):
     return ((-w, w), (-0.06, h), (-d - 0.25, d))
+def outline(pts, step=0.004, pad=0.5):
+    """Runder Umriss durch die Punkte; der Abstand dazu steht in einem Raster und wird weich abgelesen."""
+    k = np.linspace(0, 1, 10, endpoint=False)[:, None]
+    a, b, c, d = (np.roll(pts, s, 0)[:, None] for s in (1, 0, -1, -2))
+    line = (0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k ** 2 + (3 * b - a - 3 * c + d) * k ** 3)).reshape(-1, 2)
+    lo, hi = pts.min(0) - pad, pts.max(0) + pad
+    n = np.ceil((hi - lo) / step).astype(int) + 1
+    x, y = np.meshgrid(lo[0] + np.arange(n[0]) * step, lo[1] + np.arange(n[1]) * step, indexing="ij")
+    grid = poly(x.ravel(), y.ravel(), [tuple(p) for p in line]).reshape(n)
+    def f(u, v):
+        p = np.clip((u - lo[0]) / step, 1, n[0] - 3), np.clip((v - lo[1]) / step, 1, n[1] - 3)
+        i = [np.rint(q).astype(int) for q in p]
+        w = [(0.5 * (0.5 - r) ** 2, 0.75 - r ** 2, 0.5 * (0.5 + r) ** 2) for r in (p[0] - i[0], p[1] - i[1])]
+        return sum(w[0][a] * w[1][b] * grid[i[0] + a - 1, i[1] + b - 1] for a in range(3) for b in range(3))
+    return f
+def arrow(x, y, turned, r):
+    """Dreieck, das nach oben (0), rechts, unten oder links zeigt."""
+    x, y = turn(x, y, -90 * turned)
+    return np.maximum(-y - 0.5 * r, 0.866 * np.abs(x) + 0.5 * y - 0.5 * r)
+def line(u, v, a, b):
+    k = np.clip(((u - a[0]) * (b[0] - a[0]) + (v - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), 0, 1)
+    return hyp(u - a[0] - k * (b[0] - a[0]), v - a[1] - k * (b[1] - a[1]))
+def plate(q, w, top, back, front=0.035, rear=0.09):
+    """Gehäuseteil mit Umriss q: vorn knapp gerundet, hinten bauchig. `top` darf über die Fläche hinweg wechseln."""
+    return both(both(q, (w - top) * 0.95, front), -w - back, rear)
+def lathe(x, y, r, up, neck=0.5, bulge=0.0, rings=False):
+    """Kopf eines Sticks samt Hals, als Funktion von (u, v, w) über der Höhe 0. bulge: über 0 gewölbt, darunter mit Mulde."""
+    def f(u, v, w):
+        q = hyp(u - x, v - y)
+        top = up - bulge * q ** 2
+        cap = both(q - r, slab(w, up - 0.030 - 0.35 * r * ss(r, 0.3 * r, q), top), 0.014) * 0.9
+        if rings:
+            wave = 0.0022 * np.cos(q * 2 * np.pi / 0.018) * ss(r * 0.85, r * 0.78, q)
+            cap = cut(cap, both(q - r * 0.8, top - 0.006 - wave - w), 0.002)
+        return least(cap, both(q - r * neck - 0.3 * np.maximum(up - 0.05 - w, 0) * 0.5, slab(w, -0.10, up - 0.025)) * 0.9)
+    return f
