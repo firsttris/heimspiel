@@ -100,7 +100,7 @@ class Arte:
     def series(self, ref: str, item: str) -> dict:
         page = _get(f"{ARTE}collections/{urllib.parse.quote(item)}")
         zones = [((z.get("code") or ""), (z.get("content") or {}).get("data") or [], z) for z in page.get("zones") or []]
-        about = next((t for code, data, _ in zones if code.startswith("collection_content") for t in map(self._from, data) if t), None)
+        about = next((t for code, data, _ in zones if code.startswith("collection_content") for t in (self._from({**x, "programId": item}) for x in data) if t), None)
         episodes, staffel = [], 0
         for code, data, zone in zones:
             if not code.startswith(("collection_subcollection", "collection_videos")) or not data:
@@ -117,7 +117,7 @@ class Arte:
                 part = re.search(r"\((\d+)/(\d+)\)$", t["title"])
                 name = t["line"] or (f"Teil {part[1]} von {part[2]}" if part and about and t["title"].startswith(about["title"]) else t["title"])
                 episodes.append({**t, "season": t["season"] or (max(1, staffel) if t["episode"] else 0), "title": name})
-        title = about or _title(ref, title="Serie")
+        title = about or _title(ref, title="Serie", sender="ARTE")
         return {"title": {**title, "ref": ref, "id": _title(ref)["id"], "kind": "series", "duration": 0}, "episodes": episodes, "endless": False}
 
     @staticmethod
