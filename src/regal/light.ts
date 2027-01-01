@@ -24,8 +24,8 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 #define WB vec3(.97, 1., 1.06)
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück, am meisten das obere: Davor steht die Leiste. */
-/* Beim Blättern steht nur die vorstehende Hülle im Licht, die anderen bleiben lesbar. */
-float spot(float z) { return mix(1., mix(.55, 1.12, smoothstep(.05, .1, z)), seek); }
+/* Die vorstehende Hülle bekommt etwas mehr Licht. Die anderen bleiben, wie sie sind: Sonst wird das Regal hell, sobald man eine herausholt. */
+float spot(float z) { return 1. + .12 * seek * smoothstep(.05, .1, z); }
 /* Geht das Licht an, dann zuerst im gewählten Fach und von dort nach oben und unten. */
 float lamp() { return smoothstep(0., 1., glow * 1.6 - .6 * min(abs(W.y - focus) / (1.5 * P), 1.)); }
 /* Der Strahler in der Vitrine: x die Mitte, y halb so breit wie das Gerät, z der Boden des Fachs, w wie hell. Nach unten wird der Kegel breiter. */
