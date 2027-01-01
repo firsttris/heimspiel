@@ -12,6 +12,7 @@ import mediathek
 import namarr
 import rubriken
 import titel
+import tv
 from ablage import read, write
 from filme import Filme
 from konsolen import Fehler
@@ -69,6 +70,13 @@ class Server(Fall):
         with self.assertRaises(Fehler):
             titel._get(self.url)
         self.assertEqual(titel._try(self.url), {})
+
+    def test_halbe_senderliste_gilt_nicht(self):
+        self.body, self.cut = b"#EXTM3U\n" * 100, 300
+        with self.assertRaises(OSError):
+            tv._download(self.url)
+        self.cut = 0
+        self.assertEqual(len(tv._download(self.url)), 800)
 
     def test_halbe_titelmusik_bleibt_nicht_liegen(self):
         """Sonst gälte sie für immer als vollständig, denn der Server meldet beim nächsten Mal: unverändert."""
