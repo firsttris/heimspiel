@@ -153,7 +153,7 @@ export async function loadSeries(ref: string) {
 /** Beschreibung und Sperren stehen nur auf der Seite des Titels. */
 export const aboutOf = (t: Title) => abouts.get(t.ref);
 export async function loadAbout(t: Title) {
-  if (abouts.has(t.ref) || /^(alt|pluto|redbull)/.test(t.ref)) return;
+  if (abouts.has(t.ref) || /^(alt|pluto|redbull|servus)/.test(t.ref)) return;
   const { result } = await api.about(t.ref);
   if (!result) return;
   abouts.set(t.ref, result);
@@ -223,7 +223,7 @@ export function leaving(t: Title, now = Date.now() / 1000): string {
 /** Ab 16 zeigen die Sender erst ab 22 Uhr, ab 18 erst ab 23 Uhr. */
 export function curfew(t: Title, hour = new Date().getHours()): string {
   // Nur die öffentlich-rechtlichen haben diese Sendezeiten; Pluto TV führt tagsüber gar nichts ab 16.
-  if (/^(pluto|redbull)/.test(t.ref)) return "";
+  if (/^(pluto|redbull|servus)/.test(t.ref)) return "";
   const from = t.fsk >= 18 ? 23 : t.fsk >= 16 ? 22 : 0;
   return from && hour >= 6 && hour < from ? `erst ab ${from} Uhr` : "";
 }
@@ -240,12 +240,14 @@ export function restOf(t: Title): string {
 
 // ---------- Von A bis Z ----------
 
-export type Senders = "" | "ard" | "zdf" | "arte" | "pluto" | "redbull";
+export type Senders = "" | "ard" | "zdf" | "arte" | "pluto" | "redbull" | "servus" | "srf";
 const SENDERS: { id: Senders; label: string }[] = [
-  { id: "", label: "Alle Sender" }, { id: "ard", label: "Nur ARD" }, { id: "zdf", label: "Nur ZDF" }, { id: "arte", label: "Nur ARTE" }, { id: "pluto", label: "Nur Pluto TV" }, { id: "redbull", label: "Nur Red Bull TV" },
+  { id: "", label: "Alle Sender" }, { id: "ard", label: "Nur ARD" }, { id: "zdf", label: "Nur ZDF" }, { id: "arte", label: "Nur ARTE" }, { id: "pluto", label: "Nur Pluto TV" }, { id: "redbull", label: "Nur Red Bull TV" }, { id: "servus", label: "Nur ServusTV" }, { id: "srf", label: "Nur SRF" },
 ];
+/** Das SRF kommt aus dem Verzeichnis und trägt dessen Kennung. */
+const isFrom = (t: Title, id: Senders) => (id === "srf" ? t.sender === "SRF" : t.ref.startsWith(id));
 /** Nur Sender, von denen in diesem Bereich auch etwas da ist. */
-export const sendersOf = (sub: string) => SENDERS.filter((s) => !s.id || pageOf(sub).rows.some((r) => r.titles.some((t) => t.ref.startsWith(s.id))));
+export const sendersOf = (sub: string) => SENDERS.filter((s) => !s.id || pageOf(sub).rows.some((r) => r.titles.some((t) => isFrom(t, s.id))));
 /** Pluto TV unterbricht mit Werbung; das soll man vorher wissen. */
 export const withAds = (t: Title) => t.ref.startsWith("pluto");
 /** Auf diesen Postern steht der Name schon. */
@@ -260,7 +262,7 @@ export function titleApps(sub: string, sender: Senders): App[] {
   const all = new Map<string, Title>();
   const tall = tallTiles(sub);
   const only = sendersOf(sub).some((s) => s.id === sender) ? sender : "";
-  for (const r of pageOf(sub).rows) for (const t of r.titles) if (t.ref.startsWith(only)) all.set(t.id, t);
+  for (const r of pageOf(sub).rows) for (const t of r.titles) if (isFrom(t, only)) all.set(t.id, t);
   return [...all.values()]
     .map((t) => {
       const s = standOf(t);
