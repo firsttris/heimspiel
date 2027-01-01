@@ -1,4 +1,5 @@
-import { cpSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, readFileSync } from "node:fs";
 
 import deckyPlugin from "@decky/rollup";
 import terser from "@rollup/plugin-terser";
@@ -7,6 +8,8 @@ import terser from "@rollup/plugin-terser";
 const regal = deckyPlugin({});
 regal.input = "./src/regal/index.ts";
 regal.plugins = [...regal.plugins.filter((p) => p.name !== "delete"), terser(), { name: "beilagen", writeBundle: () => { cpSync("regal", "dist/regal", { recursive: true }); cpSync("browser", "dist/browser", { recursive: true }); } }];
-regal.output = { file: "dist/regal/regal.js", format: "esm" };
+/** Gemerkte Bretter gelten nur, solange die Rücken gleich gezeichnet werden. */
+const print = createHash("sha256").update(["print", "shape"].map((x) => readFileSync(`src/regal/${x}.ts`, "utf8")).join("")).digest("hex").slice(0, 12);
+regal.output = { file: "dist/regal/regal.js", format: "esm", intro: `const DRUCK = "${print}";` };
 
 export default [deckyPlugin({}), regal];

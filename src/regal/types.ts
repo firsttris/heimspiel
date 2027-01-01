@@ -104,6 +104,8 @@ export interface Regal {
   show(items: Item[], at: number, options?: Options): void;
   /** Die Vitrine mit den Konsolen statt des Regals. */
   exhibit(list: Exhibit[], at: number): Promise<void>;
+  /** Holt die gewählte Konsole nach vorn oder stellt sie zurück; beim Blättern steht sie nur im Licht. */
+  present(front: boolean): void;
   /** Fährt in der Vitrine auf die gewählte Konsole zu oder wieder zurück. */
   approach(near: boolean): void;
   /** Ob es von hier ohne Schnitt weitergeht: in eine Hülle hinein (`inside`) oder zurück zu dem, was vorher da war. */
