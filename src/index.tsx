@@ -18,6 +18,7 @@ import { TvPage } from "./TvPage";
 import { Fallback } from "./common";
 import { stopRegal } from "./Regal";
 import { startFarben, stopFarben } from "./farben";
+import { startFernbedienung, stopFernbedienung } from "./fernbedienung";
 import { FILM_ROUTE, setupFilms, startFilme, stopFilme } from "./filme";
 import { CONSOLE_ROUTE, ROM_ROUTE, startKonsolen, stopKonsolen } from "./konsolen";
 import { startLaufzeit, stopLaufzeit } from "./laufzeit";
@@ -55,9 +56,11 @@ function setActive(on: boolean) {
   if (on) {
     startMenue();
     startFarben();
+    startFernbedienung();
   } else {
     stopMenue();
     stopFarben();
+    stopFernbedienung();
   }
   for (const [path, patch] of PATCHES) on ? routerHook.addPatch(path, patch) : routerHook.removePatch(path, patch);
 }

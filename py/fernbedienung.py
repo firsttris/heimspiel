@@ -10,12 +10,16 @@ import select
 import struct
 import time
 
+from cec import Inbox
+
 EVENT = struct.Struct("qqHHi")
 KEY, ABS = 1, 3
 UP, DOWN, LEFT, RIGHT = 103, 108, 105, 106
 # A, B, X, Y, L1, R1, ☰ → Eingabe, Escape, F13 bis F17; die Erweiterung kennt dieselben Tasten (browser/bedienung.js)
 BUTTONS = {304: 28, 305: 1, 307: 183, 308: 184, 310: 185, 311: 186, 315: 187}
 TRIGGERS = {2: 188, 5: 189}  # L2, R2 → F18, F19
+# Von der Fernbedienung des Fernsehers; Play/Pause → F20
+REMOTE = {"hoch": UP, "runter": DOWN, "links": LEFT, "rechts": RIGHT, "ok": 28, "zurück": 1, "play": 190}
 REPEATS = {UP, DOWN, LEFT, RIGHT, 183}
 FIRST_S, NEXT_S = 0.38, 0.13
 STICK = 18000
@@ -39,7 +43,7 @@ class Keyboard:
     def __init__(self):
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
         fcntl.ioctl(self.fd, 0x40045564, KEY)  # UI_SET_EVBIT
-        for code in {UP, DOWN, LEFT, RIGHT, *BUTTONS.values(), *TRIGGERS.values()}:
+        for code in {UP, DOWN, LEFT, RIGHT, *BUTTONS.values(), *TRIGGERS.values(), *REMOTE.values()}:
             fcntl.ioctl(self.fd, 0x40045565, code)  # UI_SET_KEYBIT
         fcntl.ioctl(self.fd, 0x405C5503, struct.pack("HHHH80sI", 3, 0x1209, 0x4853, 1, b"Heimspiel", 0))  # UI_DEV_SETUP
         fcntl.ioctl(self.fd, 0x5501)  # UI_DEV_CREATE
@@ -95,7 +99,7 @@ class Pad:
 
 def run(alive) -> None:
     """Gibt Tasten weiter, solange alive() gilt."""
-    keyboard = Keyboard()
+    keyboard, remote = Keyboard(), Inbox()
     pads: dict[str, Pad] = {}
     scan = 0.0
     while alive():
@@ -108,7 +112,9 @@ def run(alive) -> None:
                 except OSError:
                     pass  # gleich nach dem Verbinden fehlt noch das Leserecht
         holding = any(pad.held for pad in pads.values())
-        ready = select.select([pad.fd for pad in pads.values()], [], [], 0.03 if holding else 0.25)[0]
+        ready = select.select([remote, *(pad.fd for pad in pads.values())], [], [], 0.03 if holding else 0.25)[0]
+        for key in remote.read():
+            keyboard.tap(REMOTE[key])
         for path, pad in list(pads.items()):
             try:
                 keys = pad.read() if pad.fd in ready else []
