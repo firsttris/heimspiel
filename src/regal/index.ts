@@ -353,7 +353,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (row.to - row.from < 3) return;
     const last = items[row.to];
     const many = 1 + (last.j % 3);
-    const a = Math.min(0.15, 0.07 + ((last.j >> 4) % 4) * 0.02);
+    const a = Math.min(0.15, 0.07 + ((last.j >>> 4) % 4) * 0.02);
     if (width - x < last.tall * Math.sin(a) + 0.08) return;
     let left = items[row.to - many + 1].left + last.tall * Math.sin(a);
     for (let k = 0; k < many; k++) {
@@ -396,17 +396,17 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         since = 0;
       } else if (since > 13 && it.j % 9 === 0 && x + w + 0.3 < width - spare) {
         // Ab und zu lehnt mitten in der Reihe eine an der vorigen.
-        lean = 0.045 + ((it.j >> 6) % 5) * 0.012;
+        lean = 0.045 + ((it.j >>> 6) % 5) * 0.012;
         x += it.tall * Math.sin(lean);
         since = 0;
       }
       since++;
       it.row = rows.length - 1;
-      it.lean = lean || (((it.j >> 2) % 7) - 3) * 0.0011;
-      it.depthOffset = -((it.j >> 5) % 9) * 0.0065 + ((it.j >> 9) % 23 === 0 ? 0.05 : 0);
-      it.yaw = (((it.j >> 7) % 11) - 5) * 0.0022;
+      it.lean = lean || (((it.j >>> 2) % 7) - 3) * 0.0011;
+      it.depthOffset = -((it.j >>> 5) % 9) * 0.0065 + ((it.j >>> 9) % 23 === 0 ? 0.035 : 0);
+      it.yaw = (((it.j >>> 7) % 11) - 5) * 0.0022;
       it.left = -width / 2 + x;
-      x += w * Math.cos(it.lean) + 0.0075 + ((it.j >> 4) % 6 === 0 ? 0.008 : 0);
+      x += w * Math.cos(it.lean) + 0.0075 + ((it.j >>> 4) % 6 === 0 ? 0.008 : 0);
       row.to = i;
     });
     if (row) tip(row, x);
@@ -445,6 +445,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       : corners(it);
     places.forEach((v, k) => (there ? position.setXYZ(at + k, v.x, v.y, v.z) : position.setXYZ(at + k, 0, 0, 0)));
     position.needsUpdate = true;
+    const chosen = slot.mesh.geometry.attributes.chosen;
+    const mark = held.find((h) => h.i === i)?.n ?? n;
+    for (let k = 0; k < 4; k++) chosen.setX(at + k, mark);
+    chosen.needsUpdate = true;
   }
 
   /** Sagt dem Licht, wo in diesem Fach etwas steht und wie hoch. Was herausgezogen ist, lässt Licht in seine Lücke. */
@@ -828,6 +832,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     geometry.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
     geometry.setAttribute("across", new T.Float32BufferAttribute(across, 2));
     geometry.setAttribute("size", new T.Float32BufferAttribute(size, 2));
+    geometry.setAttribute("chosen", new T.Float32BufferAttribute(new Float32Array(list.length * 4), 1));
     geometry.setIndex(index);
     let s = free.pop();
     if (s) {
