@@ -28,6 +28,8 @@ interface Actions {
   layoutLabel?: string;
   /** Favoriten mit Stern markieren. */
   stars?: boolean;
+  /** Hier stehen PC- und Konsolenspiele durcheinander: Dann steht an jedem, woher es ist. */
+  mixed?: boolean;
 }
 interface ItemProps extends Actions {
   app: App;
@@ -36,13 +38,13 @@ interface ItemProps extends Actions {
   navs: Map<number, any>;
 }
 
-const Item = memo(function Item({ app, layout, first, navs, onSort, sortLabel, onLayout, layoutLabel, stars }: ItemProps) {
+const Item = memo(function Item({ app, layout, first, navs, onSort, sortLabel, onLayout, layoutLabel, stars, mixed }: ItemProps) {
   const nav = useRef<any>(null);
   useLayoutEffect(() => {
     navs.set(app.appid, nav);
     return () => void navs.delete(app.appid);
   }, [app.appid]);
-  const tag = [stars && isFavorite(app) && "★", app.own?.seen && "✓", badge(app)].filter(Boolean).join("  ");
+  const tag = [stars && isFavorite(app) && "★", app.own?.seen && "✓", badge(app) ?? (mixed && "PC")].filter(Boolean).join("  ");
   const direct = isLauncher(app);
   const color = app.own?.color;
   const list = layout === "list";
@@ -109,7 +111,7 @@ interface Props extends Actions {
 }
 
 /** Raster oder Liste. Gezeichnet werden nur die Reihen um das gewählte Spiel, auch bei Tausenden bleibt es flott. */
-export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, sortLabel, onLayout, layoutLabel, stars, passive, home }: Props) {
+export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, sortLabel, onLayout, layoutLabel, stars, mixed, passive, home }: Props) {
   const indexOf = (appid?: number) => Math.max(0, apps.findIndex((a) => a.appid === appid));
   const [picked, setPicked] = useState(() => apps[indexOf(start)].appid);
   const [size, setSize] = useState<{ cols: number; row: number }>();
@@ -205,7 +207,7 @@ export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSor
     >
       {from > 0 && size && <div style={{ gridColumn: "1 / -1", height: `calc(${from * size.row}px - var(--hs-gap))` }} />}
       {(size ? shown : apps.slice(0, 1)).map((a) => (
-        <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} sortLabel={sortLabel} onLayout={onLayout} layoutLabel={layoutLabel} stars={stars} />
+        <Item key={a.appid} app={a} layout={layout} first={a.appid === first} navs={navs} onSort={onSort} sortLabel={sortLabel} onLayout={onLayout} layoutLabel={layoutLabel} stars={stars} mixed={mixed} />
       ))}
       {loading && <Ghosts layout={layout} />}
     </Focusable>

@@ -19,7 +19,7 @@ import { Shelves } from "./Shelves";
 import { STREMIO_SUBS, WATCHING_SUB, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
 import { Vitrine } from "./Vitrine";
 import { Wheel } from "./Wheel";
-import { App, START_SUBS, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, pcSubs } from "./steam";
+import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, pcSubs, startSubs } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "vitrine", "grid"] as const;
@@ -35,16 +35,21 @@ const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; ap
 const FIRST: Partial<Record<ViewId, Sub>> = { start: "recent", pc: "installed", films: WATCHING_SUB.id, media: "" };
 const subOf = (view: ViewId): Sub => memory.subs[view] ?? FIRST[view] ?? "all";
 
+/** Angefangenes steht auch unter Start. */
+const showsFilms = (view: ViewId, sub: Sub) => view === "films" || sub === WATCHING_SUB.id;
+
 /** Welches Brett unter „Weiterschauen“ vorn ist und was darauf gewählt war. */
 const boards: { row?: string; picks: Record<string, number> } = { picks: {} };
 
+const watchingSubs = (namarr: boolean, stremio: boolean) => (namarr || stremio ? [WATCHING_SUB] : []);
 /** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
-const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr || stremio ? [WATCHING_SUB] : []), ...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
+const filmSubs = (namarr: boolean, stremio: boolean) => [...watchingSubs(namarr, stremio), ...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
 
 function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
+  if (isStremioSub(sub)) return [];
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
-  if (view === "films") return isStremioSub(sub) ? [] : filmApps(sub as FilmSub, sort);
+  if (view === "films") return filmApps(sub as FilmSub, sort);
   if (view === "tv") return tvApps(sub as TvSub, sort);
   if (view === "media") return mediathekApps(memory.media);
   if (view === "pc") return apps;
@@ -75,14 +80,14 @@ export function Home() {
   const stremio = useStremio();
   const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set));
   // Welche Unterpunkte es gibt, weiß man erst, wenn Namarr, Stremio und Laufzeit geantwortet haben.
-  const offered = view === "films" ? filmSubs(films.set, stremio.set) : view === "pc" ? pcSubs() : [];
+  const offered = view === "films" ? filmSubs(films.set, stremio.set) : view === "pc" ? pcSubs() : view === "start" ? startSubs(watchingSubs(films.set, stremio.set)) : [];
   const sub = offered.length && !offered.some((x) => x.id === wantedSub) ? offered[0].id : wantedSub;
   memory.view = view;
   memory.sort = sort;
   memory.subs[view] = wantedSub;
 
   const [ownKinds, setKinds] = useState(stremioPlace.kinds);
-  const shelves = view === "films" && isStremioSub(sub) ? sub : undefined;
+  const shelves = isStremioSub(sub) ? sub : undefined;
   const discover = !!shelves && shelves !== WATCHING_SUB.id;
   const kinds = shelves ? kindsOf(shelves, ownKinds) : "all";
   const rows = useMemo(() => (shelves ? stremioRows(shelves, kinds) : []), [shelves, kinds, stremio.version, films.version]);
@@ -93,8 +98,9 @@ export function Home() {
   // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
   useEffect(() => {
     if (!ready || memory.view === "start") void loadConsoles(ready);
-    void loadFilms(memory.view === "films");
-    void loadStremio(memory.view === "films");
+    const filming = showsFilms(memory.view, subOf(memory.view));
+    void loadFilms(filming);
+    void loadStremio(filming);
     void loadTv(memory.view === "tv");
     if (memory.view === "media") void loadMediathek();
     // Die nächste Suche fängt leer an.
@@ -117,7 +123,7 @@ export function Home() {
     setView(v);
     setSub(next);
     if (v === "pc") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
-    if (v === "films") {
+    if (showsFilms(v, next)) {
       void loadFilms();
       void loadStremio();
     }
@@ -135,7 +141,7 @@ export function Home() {
     setMediaSort(memory.media);
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "start" ? START_SUBS : view === "pc" || view === "films" ? offered : view === "tv" ? tvSubs() : view === "media" ? MEDIATHEK_CHANNELS : [];
+  const subs = view === "start" || view === "pc" || view === "films" ? offered : view === "tv" ? tvSubs() : view === "media" ? MEDIATHEK_CHANNELS : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
@@ -236,6 +242,7 @@ export function Home() {
       onButtonDown={onButtonDown}
       hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" || mixed ? "Bereich wechseln" : media ? "Sender wechseln" : "Auswahl wechseln" } : undefined}
       stars={!mixed || recent}
+      mixed={mixed}
       loading={early || (view === "pc" && sub !== "installed" && sub !== "steam" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && tv.waiting) || (media && mediathek.waiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" ? 1.35 : undefined}

@@ -62,9 +62,10 @@ export const VIEWS: { id: ViewId; label: string }[] = [
   { id: "media", label: "Mediathek" },
 ];
 
-/** Start mischt PC- und Konsolenspiele. */
-export const START_SUBS: { id: Sub; label: string }[] = [
-  { id: "recent", label: "Zuletzt" },
+/** Start mischt PC- und Konsolenspiele; wer Filme eingerichtet hat, macht dort auch mit Angefangenem weiter. */
+export const startSubs = (watching: { id: Sub; label: string }[]): { id: Sub; label: string }[] => [
+  { id: "recent", label: "Zuletzt gespielt" },
+  ...watching,
   { id: "favorites", label: "Favoriten" },
 ];
 
