@@ -105,8 +105,17 @@ def quiet(seconds: float) -> bool:
             os.close(fd)
 
 
+def steam_runs() -> bool:
+    try:
+        socket.create_connection(DEVTOOLS, timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+
 def wait_free(until: float, still: bool = False):
-    while busy() or (still and not (quiet(QUIET_S) and not busy())):
+    """Mit `still` auch, bis niemand mehr drückt und Steam läuft: Ohne Steam ließe sich eine neue Fassung nicht prüfen."""
+    while busy() or (still and not (steam_runs() and quiet(QUIET_S) and not busy())):
         if time.monotonic() > until:
             raise TimeoutError("Das Gerät war durchgehend in Benutzung")
         time.sleep(60)
@@ -138,6 +147,9 @@ class Care:
         entry["at"] = int(time.time())
         try:
             problem = work()
+        except TimeoutError as e:  # kein Fehler, morgen wieder
+            print(key, e, file=sys.stderr, flush=True)
+            return
         except Exception as e:
             problem = str(e) or type(e).__name__
         entry["problem"] = problem or None
