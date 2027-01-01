@@ -5,8 +5,9 @@ import { type ReactElement, type ReactNode, cloneElement, isValidElement, useEff
 
 import { Fallback } from "./common";
 import { mediaBase } from "./konsolen";
+import { BRANDS, type Brand, brandOf } from "./marken";
 import { started } from "./start";
-import { ROM_LAUNCHER } from "./steam";
+import { ROM_LAUNCHER, launched } from "./steam";
 
 type El = ReactElement<any>;
 type Kind = "modul" | "gameboy" | "halle" | "disc" | "pc" | "video" | "tv";
@@ -17,8 +18,11 @@ const PCS = /^(dos|pc|windows|scummvm|amiga|c64)$/;
 
 interface Start { kind: Kind; title: string; sub?: string; cover?: string; channel?: number }
 
+/** Ganz am Anfang kennt Steam das Laufende noch nicht; dann gilt, was wir zuletzt gestartet haben. */
+const running = () => Router.MainRunningApp ?? launched.app;
+
 function current(): Start {
-  const app = Router.MainRunningApp;
+  const app = running();
   const own = !app || app.display_name === ROM_LAUNCHER;
   if (!own || !started.page) return { kind: own ? "modul" : "pc", title: own ? "Heimspiel" : app.display_name };
   const [title, ...rest] = (started.name ?? "").split("  ·  ");
@@ -35,6 +39,10 @@ const css = (fonts: string) => `
 ${fonts}
 .hsl { --u: calc(100vh / 144); position: absolute; inset: 0; background: #050506; color: #fff; overflow: hidden; }
 .hsl * { box-sizing: border-box; }
+/* Wie der Vorhang im Browser (browser/stil.css): So geht ein Bild ins andere über. */
+.hsl-brand { position: absolute; inset: 0; display: grid; place-items: center; background: #0b0b0d; animation: hsl-line 0.3s both; }
+.hsl-brand svg { width: 19.8vh; height: 17.6vh; }
+.hsl-brand b { font: 700 7.8vh/1 "Red Hat Display", "Noto Sans", sans-serif; letter-spacing: -0.03em; }
 .hsl-tube { position: absolute; inset: 1.6vh 1.8vh; border-radius: 7vh / 9vh; overflow: hidden; background: #020203; box-shadow: 0 0 0 0.5vh #101012, 0 0 9vh #7896ff21; }
 .hsl-tube > div, .hsl canvas { position: absolute; inset: 0; }
 .hsl canvas { width: 100%; height: 100%; image-rendering: pixelated; }
@@ -290,7 +298,11 @@ function Screen(s: Start) {
 }
 
 let fonts = "";
+const Logo = ({ brand }: { brand: Brand }) => <div className="hsl-brand" style={{ color: BRANDS[brand].color }}>{BRANDS[brand].logo}</div>;
+
 function Laden() {
+  const brand = brandOf(running()?.display_name ?? "");
+  if (brand) return <div className="hsl"><style>{css(fonts)}</style><Logo brand={brand} /></div>;
   const start = current();
   return (
     <div className="hsl">
@@ -323,13 +335,13 @@ function rewrap(el: El, change: (out: El) => ReactNode): El {
 const throbber = (out: El) =>
   isValidElement(out.props.children) ? cloneElement(out, {}, <Fallback fallback={out.props.children}><Laden /></Fallback>) : out;
 /** Dieselbe Seite zeigt auch anderes; nur Steams Ladebild kennt `bDoneLoading`. */
-const running = (out: El) => ("bDoneLoading" in out.props ? rewrap(out, throbber) : out);
+const loading = (out: El) => ("bDoneLoading" in out.props ? rewrap(out, throbber) : out);
 
 /** Der Inhalt von Steams Seite /apprunning. */
 export const loadingScreen = (original: ReactNode): ReactNode => {
   const holder = original as El;
   const page = holder?.props?.children;
-  return isValidElement(page) ? cloneElement(holder, {}, rewrap(page as El, running)) : original;
+  return isValidElement(page) ? cloneElement(holder, {}, rewrap(page as El, loading)) : original;
 };
 
 export async function startLaden() {

@@ -224,7 +224,10 @@
     frame.style.opacity = r ? 1 : 0;
     if (r) Object.assign(frame.style, { left: `${r.x - 8}px`, top: `${r.y - 8}px`, width: `${r.width + 16}px`, height: `${r.height + 16}px`, boxSizing: "border-box" });
     // Nach einem Seitenwechsel steht die Auswahl wieder irgendwo Sinnvollem.
-    if (r) settled = now;
+    if (r) {
+      settled = now;
+      heimspielStart.done();
+    }
     if (shown && !r && !keys.isOpen && now > look && !page.loading?.()) {
       look = now + 700;
       const t = first(targets());
@@ -236,7 +239,6 @@
   /** Zuletzt gesehener Rahmen und wann wieder nach einem Platz dafür gesucht wird. */
   let settled = 0, look = 0;
   addEventListener("DOMContentLoaded", () => {
-    document.documentElement.classList.add("heimspiel");
     frame = Object.assign(document.createElement("div"), { className: "heimspiel-rahmen" });
     document.documentElement.append(frame);
     requestAnimationFrame(draw);
