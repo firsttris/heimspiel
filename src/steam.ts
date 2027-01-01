@@ -159,12 +159,12 @@ const historyOf = () => (Router.WindowStore?.GamepadUIMainWindowInstance as any)
 const OPENS_MS = 5000;
 
 /**
- * Steam öffnet beim Start erst die Seite des Eintrags, dann das Programm. Bei unseren stünde dort noch einmal dieselbe
- * Seite: Beim Starten und Beenden blendete sie doppelt ein. Darum fällt dieser eine Schritt weg.
+ * Steam öffnet beim Start erst die Seite des Spiels, dann das Ladebild. Man sähe sie kurz aufblitzen und stünde nach dem
+ * Spiel dort statt da, wo man gestartet hat. Darum fällt dieser eine Schritt weg.
  */
-function stayHere(appid: number) {
+function stayHere(appid: number): () => void {
   const history = historyOf();
-  if (!history) return;
+  if (!history) return () => undefined;
   const push = history.push;
   const restore = () => {
     window.clearTimeout(timer);
@@ -176,6 +176,32 @@ function stayHere(appid: number) {
   };
   const timer = window.setTimeout(restore, OPENS_MS);
   history.push = once;
+  return restore;
+}
+
+/** Spiel, bei dem Steam eine Antwort braucht: Seine Seite öffnet sich gleich mit Steams eigenem Inhalt. */
+export const asking: { appid?: number } = {};
+const ANSWER_MS = 60_000;
+/** Hat Steam beim Start eine Rückfrage oder einen Fehler, führt der Weg doch auf die Seite des Spiels. */
+function answerFor(a: App, letGo: () => void) {
+  const path = `/library/app/${a.appid}`;
+  // Dort kümmert sich die Seite selbst darum.
+  if (historyOf()?.location?.pathname === path) return;
+  const done = () => {
+    window.clearTimeout(timer);
+    stop();
+  };
+  const stop = onLaunch(a, {
+    start: () => undefined,
+    end: () => done(),
+    ask: () => {
+      done();
+      letGo();
+      asking.appid = a.appid;
+      Navigation.Navigate(path);
+    },
+  });
+  const timer = window.setTimeout(done, ANSWER_MS);
 }
 
 /**
@@ -281,7 +307,8 @@ export function play(a: App) {
   try {
     if (!isPlayable(a)) SteamClient.Installs.OpenInstallWizard([a.appid]);
     else {
-      if (a.display_name === ROM_LAUNCHER || isLauncher(a)) stayHere(a.appid);
+      const letGo = stayHere(a.appid);
+      if (a.display_name !== ROM_LAUNCHER && !isLauncher(a)) answerFor(a, letGo);
       launched.app = a;
       SteamClient.Apps.RunGame(a.gameid ?? String(a.appid), "", -1, LAUNCH_FROM_LIBRARY);
     }
