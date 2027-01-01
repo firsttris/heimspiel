@@ -37,14 +37,14 @@ vec3 lh(sampler2D a, sampler2D b, float x, float h, vec2 s) { return mix(texture
 vec3 lm(sampler2D a, sampler2D b, vec2 q, float m) { return mix(texture2D(a, q).rgb, texture2D(b, q).rgb, m) * WB; }
 /* Nussbaum aus dem Scan, dunkel geölt; seed: jedes Brett bekommt ein anderes Stück. */
 vec3 wood(vec2 p, float seed, out float ro, out vec2 nn) {
-  vec2 q = p / 6.3 + vec2(hs(vec2(seed, 3.)), hs(vec2(seed, 7.)));
+  vec2 q = p / 7.5 + vec2(hs(vec2(seed, 3.)), hs(vec2(seed, 7.)));
   vec3 c = texture2D(hd, q).rgb;
-  float l = dot(c, vec3(.3, .59, .11)) / .215;
-  c *= pow(max(l, .05), 1.15) * (.86 + .67 * texture2D(hd, q * .31 + .37).g);
+  float l = dot(c, vec3(.3, .59, .11)) / .286;
+  c *= pow(max(l, .05), 1.7) * (.86 + .67 * texture2D(hd, q * .31 + .37).g);
   ro = clamp(texture2D(hr, q).r * .75, .22, .8);
   nn = (texture2D(hn, q).xy * 2. - 1.) * .9;
   c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, .82);
-  return c * vec3(.50, .385, .335);
+  return c * vec3(.56, .475, .435);
 }
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; return a2 / (3.1416 * d * d); }
 /* Glanz der langen Leuchtleiste: der Punkt der Leiste, der am ehesten gespiegelt wird. */
@@ -103,14 +103,17 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
 
+/* Matt und dunkel, damit die Hüllen davor leuchten; das Licht der Leiste läuft nach unten aus. */
 const WALL_SHADER = /* glsl */ `
 uniform sampler2D leer_wall, voll_wall;
 void main() {
-  float h = mod(W.y, P), ro;
-  vec2 nn;
-  vec3 w = wood(W.xy, floor(W.y / P), ro, nn);
-  vec3 L = lh(leer_wall, voll_wall, lu(), h, behind(W.y, W.x)) * (1. + nn.y * .55);
-  show((w * L * EX + strip(normalize(vec3(nn, 1.)), ro, W.y - h) * smoothstep(.0, .6, L.g * 20.)) * eye());
+  float h = mod(W.y, P);
+  vec3 c = vec3(.153, .158, .167) * (.93 + .14 * texture2D(hr, W.xy * .55).r);
+  vec3 L = lh(leer_wall, voll_wall, lu(), h, behind(W.y, W.x));
+  /* Schattenfuge zu den Brettern */
+  L *= mix(.25, 1., smoothstep(.0, .05, h) * smoothstep(H, H - .03, h));
+  L *= .85 + 2.2 * exp(-(H - h) * 2.2);
+  show(c * L * EX * eye());
 }`;
 
 const SIDE_SHADER = /* glsl */ `
@@ -150,6 +153,9 @@ void main() {
     vec3 v = normalize(cameraPosition - W);
     c = w * L * EX + room(reflect(-v, normalize(vec3(nn * .5, 1.))), ro) * .045 * (1. - e);
   }
+  /* Die Leuchtleiste: von unten ganz zu sehen, von vorn als schmale Kante. */
+  if (N.y < -.5) c += vec3(1., .74, .45) * 2.2 * smoothstep(.27, .30, W.z) * smoothstep(.38, .35, W.z);
+  else if (N.y < .5) c += vec3(1., .74, .45) * (.9 * smoothstep(.10, .05, V.y) + .05 * smoothstep(.6, .0, V.y)) * smoothstep(.0, .25, HW - abs(W.x));
   show(c * eye());
 }`;
 
@@ -161,7 +167,7 @@ vec3 back(vec3 n, float base) {
   vec3 v = normalize(cameraPosition - W), r = reflect(-v, n);
   float h = W.y - base + r.y * (W.z + ZD - ZF) / max(-r.z, .05);
   float f = .05 + .95 * pow(1. - max(dot(n, v), 0.), 5.);
-  return vec3(.17, .105, .066) * lh(leer_wall, voll_wall, lu(), min(h, H * .9), behind(W.y, W.x)) * EX * f * step(r.z, 0.);
+  return vec3(.115, .100, .088) * lh(leer_wall, voll_wall, lu(), min(h, H * .9), behind(W.y, W.x)) * EX * f * step(r.z, 0.);
 }
 void main() {
   vec2 q = vec2(lu(), clamp(-W.z / CD, .01, .99));

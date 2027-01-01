@@ -1,6 +1,6 @@
 # Woher das Material des Regals kommt
 
-- **Holz** (`holz*.webp`): „Black Walnut Veneer 02“ von [Poly Haven](https://polyhaven.com), CC0
+- **Holz** (`holz*.webp`): „European Walnut Veneer 04“ von [Poly Haven](https://polyhaven.com), CC0
 - **Folie** (`folie.webp`): „Fingerprints001“, „Scratches004“ und „SurfaceImperfections007“ von [ambientCG](https://ambientcg.com), CC0
 - **Licht** (`licht.bin`, `licht.json`): mit Blender ausgerechnet, `blender -b -P tools/regal/licht.py -- 1500 regal`
 - **Inneres der Hüllen** (`schale-*.webp`, `deckel-*.webp`, `klammer-*.webp`, `heft-*.webp`, `karte-*.webp`, `scheibe-glanz.webp`): selbst modelliert und mit Blender
