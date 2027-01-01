@@ -2,11 +2,12 @@
 // Übersetzung und Rückfrage beim Beenden. Findet sich nach einem Steam-Update etwas nicht wieder, bleibt Steams Menü.
 import { Focusable, Navigation, Router, findInReactTree, getReactRoot } from "@decky/ui";
 import { type ReactElement, type ReactNode, cloneElement, isValidElement, useEffect, useState } from "react";
-import { FaCog, FaDownload, FaHome, FaPowerOff } from "react-icons/fa";
+import { FaCog, FaDownload, FaHome, FaPowerOff, FaYoutube } from "react-icons/fa";
+import { SiNetflix } from "react-icons/si";
 
 import { Art, FOCUSED, Fallback } from "./common";
 import { started } from "./start";
-import { type App, ROM_LAUNCHER, coverUrls, getApp, heroUrls } from "./steam";
+import { type App, NETFLIX, PRIME, ROM_LAUNCHER, YOUTUBE, coverUrls, getApp, heroUrls } from "./steam";
 
 declare const SteamUIStore: any;
 
@@ -66,6 +67,10 @@ const css = `
 .hsm [role=menuitem].gpfocus, .hsm-do.gpfocus, .hsm-row > div.${FOCUSED} { background: var(--hs-acc) !important; color: #140800 !important; font-weight: 700; box-shadow: none !important; }
 .hsm-right .hsm-active:not(.gpfocus) { background: #232124 !important; color: var(--hs-acc) !important; }
 .hsm-art { position: relative; flex-shrink: 0; height: 27vh; margin: 0 -3vh; overflow: hidden; -webkit-mask-image: linear-gradient(#000 45%, transparent); }
+.hsm-brand { margin-bottom: 2vh; display: grid; place-items: center; font-size: 15vh; line-height: 1; -webkit-mask-image: none; }
+.hsm-youtube { color: #ff0033; background: radial-gradient(#ff003326, transparent 65%); }
+.hsm-netflix { color: #e50914; background: radial-gradient(#e5091426, transparent 65%); }
+.hsm-prime { color: #1a98ff; background: radial-gradient(#1a98ff26, transparent 65%); font-size: 5.6vh; letter-spacing: -0.03em; }
 .hsm-art img { width: 100%; height: 100%; object-fit: cover; object-position: 26% 20%; }
 .hsm-logo { -webkit-mask-image: none; }
 .hsm-logo img { box-sizing: border-box; padding: 5vh 9vh 7vh; object-fit: contain; object-position: center; }
@@ -136,7 +141,15 @@ function homeMenu(out: El, props: any): ReactNode {
 const resumeRef: { current: any } = { current: undefined };
 function FocusOnOpen({ open }: { open: boolean }) {
   useEffect(() => {
-    if (open) resumeRef.current?.TakeFocus?.();
+    if (!open) return;
+    const take = () => {
+      // Über einem fremden Fenster wird Steams Auswahl sonst erst mit dem nächsten Tastendruck sichtbar.
+      (window as any).FocusNavController?.FindAnActiveContext?.();
+      resumeRef.current?.TakeFocus?.();
+    };
+    take();
+    const timer = window.setTimeout(take, 250);
+    return () => window.clearTimeout(timer);
   }, [open]);
   return null;
 }
@@ -150,6 +163,10 @@ const Icon = ({ last, onActivate, children }: { last?: boolean; onActivate: (e: 
   <Focusable {...(last ? { onMoveRight: () => true } : {})} focusClassName={FOCUSED} noFocusRing onActivate={onActivate}>{children}</Focusable>
 );
 
+/** Streaming-Seiten haben kein Titelbild, sie zeigen ihr Logo. */
+const BRANDS = { youtube: <FaYoutube />, netflix: <SiNetflix />, prime: <b>prime video</b> };
+const brandOf = (name: string): keyof typeof BRANDS | undefined => (YOUTUBE.test(name) ? "youtube" : NETFLIX.test(name) ? "netflix" : PRIME.test(name) ? "prime" : undefined);
+
 /** Die Spalte mit dem laufenden Spiel. */
 function gameColumn(out: El, { app }: { app: App }): ReactNode {
   const parts = list(out.props.children);
@@ -159,14 +176,16 @@ function gameColumn(out: El, { app }: { app: App }): ReactNode {
   const exit = byKey(actions, "exit");
   if (!resume || !exit) return out;
   const own = app.display_name === ROM_LAUNCHER;
-  const watching = own && !!started.page && started.page !== "rom";
+  const brand = own ? undefined : brandOf(app.display_name);
+  const watching = !!brand || (own && !!started.page && started.page !== "rom");
   const more = watching ? [] : actions.filter((a) => a !== resume && a !== exit);
   const overview = getApp(app.appid) ?? app;
   const action = (el: El, extra: object = {}, big = false) => cloneElement(el, { className: `hsm-do ${big ? "hsm-big" : ""} ${el.props.active ? "hsm-active" : ""}`, ...extra });
   return cloneElement(out, { className: `${out.props.className} hsm` }, (
     <>
-      <div className={`hsm-art ${watching && started.page === "tv" ? "hsm-logo" : ""}`}><Art urls={[...heroUrls(overview), ...coverUrls(overview)]} /></div>
-      <div className="hsm-name">{nameOf(app)}</div>
+      {brand ? <div className={`hsm-art hsm-brand hsm-${brand}`}>{BRANDS[brand]}</div>
+        : <div className={`hsm-art ${watching && started.page === "tv" ? "hsm-logo" : ""}`}><Art urls={[...heroUrls(overview), ...coverUrls(overview)]} /></div>}
+      {!brand && <div className="hsm-name">{nameOf(app)}</div>}
       {/* Alles in Steams Liste: Sie springt am Ende wieder nach oben, was darunter stünde, erreichte man nicht. */}
       {cloneElement(box, {}, (
         <><div className="hsm-list">
@@ -223,22 +242,33 @@ function menu(out: El): ReactNode {
 let restore: (() => void) | undefined;
 let timer: number | undefined;
 
-function hook(): boolean {
+/** Das eingehängte Bauteil merkt sich Steams eigenes: So findet auch ein neu geladenes Plugin dorthin zurück. */
+type Hooked = Component & { steam?: Component };
+function menuNodes(): any[] {
   const root = getReactRoot(document.getElementById("root") as any);
   const node = root && (findInReactTree(root, (n: any) => n?.memoizedProps?.navID === "MainNavMenuContainer") as any)?.return;
+  return [node, node?.alternate].filter(Boolean);
+}
+function steams(type: Hooked): Component {
+  while (type.steam) type = type.steam;
+  return type;
+}
+
+function hook(): boolean {
+  const nodes = menuNodes();
   const doc: Document | undefined = (Router.WindowStore?.GamepadUIMainWindowInstance as any)?.BrowserWindow?.document;
-  const Menu = node && wrap(node.type, menu);
-  if (!Menu || !doc) return false;
-  const fibers = [node, node.alternate].filter(Boolean);
-  const original = node.type;
-  for (const f of fibers) f.type = Menu;
+  if (!nodes.length || !doc || typeof nodes[0].type !== "function") return false;
+  const original = steams(nodes[0].type);
+  const Menu = wrap(original, menu) as Hooked;
+  Menu.steam = original;
+  for (const n of nodes) n.type = Menu;
   const style = doc.createElement("style");
   style.id = STYLE_ID;
   style.textContent = cssMain;
   doc.getElementById(STYLE_ID)?.remove();
   doc.head.append(style);
   restore = () => {
-    for (const f of [node, node.alternate]) if (f?.type === Menu) f.type = original;
+    for (const n of menuNodes()) if (n.type?.steam) n.type = steams(n.type);
     style.remove();
   };
   return true;

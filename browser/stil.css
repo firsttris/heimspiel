@@ -25,11 +25,11 @@ html.heimspiel-film #movie_player video { left: 0 !important; top: 0 !important;
 html.heimspiel-film body { overflow: hidden !important; }
 
 /* Ohne Seitenleiste, Shorts und Kleinkram; Treffer als große Kacheln statt als Liste. */
-html.heimspiel #guide, html.heimspiel ytd-mini-guide-renderer, html.heimspiel #guide-button, html.heimspiel #voice-search-button, html.heimspiel ytd-topbar-menu-button-renderer, html.heimspiel ytd-search-header-renderer, html.heimspiel ytd-reel-shelf-renderer, html.heimspiel grid-shelf-view-model, html.heimspiel ytd-rich-section-renderer, html.heimspiel ytd-ad-slot-renderer, html.heimspiel ytd-search #secondary { display: none !important; }
+html.heimspiel #guide, html.heimspiel ytd-mini-guide-renderer, html.heimspiel #guide-button, html.heimspiel #voice-search-button, html.heimspiel ytd-masthead :is(#start, #end), html.heimspiel ytd-feed-filter-chip-bar-renderer, html.heimspiel ytd-rich-shelf-renderer[is-shorts], html.heimspiel ytd-search-header-renderer, html.heimspiel ytd-reel-shelf-renderer, html.heimspiel grid-shelf-view-model, html.heimspiel ytd-rich-section-renderer:has(a[href^="/playables"]), html.heimspiel ytd-ad-slot-renderer, html.heimspiel ytd-search #secondary { display: none !important; }
 html.heimspiel ytd-app { --app-drawer-width: 0px; --ytd-mini-guide-width: 0px; }
 html.heimspiel ytd-page-manager { margin-left: 0 !important; }
 html.heimspiel ytd-search #container.ytd-search, html.heimspiel ytd-search ytd-two-column-search-results-renderer, html.heimspiel ytd-search #primary { max-width: none !important; width: 100% !important; box-sizing: border-box; margin: 0 !important; }
-html.heimspiel ytd-search #primary { padding: 24px 48px !important; }
+html.heimspiel ytd-search #primary { padding: 24px !important; }
 html.heimspiel ytd-search ytd-item-section-renderer > #contents { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 28px; }
 html.heimspiel ytd-search ytd-item-section-renderer > #contents > :not(ytd-video-renderer, yt-lockup-view-model) { grid-column: 1 / -1; }
 html.heimspiel ytd-search ytd-video-renderer { margin: 0 !important; }
@@ -39,3 +39,83 @@ html.heimspiel ytd-search ytd-video-renderer :is(.metadata-snippet-container, .m
 html.heimspiel-film :is(#masthead-container, #secondary, #below, #comments, ytd-miniplayer) { visibility: hidden !important; }
 html.heimspiel :is(#skip-navigation, ytd-skip-navigation, [aria-label="Navigation überspringen"]) { display: none !important; }
 html.heimspiel .ytChipShapeActive, html.heimspiel .ytChipShapeActive * { color: #0f0f0f !important; }
+
+/* ---------- YouTube: unsere Leiste ---------- */
+/* Eine Zeile: Suche, Punkte, Person. Ränder und Raster darunter stehen auf denselben 48 Pixeln. */
+html.heimspiel #masthead-container, html.heimspiel ytd-masthead { height: 96px !important; background: #0f0f0f !important; }
+html.heimspiel ytd-page-manager { margin-top: 96px !important; }
+html.heimspiel ytd-masthead #center { position: fixed; left: 48px; top: 20px; width: 240px; height: 48px; margin: 0; }
+html.heimspiel .ytSearchboxComponentInputBox { height: 48px; box-sizing: border-box; border: 0 !important; border-radius: 24px !important; background: #232124 !important; box-shadow: none !important; padding: 0 22px !important; margin: 0 !important; }
+html.heimspiel .ytSearchboxComponentInputBox input { font: 600 20px/1 "Red Hat Display", "Noto Sans", sans-serif !important; }
+html.heimspiel :is(.ytSearchboxComponentSearchButton, .ytSearchboxComponentInnerSearchIcon) { display: none !important; }
+/* YouTube lässt den letzten Suchbegriff überall stehen; er gehört nur zu den Treffern. */
+html:not(.heimspiel-suche) ytd-masthead #center:not(:focus-within) input { color: transparent !important; }
+html:not(.heimspiel-suche) ytd-masthead #center:not(:focus-within) input::placeholder { color: transparent !important; }
+html:not(.heimspiel-suche) ytd-masthead #center button { visibility: hidden; }
+html:not(.heimspiel-suche) ytd-masthead #center:not(:focus-within)::after { content: "Suchen"; position: absolute; left: 22px; top: 4px; font: 600 20px/48px "Red Hat Display", "Noto Sans", sans-serif; color: #b8b1ab; pointer-events: none; }
+.heimspiel-leiste { position: fixed; z-index: 2100; top: 24px; left: 312px; right: 48px; height: 48px; display: flex; align-items: center; justify-content: space-between; font: 600 20px/1 "Red Hat Display", "Noto Sans", sans-serif; }
+.heimspiel-leiste nav { display: flex; gap: 4px; }
+.heimspiel-leiste button { height: 48px; box-sizing: border-box; font: inherit; color: #b8b1ab; background: none; border: 0; border-radius: 24px; padding: 0 20px; white-space: nowrap; }
+.heimspiel-leiste button.da { color: #140800; background: #ff6a1f; }
+html.heimspiel-film .heimspiel-leiste { display: none; }
+.heimspiel-leiste .person { display: flex; align-items: center; gap: 14px; color: #f4f1ee; padding: 0 0 0 20px; }
+.heimspiel-leiste .person :is(img, i) { width: 48px; height: 48px; }
+:is(.heimspiel-leiste, .heimspiel-personen) :is(img, i) { border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: #2a282d; color: #f4f1ee; font-style: normal; }
+.heimspiel-personen { position: fixed; inset: 0; z-index: 2147482900; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 48px; background: #0b0b0df2; color: #f4f1ee; font: 600 24px/1.3 "Red Hat Display", "Noto Sans", sans-serif; }
+.heimspiel-personen h1 { font: inherit; font-size: 42px; margin: 0; }
+.heimspiel-personen div { display: flex; gap: 36px; }
+.heimspiel-personen button { width: 210px; padding: 18px; border: 0; background: none; color: #b8b1ab; font: inherit; display: grid; justify-items: center; gap: 18px; }
+.heimspiel-personen button.da { color: #ff6a1f; }
+.heimspiel-personen :is(img, i) { width: 150px; height: 150px; font-size: 60px; }
+.heimspiel-notiz { position: fixed; z-index: 2147483002; left: 50%; bottom: 48px; transform: translateX(-50%); padding: 16px 28px; border-radius: 14px; background: #151417; color: #f4f1ee; font: 600 22px/1.3 "Red Hat Display", "Noto Sans", sans-serif; box-shadow: 0 20px 70px #000c; }
+/* Auf unseren Punkten steht der Name schon in der Leiste. */
+html.heimspiel-punkt :is(ytd-tabbed-page-header, ytd-playlist-header-renderer, ytd-rich-section-renderer:has(ytd-carousel-item-renderer)), html.heimspiel-punkt [page-subtype="playlist"] .page-header-sidebar { display: none !important; }
+/* Verlauf: ein durchgehendes Raster, ohne die Knöpfe zum Löschen daneben. */
+html.heimspiel [page-subtype="history"] :is(#secondary, ytd-item-section-header-renderer, ytd-reel-shelf-renderer, chip-bar-view-model) { display: none !important; }
+html.heimspiel [page-subtype="history"] :is(ytd-two-column-browse-results-renderer, #primary) { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; box-sizing: border-box; }
+html.heimspiel [page-subtype="history"] ytd-section-list-renderer > #contents { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 28px; padding: 24px 48px; }
+html.heimspiel [page-subtype="history"] :is(ytd-item-section-renderer, ytd-item-section-renderer > #contents) { display: contents !important; }
+html.heimspiel [page-subtype="history"] :is(ytd-item-section-renderer > :not(#contents), ytd-item-section-renderer > #contents > :not(yt-lockup-view-model, ytd-continuation-item-renderer)) { display: none !important; }
+html.heimspiel [page-subtype="history"] ytd-section-list-renderer ytd-continuation-item-renderer { grid-column: 1 / -1; }
+html.heimspiel :is([page-subtype="history"], ytd-search) yt-lockup-view-model { margin: 0 !important; width: 100%; }
+html.heimspiel :is([page-subtype="history"], ytd-search) .ytLockupViewModelHorizontal { flex-direction: column !important; width: 100%; }
+html.heimspiel :is([page-subtype="history"], ytd-search) .ytLockupViewModelHorizontal .ytLockupViewModelContentImage { width: 100% !important; max-width: none !important; padding: 0 0 12px !important; }
+html.heimspiel yt-lockup-view-model .ytLockupMetadataViewModelMenuButton { display: none !important; }
+/* Später ansehen und Playlists: Kacheln statt Liste. */
+html.heimspiel ytd-playlist-video-list-renderer > #contents { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 28px; }
+html.heimspiel ytd-playlist-video-renderer { padding: 0 !important; margin: 0 !important; }
+html.heimspiel ytd-playlist-video-renderer :is(#index-container, #menu) { display: none !important; }
+html.heimspiel ytd-playlist-video-renderer #content { flex-direction: column !important; }
+html.heimspiel ytd-playlist-video-renderer #container { flex-direction: column !important; align-items: stretch !important; }
+html.heimspiel ytd-playlist-video-renderer ytd-thumbnail { width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; margin: 0 0 12px !important; }
+html.heimspiel [page-subtype="playlist"] ytd-two-column-browse-results-renderer { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 24px 48px !important; box-sizing: border-box; }
+html.heimspiel [page-subtype="playlist"] :is(#alerts, ytd-item-section-renderer > #header) { display: none !important; }
+html.heimspiel ytd-playlist-video-renderer.heimspiel-weg #content { opacity: 0.3; }
+/* Außen derselbe Rand wie in der Leiste. */
+html.heimspiel ytd-browse:not([page-subtype="history"], [page-subtype="playlist"]) { padding: 0 24px !important; box-sizing: border-box; }
+html.heimspiel .ytSearchboxComponentHost { margin: 0 !important; padding: 0 !important; }
+html.heimspiel ytd-video-renderer #badges { display: none !important; }
+
+/* ---------- YouTube: unser Player ---------- */
+html.heimspiel-film :is(.ytp-chrome-bottom, .ytp-chrome-top, .ytp-gradient-bottom, .ytp-gradient-top, .ytp-ce-element, .ytp-pause-overlay-container, .ytp-overlays-container, .ytp-cards-button, .ytp-bezel-text-wrapper, .ytp-bezel, .ytp-doubletap-ui-legacy, .iv-branding, .ytp-fullscreen-grid, .ytp-tooltip) { display: none !important; }
+.heimspiel-player { position: fixed; z-index: 2147482500; left: 0; right: 0; bottom: 0; padding: 220px 72px 56px; box-sizing: border-box; overflow: hidden; color: #f4f1ee; background: linear-gradient(transparent, #0b0b0dd9 45%, #0b0b0df2); font: 600 22px/1.3 "Red Hat Display", "Noto Sans", sans-serif; opacity: 0; transform: translateY(24px); transition: opacity 0.2s, transform 0.25s cubic-bezier(0.16, 0.86, 0.43, 0.99); pointer-events: none; }
+.heimspiel-player.da { opacity: 1; transform: none; }
+.hp-title { font-size: 36px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-by { margin-top: 6px; color: #b8b1ab; }
+.hp-time { display: flex; align-items: center; gap: 24px; margin: 30px 0; font-variant-numeric: tabular-nums; }
+.hp-now:empty { display: none; }
+.hp-track { flex: 1; height: 8px; border-radius: 4px; background: #ffffff33; }
+.hp-fill { position: relative; height: 100%; border-radius: 4px; background: #ff6a1f; }
+.hp-fill::after { content: ""; position: absolute; right: 0; top: 50%; width: 26px; height: 26px; border-radius: 50%; background: #ff6a1f; transform: translate(50%, -50%) scale(0); transition: transform 0.15s; }
+.hp-track.da .hp-fill::after { transform: translate(50%, -50%); }
+.hp-buttons { display: flex; gap: 14px; }
+.hp-buttons span { height: 56px; padding: 0 30px; display: grid; place-items: center; border-radius: 16px; background: #2a282d; }
+.hp-buttons span.da { background: #ff6a1f; color: #140800; }
+.hp-head { margin-top: 30px; color: #b8b1ab; }
+.hp-next { display: flex; gap: 24px; height: 0; transition: transform 0.25s, height 0.25s; }
+.hp-more .hp-next { height: 308px; margin-top: 18px; }
+.hp-next > div { flex: 0 0 376px; }
+.hp-next img { display: block; box-sizing: border-box; width: 376px; height: 212px; object-fit: cover; border-radius: 14px; border: 4px solid transparent; }
+.hp-next > div.da img { border-color: #ff6a1f; }
+.hp-next p { margin: 12px 4px 0; font-size: 20px; color: #b8b1ab; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hp-next > div.da p { color: #f4f1ee; }

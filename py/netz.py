@@ -1,6 +1,9 @@
 """Öffnet eine Streaming-Seite in Brave: Vollbild, eigenes Profil, bedient von der Erweiterung in browser/."""
+import glob
+import hashlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -65,20 +68,37 @@ def adjust(path: str, wanted: dict) -> None:
     os.replace(path + ".neu", path)
 
 
+def unpack(config: str) -> str:
+    """Legt die Erweiterung in einen Ordner mit eigenem Namen je Fassung.
+
+    Der Browser merkt sich den Hintergrunddienst zu einem Ordner und behielte nach einem Update den alten.
+    """
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser")
+    digest = hashlib.sha256()
+    for path in sorted(glob.glob(f"{source}/*")):
+        with open(path, "rb") as file:
+            digest.update(os.path.basename(path).encode() + b"\0" + file.read())
+    target = os.path.join(config, f"erweiterung-{digest.hexdigest()[:12]}")
+    for old in glob.glob(f"{config}/erweiterung-*"):
+        if old != target:
+            shutil.rmtree(old, ignore_errors=True)
+    shutil.copytree(source, target, dirs_exist_ok=True)
+    return target
+
+
 def command(site: str, extra: list[str]) -> list[str]:
-    extension = os.path.join(os.path.dirname(os.path.abspath(__file__)), "browser")
     # Ein eigener Konfigurationsordner statt nur eines Profils: Nur dort darf der abgeschottete Teil das Widevine-Modul lesen.
     config = os.path.expanduser(f"~/.var/app/{APP}/config/heimspiel-netz")
     profile = os.path.join(config, "BraveSoftware/Brave-Browser")
     os.makedirs(profile, mode=0o700, exist_ok=True)
     clear(profile)
+    extension = unpack(config)
     # Ohne Zustimmung holt Brave Widevine nicht. Beim allerersten Mal dauert das ein paar Minuten, ab dem nächsten Start
     # geht die Wiedergabe. Hinweise des Browsers selbst nähmen der Seite die Tasten weg: also aus.
     adjust(os.path.join(profile, "Local State"), {"brave": {"widevine_opted_in": True, "p3a": {"enabled": False, "notice_acknowledged": True}}})
     adjust(os.path.join(profile, "Default/Preferences"), {"translate": {"enabled": False}})
     return [
         "flatpak", "run", "--user", f"--env=HEIMSPIEL_CONFIG={config}",
-        f"--filesystem={extension}:ro",
         "--command=sh", APP, "-c", 'XDG_CONFIG_HOME="$HEIMSPIEL_CONFIG" exec brave "$@"', "brave",
         f"--user-data-dir={profile}", "--ozone-platform=x11", "--kiosk", "--force-device-scale-factor=2", "--lang=de", "--accept-lang=de-DE,de",
         "--no-first-run", "--password-store=basic", "--autoplay-policy=no-user-gesture-required",

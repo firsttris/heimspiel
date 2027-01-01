@@ -186,10 +186,14 @@
       return void (question = undefined);
     }
     if (keys.isOpen) return keys.press(what);
-    if (watching()) return play(what);
+    if (watching()) return page.player ? page.player(what) : play(what);
     if (what === "A") press(chosen);
     else if (what === "B") back();
     else if (/^(links|rechts|hoch|runter)$/.test(what)) move(what);
+    else if (what === "L1" || what === "R1") {
+      chosen = undefined;
+      page.tab?.(what === "L1" ? -1 : 1);
+    } else if (what === "X") page.keep?.(chosen);
     else if (what === "L2" || what === "R2") scrollBy({ top: (what === "L2" ? -0.8 : 0.8) * innerHeight, behavior: "smooth" });
   }
   // Die Controller kommen als Tasten an, siehe py/fernbedienung.py.
