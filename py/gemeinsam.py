@@ -1,7 +1,7 @@
 """Was eines der Geräte aus den Mediatheken geholt hat, bekommen die anderen fertig aus dem gemeinsamen Ordner (abgleich.py).
 
-Es gibt kein Hauptgerät: Wer merkt, dass eine Liste zu alt ist, holt sie für alle. Währenddessen liegt daneben eine
-Notiz, damit nicht zwei dasselbe holen. Ohne Ordner, oder wenn er nicht antwortet, holt jedes Gerät selbst.
+Es gibt kein Hauptgerät: Wer merkt, dass eine Liste zu alt ist, holt sie für alle. Holen zwei zugleich, gilt die
+spätere. Ohne Ordner, oder wenn er nicht antwortet, holt jedes Gerät selbst.
 """
 import glob
 import hashlib
@@ -17,10 +17,6 @@ from ablage import read, write
 # Länger darf ein NAS, das gerade nicht antwortet, niemanden aufhalten; danach bleibt es eine Weile außen vor.
 ANSWER_S = 3
 PAUSE_S = 60
-# So lange gilt die Notiz eines Geräts, das vielleicht mittendrin ausging, und so lange wartet ein anderes darauf.
-CLAIM_S = 120
-WAIT_S = 45
-LOOK_S = 0.5
 AHEAD_S = 600
 KEEP_S = 14 * 24 * 3600
 # Andere Regeln ergeben andere Listen: Nur Geräte mit demselben Stand teilen sie.
@@ -74,26 +70,6 @@ class Gemeinsam:
         found = self._ask(look)
         return found if isinstance(found, dict) and held.get("at", 0) < found.get("at", 0) <= time.time() + AHEAD_S else held
 
-    def _claim(self, name: str) -> bool | None:
-        """True: Dieses Gerät holt. False: Ein anderes ist dabei. None: Es gibt keinen gemeinsamen Ordner."""
-        def claim(folder):
-            os.makedirs(folder, mode=0o700, exist_ok=True)
-            path = os.path.join(folder, f"{self._file(name)}.holt")
-            try:
-                if abs(time.time() - os.path.getmtime(path)) > CLAIM_S:
-                    os.remove(path)
-            except FileNotFoundError:
-                pass
-            try:
-                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-                return True
-            except FileExistsError:
-                return False
-        return self._ask(claim)
-
-    def _release(self, name: str):
-        self._ask(lambda folder: os.remove(os.path.join(folder, f"{self._file(name)}.holt")))
-
     def _share(self, name: str, value: dict):
         def put(folder):
             write(os.path.join(folder, f"{self._file(name)}.json"), value, 0o600)
@@ -107,20 +83,6 @@ class Gemeinsam:
         fresh = lambda x: time.time() - x.get("at", 0) <= age
         if fresh(held) or fresh(held := self.newer(name, held)):
             return held
-        mine, until = self._claim(name), time.monotonic() + WAIT_S
-        while mine is False and time.monotonic() < until:
-            time.sleep(LOOK_S)
-            if fresh(held := self.newer(name, held)):
-                return held
-            mine = self._claim(name)
-        try:
-            # Zwischen Nachsehen und Notiz kann ein anderes Gerät fertig geworden sein.
-            if mine and fresh(held := self.newer(name, held)):
-                return held
-            found = fetch()
-            if mine is not None:
-                self._share(name, found)
-            return found
-        finally:
-            if mine:
-                self._release(name)
+        found = fetch()
+        self._share(name, found)
+        return found
