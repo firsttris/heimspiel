@@ -19,7 +19,7 @@ import { Shelves } from "./Shelves";
 import { STREMIO_SUBS, WATCHING_SUB, isStremioSub, kindsOf, loadLists, loadStremio, nextKinds, openRow, stremioPlace, stremioRows, useStremio } from "./stremio";
 import { Vitrine } from "./Vitrine";
 import { Wheel } from "./Wheel";
-import { App, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, subsFor } from "./steam";
+import { App, START_SUBS, Sort, Sub, VIEWS, ViewId, appsFor, byRecent, frontFor, launchers, pcSubs } from "./steam";
 import { TvSub, loadTv, tvApps, tvSubs, useTv } from "./tv";
 
 const SHAPES = ["wheel", "vitrine", "grid"] as const;
@@ -31,8 +31,9 @@ const REFRESH_MS = 5000;
 const REFRESH_EMPTY_MS = 1000;
 
 /** Bleibt erhalten, wenn man aus einem Spiel zur Startseite zurückkommt. */
-const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number; media: Sort } = { view: "recent", sort: "recent", subs: {}, media: "name" };
-const subOf = (view: ViewId): Sub => memory.subs[view] ?? (view === "media" ? "" : view === "films" ? WATCHING_SUB.id : "all");
+const memory: { view: ViewId; sort: Sort; subs: Partial<Record<ViewId, Sub>>; appid?: number; media: Sort } = { view: "start", sort: "recent", subs: {}, media: "name" };
+const FIRST: Partial<Record<ViewId, Sub>> = { start: "recent", pc: "installed", films: WATCHING_SUB.id, media: "" };
+const subOf = (view: ViewId): Sub => memory.subs[view] ?? FIRST[view] ?? "all";
 
 /** Welches Brett unter „Weiterschauen“ vorn ist und was darauf gewählt war. */
 const boards: { row?: string; picks: Record<string, number> } = { picks: {} };
@@ -40,17 +41,15 @@ const boards: { row?: string; picks: Record<string, number> } = { picks: {} };
 /** Namarrs und Stremios Unterpunkte, je nachdem, was eingerichtet ist. */
 const filmSubs = (namarr: boolean, stremio: boolean) => [...(namarr || stremio ? [WATCHING_SUB] : []), ...(namarr ? FILM_SUBS : []), ...(stremio ? STREMIO_SUBS : [])];
 
-/** Reiter, in denen auch Konsolenspiele stehen. */
-const isMixed = (view: ViewId) => view === "recent" || view === "favorites";
-
 function listFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   const apps = appsFor(view, sort, sub);
   if (view === "consoles") return consoleApps();
   if (view === "films") return isStremioSub(sub) ? [] : filmApps(sub as FilmSub, sort);
   if (view === "tv") return tvApps(sub as TvSub, sort);
   if (view === "media") return mediathekApps(memory.media);
-  if (view === "favorites") return [...apps, ...myRomApps(view, sort === "recent")];
-  return view === "recent" ? [...apps, ...myRomApps(view, true)].sort(byRecent).slice(0, RECENT_MAX) : apps;
+  if (view === "pc") return apps;
+  if (sub === "favorites") return [...apps, ...myRomApps(sub, sort === "recent")];
+  return [...apps, ...myRomApps("recent", true)].sort(byRecent).slice(0, RECENT_MAX);
 }
 
 export function Home() {
@@ -75,8 +74,8 @@ export function Home() {
   const mediathek = useMediathek();
   const stremio = useStremio();
   const views = VIEWS.filter((v) => (v.id !== "films" || films.set || stremio.set) && (v.id !== "tv" || tv.set));
-  // Welche Unterpunkte es gibt, weiß man erst, wenn Namarr und Stremio geantwortet haben.
-  const offered = view === "films" ? filmSubs(films.set, stremio.set) : [];
+  // Welche Unterpunkte es gibt, weiß man erst, wenn Namarr, Stremio und Laufzeit geantwortet haben.
+  const offered = view === "films" ? filmSubs(films.set, stremio.set) : view === "pc" ? pcSubs() : [];
   const sub = offered.length && !offered.some((x) => x.id === wantedSub) ? offered[0].id : wantedSub;
   memory.view = view;
   memory.sort = sort;
@@ -93,7 +92,7 @@ export function Home() {
 
   // Nach einem Spiel frisch lesen; beim allerersten Mal genügt das Gemerkte, der Rest folgt von selbst.
   useEffect(() => {
-    if (!ready || isMixed(memory.view)) void loadConsoles(ready);
+    if (!ready || memory.view === "start") void loadConsoles(ready);
     void loadFilms(memory.view === "films");
     void loadStremio(memory.view === "films");
     void loadTv(memory.view === "tv");
@@ -117,14 +116,14 @@ export function Home() {
     setApps(listFor(v, memory.sort, next));
     setView(v);
     setSub(next);
-    if (v === "stores") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
+    if (v === "pc") refreshLaufzeit().catch((e) => console.error("[heimspiel]", e));
     if (v === "films") {
       void loadFilms();
       void loadStremio();
     }
     if (v === "tv") void loadTv();
     if (v === "media") void loadMediathek(true, next);
-    if (v === "consoles" || isMixed(v)) void loadConsoles();
+    if (v === "consoles" || v === "start") void loadConsoles();
   }, []);
   const toggleSort = useCallback(() => {
     memory.appid = undefined;
@@ -136,7 +135,7 @@ export function Home() {
     setMediaSort(memory.media);
   }, []);
   const onPick = useCallback((appid: number) => void (memory.appid = appid), []);
-  const subs = view === "stores" ? subsFor() : view === "films" ? filmSubs(films.set, stremio.set) : view === "tv" ? tvSubs() : view === "media" ? MEDIATHEK_CHANNELS : [];
+  const subs = view === "start" ? START_SUBS : view === "pc" || view === "films" ? offered : view === "tv" ? tvSubs() : view === "media" ? MEDIATHEK_CHANNELS : [];
   const onButtonDown = (e: GamepadEvent) => {
     const button = e.detail?.button;
     if (button === GamepadButton.BUMPER_LEFT) show(step(views, view, -1));
@@ -166,9 +165,10 @@ export function Home() {
   );
   const consoles = view === "consoles";
   const media = view === "media";
-  const recent = view === "recent";
+  const mixed = view === "start";
+  const recent = mixed && sub === "recent";
   // Sonst rutschten die Konsolenspiele nachträglich zwischen die anderen.
-  const early = isMixed(view) && !ready;
+  const early = mixed && !ready;
   if (consoles && shape === "wheel") return <Wheel apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onButtonDown={onButtonDown} tabs={tabs} loading={readingConsoles} />;
   if (consoles && shape === "vitrine") return <Vitrine apps={apps} start={memory.appid} onPick={onPick} onLayout={toggleShape} onFail={toggleShape} onButtonDown={onButtonDown} tabs={tabs} />;
   if (view === "tv" && tvLayout === "guide") return <Guide sub={sub as TvSub} sort={sort} tabs={tabs} loading={tv.waiting} onLayout={toggleTvLayout} onButtonDown={onButtonDown} />;
@@ -226,17 +226,17 @@ export function Home() {
       gridKey={`${view}-${media ? mediaSort : sort}-${sub}`}
       letters={!consoles && !recent && !(media && mediaSort === "recent")}
       front={frontFor(view, media ? "recent" : sort, sub)}
-      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : isMixed(view) ? mixedLayout : gameLayout}
-      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : isMixed(view) ? toggleMixedLayout : toggleGameLayout}
-      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[isMixed(view) ? nextMixedLayout : nextGameLayout]}
+      layout={consoles ? "grid" : view === "films" ? filmLayout : media ? mediaLayout : view === "tv" ? "grid" : mixed ? mixedLayout : gameLayout}
+      onLayout={consoles ? toggleShape : view === "films" ? toggleFilmLayout : media ? toggleMediaLayout : view === "tv" ? toggleTvLayout : mixed ? toggleMixedLayout : toggleGameLayout}
+      layoutLabel={consoles ? "Als Karussell" : view === "tv" ? "Als Programm" : view === "films" ? LAYOUT_LABELS[nextFilmLayout] : media ? undefined : LAYOUT_LABELS[mixed ? nextMixedLayout : nextGameLayout]}
       start={memory.appid}
       onPick={onPick}
       onSort={consoles || recent ? undefined : media ? orderMedia : toggleSort}
       sortLabel={media ? (mediaSort === "name" ? "Neueste zuerst" : "Von A bis Z") : undefined}
       onButtonDown={onButtonDown}
-      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" ? "Bereich wechseln" : media ? "Sender wechseln" : "Store wechseln" } : undefined}
-      stars={view !== "favorites"}
-      loading={early || (view === "stores" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && tv.waiting) || (media && mediathek.waiting)}
+      hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" || mixed ? "Bereich wechseln" : media ? "Sender wechseln" : "Auswahl wechseln" } : undefined}
+      stars={!mixed || recent}
+      loading={early || (view === "pc" && sub !== "installed" && sub !== "steam" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || (view === "tv" && tv.waiting) || (media && mediathek.waiting)}
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : media ? 16 / 9 : view === "tv" ? 1.35 : undefined}
       tabs={tabs}

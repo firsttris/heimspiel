@@ -47,20 +47,24 @@ export const YOUTUBE = /^youtube$/i;
 export const NETFLIX = /^netflix$/i;
 export const PRIME = /^prime video$/i;
 
-export type ViewId = "recent" | "installed" | "steam" | "stores" | "consoles" | "films" | "tv" | "media" | "favorites";
-/** Auswahl in den Reitern Stores, Filme & Serien, Live-TV und Mediathek. */
-export type Sub = FilmSub | StremioSub | TvSub | MediaSub | "installed" | Exclude<Source, "local">;
+export type ViewId = "start" | "pc" | "consoles" | "films" | "tv" | "media";
+/** Auswahl innerhalb eines Reiters. */
+export type Sub = FilmSub | StremioSub | TvSub | MediaSub | "recent" | "favorites" | "installed" | "steam" | Exclude<Source, "local">;
 export type Sort = "recent" | "name";
 
+/** Oben steht, was es ist; die Auswahl daraus steht darunter. */
 export const VIEWS: { id: ViewId; label: string }[] = [
-  { id: "recent", label: "Zuletzt" },
-  { id: "installed", label: "Installiert" },
-  { id: "steam", label: "Steam" },
-  { id: "stores", label: "Stores" },
+  { id: "start", label: "Start" },
+  { id: "pc", label: "PC-Spiele" },
   { id: "consoles", label: "Konsolen" },
   { id: "films", label: "Filme & Serien" },
   { id: "tv", label: "Live-TV" },
   { id: "media", label: "Mediathek" },
+];
+
+/** Start mischt PC- und Konsolenspiele. */
+export const START_SUBS: { id: Sub; label: string }[] = [
+  { id: "recent", label: "Zuletzt" },
   { id: "favorites", label: "Favoriten" },
 ];
 
@@ -93,33 +97,34 @@ function storeApp(e: Entry): App {
   return app;
 }
 
-/** Welche Auswahl der Reiter Stores gerade bietet. */
-export function subsFor(): { id: Sub; label: string }[] {
+/** Welche Auswahl der Reiter PC-Spiele gerade bietet. */
+export function pcSubs(): { id: Sub; label: string }[] {
   const stores = (["epic", "gog", "amazon"] as const).filter((s) => allEntries().some((e) => e.source === s));
-  return [{ id: "all", label: "Alles" }, { id: "installed", label: "Installiert" }, ...stores.map((id) => ({ id, label: SOURCE_NAMES[id] }))];
+  return [{ id: "installed", label: "Installiert" }, { id: "all", label: "Alle" }, { id: "steam", label: "Steam" }, ...stores.map((id) => ({ id, label: SOURCE_NAMES[id] }))];
 }
 
 const byName = (a: App, b: App) => a.display_name.localeCompare(b.display_name, "de", { sensitivity: "base" });
 export const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt_last_time_played ?? 0) || byName(a, b);
 
-export function appsFor(view: ViewId, sort: Sort, sub: Sub = "all"): App[] {
+/** Die Spiele, die Steam kennt, und dazu die der Stores. Konsolenspiele kommen woanders her. */
+export function appsFor(view: ViewId, sort: Sort, sub: Sub): App[] {
+  if (view !== "start" && view !== "pc") return [];
   const order = sort === "name" ? byName : byRecent;
-  const list = collection(view === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
-  if (view === "recent") return list.filter(isPlayed);
-  if (view === "installed") return list.filter(isPlayable);
-  if (view === "consoles" || view === "films" || view === "tv" || view === "media") return [];
-  if (view === "steam") return list.filter((a) => !isShortcut(a));
-  if (view !== "stores") return list;
+  const list = collection(sub === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
+  if (sub === "recent") return list.filter(isPlayed);
+  if (sub === "favorites") return list;
+  if (sub === "installed") return list.filter(isPlayable);
+  if (sub === "steam") return list.filter((a) => !isShortcut(a));
 
-  // Alles, was nicht aus Steam kommt: die Spiele der Stores und selbst eingerichtete.
-  const entries = allEntries().filter((e) => sub === "all" || sub === "installed" || e.source === sub);
+  const entries = allEntries().filter((e) => sub === "all" || e.source === sub);
+  const store = entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
+  if (sub === "all") return [...list, ...store].sort(order);
   const ids = new Set(entries.map(appidOf));
-  const mixed = sub === "all" || sub === "installed";
-  const ready = list.filter((a) => (mixed ? isShortcut(a) : ids.has(a.appid)));
-  const store = sub === "installed" ? [] : entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
-  return [...ready, ...store];
+  return [...list.filter((a) => ids.has(a.appid)), ...store];
 }
 
+/** Ein einzelner Store: Dort stehen die eingerichteten Spiele vorn. */
+const isStore = (sub: Sub) => sub === "epic" || sub === "gog" || sub === "amazon";
 const isFront = (a: App) => !!a.own?.front;
 const isPlayed = (a: App) => !!a.rt_last_time_played;
 const isSetUp = (a: App) => !a.store;
@@ -127,9 +132,9 @@ const isNoRom = (a: App) => !a.own;
 const isNoRomOrPlayed = (a: App) => isNoRom(a) || isPlayed(a);
 /** Was in dieser Ansicht vor dem Alphabet steht, passend zu appsFor. */
 export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boolean) | undefined {
-  if (view === "stores" && sub !== "installed") return isSetUp;
+  if (view === "pc" && isStore(sub)) return isSetUp;
   if (view === "films" || view === "tv" || view === "media") return sort === "recent" ? isFront : undefined;
-  if (view === "favorites") return sort === "recent" ? isNoRomOrPlayed : isNoRom;
+  if (view === "start" && sub === "favorites") return sort === "recent" ? isNoRomOrPlayed : isNoRom;
   return sort === "recent" ? isPlayed : undefined;
 }
 

@@ -5,8 +5,9 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - `npm install && npm run build` baut nach `dist/`
 - `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
 - Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
-- Zuletzt ist die Startseite: die letzten 30 Spiele aus Steam, Stores und Konsolen gemeinsam. Auch Favoriten mischt alles
-- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen im Reiter Stores; eingerichtete kommen von selbst nach Steam
+- Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Mediathek), darunter die Auswahl daraus
+- Start zeigt unter Zuletzt die letzten 30 Spiele von PC und Konsolen gemeinsam. Auch Favoriten mischt alles
+- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam
 - Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
   Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
 - Kennt weder Steam noch der Store ein Spiel, kommen Beschreibung, Bilder und Trailer von derselben Fassung in ES-DE, falls es dort eine gibt
@@ -43,7 +44,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - YouTube hat eine eigene Leiste: Suche, Start, Abos, Live, Nachrichten, Trends, Verlauf, Später ansehen, Playlists. L1/R1 wechselt,
   X merkt ein Video für später. Rechts steht, wer schaut; dort wechselt man die Person oder meldet eine weitere an. Im Video gibt es
   eine eigene Steuerleiste mit Zeitleiste, Untertiteln und „Als Nächstes“, B führt zurück zur Liste
-- L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt den Store oder zwischen Filmen und Serien
+- L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt die Auswahl unter den Reitern
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet. YouTube, Netflix und Prime Video zeigen ihr Logo, bis die Seite bedienbar ist
 - Das Menü der Steam-Taste (im Spiel und außerhalb), Ein/Aus, Rückfragen, Schnellmenü und Benachrichtigungen haben dasselbe Aussehen; passt nach einem Steam-Update etwas nicht mehr, erscheint Steams eigenes Menü
