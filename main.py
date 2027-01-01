@@ -66,7 +66,10 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 def env() -> dict:
     # Eigene Umgebung: die von Decky zeigt auf mitgelieferte Bibliotheken, mit denen Laufzeit nicht startet.
     uid = os.getuid()
+    # Auf dem Desktop lässt die Anzeige nur Programme mit ihrem Schlüssel zu; im Game Mode gibt es keinen.
+    keys = sorted(glob.glob(f"/run/user/{uid}/xauth_*"), key=os.path.getmtime)
     return {
+        **({"XAUTHORITY": keys[-1]} if keys else {}),
         "HOME": HOME,
         "USER": decky.DECKY_USER,
         "PATH": f"{HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin",
@@ -189,6 +192,15 @@ def library() -> list:
         return found
 
 
+def on_network(path: str) -> bool:
+    """Ob eine Datei auf einem Server liegt, auch wenn das Laufwerk gerade nicht eingebunden ist (autofs)."""
+    with open("/proc/mounts", encoding="utf-8") as f:
+        mounts = [line.split()[1:3] for line in f]
+    # Dasselbe Laufwerk kann zweimal dastehen: erst autofs, darauf das echte.
+    inside = [(len(at), kind) for at, kind in mounts if path.startswith(at.replace("\\040", " ").rstrip("/") + "/")]
+    return max(inside, default=(0, ""), key=lambda m: m[0])[1] in ("nfs", "nfs4", "cifs", "smb3", "autofs")
+
+
 def read_library() -> list:
     covers = {}
     for store in ("epic", "gog", "amazon"):
@@ -197,7 +209,9 @@ def read_library() -> list:
     with ThreadPoolExecutor(2) as both:
         listed, everything = both.submit(cli, "game", "list"), both.submit(cli, "library", "list")
         games, everything = {g["id"]: g for g in listed.result()}, everything.result()
-    chosen = (read_json(CONFIG, {}).get("library") or {}).get("steam_apps") or {}
+    config = read_json(CONFIG, {})
+    chosen = (config.get("library") or {}).get("steam_apps") or {}
+    exes = {g["id"]: g.get("exe_path") or "" for g in config.get("games", [])}
     out = []
     for g in everything:
         if g.get("hidden"):
@@ -210,6 +224,7 @@ def read_library() -> list:
             "gameId": g.get("game_id") if g["installed"] else None,
             "cover": covers.get(g["key"]),
             "wide": (game.get("artwork") or {}).get("wide"),
+            "network": on_network(exes.get(g.get("game_id"), "")),
         }
         umu = re.fullmatch(r"umu-(\d+)", game.get("umu_id") or "")
         if g["key"] in chosen:
@@ -655,6 +670,9 @@ class Plugin:
 
     async def available(self) -> bool:
         return os.path.exists(LAUFZEIT)
+
+    async def launcher(self) -> str:
+        return LAUFZEIT
 
     async def library_cached(self) -> list:
         return read_json(LIBRARY, [])

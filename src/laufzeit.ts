@@ -19,6 +19,8 @@ export interface Entry {
   steamId?: number | null;
   cover: string | null;
   wide: string | null;
+  /** Liegt auf einem Server. */
+  network?: boolean;
 }
 export interface Install {
   key: string;
@@ -38,6 +40,7 @@ type Picture = { data: string; type: string };
 
 const api = {
   available: callable<[], boolean>("available"),
+  launcher: callable<[], string>("launcher"),
   library: callable<[], Entry[]>("library"),
   libraryCached: callable<[], Entry[]>("library_cached"),
   artwork: callable<[key: string, gameId: string, cover: string | null, wide: string | null], Record<string, Picture>>("artwork"),
@@ -142,16 +145,18 @@ async function syncShortcuts() {
   const created = new Set(await api.getCreated());
   const laufzeit = [...appStore.allApps].find((a: any) => a.app_type === SHORTCUT && /^laufzeit$/i.test(a.display_name));
   const own = laufzeit && (await details(laufzeit.appid));
-  const exe: string | undefined = own?.strShortcutExe;
-  if (exe) {
-    for (const e of ready) {
-      if (stopped || appids.has(e.gameId!)) continue;
-      await addShortcut(e, exe, own.strShortcutStartDir ?? "", async () => {
-        created.add(e.gameId!);
-        await api.setCreated([...created]);
-      });
-      changed();
-    }
+  const path = await api.launcher();
+  const exe: string = own?.strShortcutExe || `"${path}"`;
+  const dir: string = own ? (own.strShortcutStartDir ?? "") : `"${path.slice(0, path.lastIndexOf("/") + 1)}"`;
+  // Ohne Steam-Eintrag für Laufzeit kommt nur, was auf jedem Gerät da ist, und was hier aus einem Store installiert wurde.
+  const added = own ? ready : ready.filter((e) => e.network || e.source !== "local");
+  for (const e of added) {
+    if (stopped || appids.has(e.gameId!)) continue;
+    await addShortcut(e, exe, dir, async () => {
+      created.add(e.gameId!);
+      await api.setCreated([...created]);
+    });
+    changed();
   }
   const wanted = new Set(ready.map((e) => e.gameId!));
   for (const id of [...created]) {
