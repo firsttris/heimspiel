@@ -205,6 +205,14 @@ const PADS: Record<string, string | undefined> = {
   ...Object.fromEntries("nes snes n64 gc wii mastersystem genesis saturn dreamcast psx ps2 ps3 3do".split(" ").map((id) => [id, id])),
   sega32x: "genesis", segacd: "genesis",
 };
+/** Was auf dem Messingschild steht, so kurz wie auf dem Gerät. */
+const SIGNS: Record<string, string | undefined> = {
+  "3do": "3DO", dos: "MS-DOS", dreamcast: "Dreamcast", gamegear: "Game Gear", gb: "Game Boy", gba: "Game Boy Advance", gbc: "Game Boy Color", gc: "GameCube", genesis: "Mega Drive",
+  mastersystem: "Master System", n3ds: "Nintendo 3DS", n64: "Nintendo 64", nds: "Nintendo DS", nes: "NES", ps2: "PlayStation 2", ps3: "PlayStation 3", psp: "PSP", psx: "PlayStation",
+  saturn: "Saturn", sega32x: "32X", segacd: "Sega CD", snes: "Super Nintendo", switch: "Switch", switch2: "Switch 2", wii: "Wii", wiiu: "Wii U",
+};
+const signOf = (c: { label: string; maker?: string; group?: boolean }, model?: string) =>
+  (!c.group && SIGNS[model ?? ""]) || c.label.replace(/\s*\(.*?\)/g, "").replace(c.maker ? `${c.maker} ` : "", "");
 export function consoleApps(): App[] {
   const latest = new Map<string, Rom>();
   for (const r of mine) if (r.last && r.last > (latest.get(r.system)?.last ?? 0)) latest.set(r.system, r);
@@ -224,7 +232,7 @@ export function consoleApps(): App[] {
       direct: true,
       exhibit: {
         model, pad: model && PADS[model], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
-        picture: c.art ? [`${base}/art/${c.art}`] : [], color: c.color, label: c.group || !c.art ? c.label : undefined, group: MAKERS.find((m) => m === c.maker) ?? "Weitere",
+        picture: c.art ? [`${base}/art/${c.art}`] : [], color: c.color, label: c.group || !c.art ? c.label : undefined, group: MAKERS.find((m) => m === c.maker) ?? "Weitere", sign: signOf(c, model),
       },
       year: Number(c.year) || undefined,
       scenes: async () => (await api.scenes(c.id)).map((r) => media("wide", r)),

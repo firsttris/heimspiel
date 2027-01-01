@@ -329,8 +329,8 @@ export function word(g: Ctx, c: Case) {
   g.fillText(c.word ?? "", g.canvas.width / 2, 24);
 }
 
-/** Messingschild am Brett. */
-/** `k`: so viel feiner als für die kleinen Buchstabenschilder. */
+export const PLATE_FONT = `700 31px ${face("Cinzel")}, 'Noto Sans'`;
+/** Messingschild am Brett. `k`: so viel feiner als für die kleinen Buchstabenschilder. */
 export function plate(g: Ctx, text: string, k = 1) {
   const w = g.canvas.width / k;
   g.scale(k, k);
@@ -346,7 +346,7 @@ export function plate(g: Ctx, text: string, k = 1) {
   g.lineWidth = 1.5;
   g.stroke();
   g.fillStyle = "#2b1a08";
-  g.font = `700 31px ${face("Cinzel")}, 'Noto Sans'`;
+  g.font = PLATE_FONT;
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(text, w / 2, 26, w - 16);

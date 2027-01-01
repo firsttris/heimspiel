@@ -24,7 +24,7 @@ varying vec3 W; varying vec3 N; varying vec2 V;
 float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 /* Das gewählte Fach ist hell, die anderen treten zurück, am meisten das obere: Davor steht die Leiste. */
 /* Beim Blättern steht nur die vorstehende Hülle im Licht, die anderen bleiben lesbar. */
-float spot() { return mix(1., mix(.55, 1.12, smoothstep(.05, .1, W.z)), seek); }
+float spot(float z) { return mix(1., mix(.55, 1.12, smoothstep(.05, .1, z)), seek); }
 float eye() { return mix(W.y > focus ? .34 : mix(.58, .86, hall), 1., 1. - smoothstep(1.2, 2.7, abs(W.y - focus))) * (1. - .12 * dim); }
 /* Was an dieser Stelle im Fach steht: x die Höhe, y wie dicht, z die Höhe der Hülle genau hier, w die Höhe ringsum. */
 vec4 around(float y, float x) {
@@ -127,7 +127,7 @@ void show(vec3 c) {
 `;
 
 const VERTEX = /* glsl */ `
-varying vec3 W; varying vec3 N; varying vec2 V; varying vec2 A; varying vec2 S;
+varying vec3 W; varying vec3 N; varying vec2 V; varying vec2 A; varying vec2 S; varying float O;
 attribute vec2 across;
 attribute vec2 size;
 #ifdef USE_INSTANCING_COLOR
@@ -144,6 +144,7 @@ void main() {
   #endif
   #ifdef USE_INSTANCING
   p = instanceMatrix * p;
+  O = (modelMatrix * instanceMatrix * vec4(0., .5, .5, 1.)).z;
   #endif
   #ifdef USE_INSTANCING_COLOR
   C = instanceColor;
@@ -246,6 +247,7 @@ void main() {
 const BODY_SHADER = /* glsl */ `
 uniform sampler2D voll_lid, leer_wall, voll_wall;
 varying vec3 C;
+varying float O;
 /* Die beleuchtete Rückwand, flach im Kunststoff gespiegelt: Davon leben schwarze Hüllen, die sonst nur ein Loch wären. */
 vec3 back(vec3 n, float base) {
   vec3 v = normalize(cameraPosition - W), r = reflect(-v, n);
@@ -263,10 +265,22 @@ void main() {
   float up = smoothstep(.15, .8, N.y);
   if (up > 0.) {
     float s = texture2D(fo, W.xz * .55).g;
-    vec3 t = (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .33 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, base) * 1.5 * smoothstep(-1.2, 0., W.z) + back(normalize(vec3((s - .1) * .1, 1., 0.)), base) * (1. - .5 * s);
+    vec3 t = (C + .022) * texture2D(voll_lid, q).rgb * WB * EX * .33 + strip(normalize(vec3((s - .1) * .2, 1., .04)), .30 + .3 * s, base) * mix(1.5, .5, smoothstep(.05, .1, O)) * smoothstep(-1.2, 0., W.z) + mix(1., .3, smoothstep(.05, .1, O)) * back(normalize(vec3((s - .1) * .1, 1., 0.)), base) * (1. - .5 * s);
     c = mix(c, t, up);
   }
-  show(c * eye() * spot());
+  show(c * eye() * spot(O));
+}`;
+
+/* Das Cover einer Hülle, die im Regal steht: Licht bekommt es, wo daneben keine steht. */
+const COVER_SHADER = /* glsl */ `
+uniform sampler2D voll_lid, map;
+uniform float proud;
+void main() {
+  float base = floor(W.y / P) * P;
+  float over = smoothstep(-.45, .25, W.y - base - around(W.y, W.x + .1).z);
+  vec3 L = texture2D(voll_lid, vec2(lu(), clamp(-W.z / CD, .01, .99))).rgb * WB * EX;
+  vec3 c = texture2D(map, V).rgb * L * (.05 + .42 * over) + room(reflect(normalize(W - cameraPosition), N), .3) * .05 * over;
+  show(c * eye() * spot(proud * .1));
 }`;
 
 const SPINE_SHADER = /* glsl */ `
@@ -305,7 +319,7 @@ void main() {
   float top = smoothstep(.965, .99, A.y) * (1. - .5 * smoothstep(.992, 1., A.y));
   c += (t * texture2D(voll_lid, vec2(lu(), .02)).rgb * WB * EX * 1.2 + strip(normalize(vec3(a * .12, .75, .66)), .24, ground) * 2. + .035) * top;
   /* Der Rand in der Farbe, die überall die Auswahl zeigt */
-  c = mix(c * eye() * spot(), vec3(1., .15, .014) * 1.3, seek * smoothstep(.05, .1, W.z) * smoothstep(-.024, -.018, o));
+  c = mix(c * eye() * spot(W.z), vec3(1., .15, .014) * 1.3, seek * smoothstep(.05, .1, W.z) * smoothstep(-.024, -.018, o));
   show(c);
   gl_FragColor.a = soft;
 }`;
@@ -320,6 +334,8 @@ export interface Light {
   room: T.ShaderMaterial;
   body: T.ShaderMaterial;
   spine: (map: T.Texture, ground: number, mirror: boolean) => T.ShaderMaterial;
+  /** Das Cover einer stehenden Hülle; `proud`: wie weit sie vorsteht. */
+  cover: (map: T.Texture) => T.ShaderMaterial;
   /** Fingerspuren und Kratzer auf der Folie der gehaltenen Hülle. */
   film: T.Texture;
   /** Was sich in ihr spiegelt. */
@@ -419,6 +435,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     spine: (map, ground, mirror) =>
       material(SPINE_SHADER, { map: { value: map }, old: { value: map }, blend: { value: 1 }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },
         mirror ? { side: T.DoubleSide, depthTest: false, depthWrite: false, blending: T.AdditiveBlending, defines: { ROUND } } : { alphaToCoverage: true, defines: { ROUND } }),
+    cover: (map) => material(COVER_SHADER, { map: { value: map }, proud: { value: 0 } }),
     film: tiled(canvas),
     studio: env.texture,
     dispose: () => owned.forEach((x) => x.dispose()),

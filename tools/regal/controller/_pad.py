@@ -89,3 +89,9 @@ def lathe(x, y, r, up, neck=0.5, bulge=0.0, rings=False):
             cap = cut(cap, both(q - r * 0.8, top - 0.006 - wave - w), 0.002)
         return least(cap, both(q - r * neck - 0.3 * np.maximum(up - 0.05 - w, 0) * 0.5, slab(w, -0.10, up - 0.025)) * 0.9)
     return f
+def mirrored(pts):
+    """Umriss aus seiner rechten Hälfte, von oben Mitte bis unten Mitte."""
+    return outline(np.array(pts + [(-x, y) for x, y in pts[-2:0:-1]]))
+def dot(x, y, r, t, up, soft=0.011, dome=1.0):
+    """Runder Knopf, gewölbt (dome > 0) oder mit Mulde."""
+    return lambda u, v, w: both(hyp(u - x, v - y) - r, slab(w, t - 0.07, t + up - dome * hyp(u - x, v - y) ** 2), soft) * 0.96

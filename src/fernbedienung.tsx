@@ -124,7 +124,15 @@ function hide() {
   on = false;
 }
 
+/** Ob Steams Bildschirmschoner läuft. Weg schickt ihn py/cec.py mit jeder Taste. */
+const asleep = (): boolean =>
+  (FocusNavController.m_rgAllContexts ?? [])
+    .flatMap((c: any) => c.m_rgGamepadNavigationTrees ?? [])
+    .some((t: any) => /^Screensaver/.test(t.m_ID ?? "") && t.m_Root?.Element?.isConnected);
+
 function pressed(key: string, again: boolean) {
+  // Die Taste, die ihn beendet, tut sonst nichts, wie beim Controller.
+  if (asleep()) return;
   // Im Spiel bleibt die Fernbedienung aus; Player und Browser holen sich ihre Tasten selbst.
   if (Router.MainRunningApp) return;
   try {

@@ -50,7 +50,7 @@ const SLOTS: Record<string, Slot> = {
   gb: { at: spot(1.48, 0, 0.74, -0.08), wide: 0.62, deep: 0.8, small: 0.88, lean: LEAN, lamp: spot(1.48, -0.315, 0.37, 0.155), color: RED },
   gbc: { at: spot(1.335, 0, 0.667, -0.07), wide: 0.58, deep: 0.8, small: 0.88, lean: LEAN, lamp: spot(1.335, -0.282, 0.37, 0.13), color: RED },
   gba: { at: spot(0.82, 0, 0.395, -0.05), wide: 0.62, deep: 0.62, lean: LEAN, lamp: spot(0.82, 0.6, 0.215, 0.135), color: GREEN },
-  gamegear: { at: spot(1.12, 0, 0.555, -0.09), wide: 0.66, deep: 0.7, lean: LEAN, lamp: spot(1.12, -0.44, 0.4, 0.18), color: RED },
+  gamegear: { at: spot(1.12, 0, 0.555, -0.09), wide: 0.66, deep: 0.7, lean: LEAN, lamp: spot(1.12, -0.51, 0.225, 0.18), color: RED },
   dos: { at: [0.65, 0.335, 0.352], wide: 0.5, deep: 0.86, flat: true, lamp: [0.42, 0.17, 0.36], color: RED },
   nes: { at: [-0.42, 0.63, 0.9], small: 0.9, wide: 1.3, deep: 1.05, flat: true, lamp: [-1.185, 0.262, 0.93], color: RED },
   psx: { at: [0, 0.285, 0.02], wide: 1.2, deep: 1, laid: true, lamp: [-0.98, 0.505, 0.66], color: GREEN },

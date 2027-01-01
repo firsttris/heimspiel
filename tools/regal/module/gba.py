@@ -12,9 +12,8 @@ def parts():
         grip = both(both(np.abs(x) - 0.570 + 0.10 * (y - 0.25) ** 2, slab(y, 0.145, 0.345 - 0.05 * x ** 2), 0.03), np.abs(z) - 0.080, 0.016)
         d = join(d, grip, 0.006)
         d = pocket(d, rect(x, y + 0.075, 0.445, 0.232, 0.02), z, 0.056, 0.002)
-        for s in (-1, 1):
-            for i in range(3):
-                d = groove(d, np.where((z > 0) & (y > 0.17) & (y < 0.32), x - s * (0.44 + i * 0.034), 1), 0.006, 0.008)
+        # Zwischen Griff und Aufkleber ein flaches Feld für den Schriftzug
+        d = pocket(d, rect(x, y - 0.253, 0.400, 0.040, 0.040), z, 0.074, 0.004)
         d = groove(d, z + 0.012, 0.0025, 0.005)
         return cut(d, both(rect(x, z, 0.45, 0.030, 0.004), y + 0.30), 0.003)
     def board(p):

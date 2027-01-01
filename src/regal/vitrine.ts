@@ -4,13 +4,14 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import type { Light } from "./light";
 import { type Model, drawing, loadModel } from "./modelle";
-import { type Ctx, type Picture, plate } from "./print";
+import { type Ctx, type Picture, PLATE_FONT, plate } from "./print";
 import { CLEAR, FRONT, PEEK, PITCH, SLOPE, clamp, smooth, smoother } from "./shape";
 import type { Exhibit } from "./types";
 
 /** Höhe des Ausschnitts, und wo darin die Mitte liegt. */
 export const CABINET_VIEW = 6.2;
-const MIDDLE = 0.12;
+/** Knapp unter der Mitte des Bretts, damit auch die Schilder am unteren Brett ganz zu sehen sind. */
+const MIDDLE = -0.01;
 const HIGH = 1.5;
 /** Auf dem Brett kleiner als in echt, damit genug nebeneinander passt; vorn wieder größer. */
 const SCALE = 0.66;
@@ -307,20 +308,27 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
     }
   });
 
-  /* ---------- Messingschilder, wo ein Hersteller beginnt ---------- */
-  list.forEach((x, i) => {
-    if (!x.group || (i && list[i - 1].group === x.group)) return;
-    const g = context(2 * (56 + 21 * x.group.length), 96);
-    plate(g, x.group, 2);
+  /* ---------- Messingschilder: unter jedem Gerät sein Name ---------- */
+  const signs = list.map((x, i) => {
+    if (!x.sign) return undefined;
+    const g = context(8, 96);
+    g.font = PLATE_FONT;
+    // Das Schild zeichnet mit halb so großen Maßen, siehe `plate`.
+    g.canvas.width = 2 * Math.ceil(g.measureText(x.sign).width + 44);
+    plate(g, x.sign, 2);
     const map = keep(new T.CanvasTexture(g.canvas));
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 8;
     const sign = new T.Mesh(plane, keep(new T.MeshBasicMaterial({ map, transparent: true, toneMapped: false })));
-    const wide = (0.125 * g.canvas.width) / g.canvas.height;
-    sign.scale.set(wide, 0.125, 1);
-    sign.position.set(seats[i].x, -seats[i].row * PITCH - 0.066, FRONT + 0.006);
+    const s = seats[i];
+    // Zwischen schmalen Geräten darf ein langer Name den nächsten nicht berühren.
+    const room = Math.min(...[seats[i - 1], seats[i + 1]].filter((o) => o?.row === s.row).map((o) => Math.abs(o.x - s.x)), width) * 0.94;
+    const k = Math.min(1, room / ((0.125 * g.canvas.width) / g.canvas.height));
+    sign.scale.set((k * 0.125 * g.canvas.width) / g.canvas.height, k * 0.125, 1);
+    sign.position.set(s.x, -s.row * PITCH - 0.066, FRONT + 0.006);
     sign.renderOrder = 5;
     root.add(sign);
+    return sign;
   });
 
   const cam = { y: -seats[start].row * PITCH, vy: 0, x: 0, vx: 0 };
@@ -414,6 +422,7 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
         const bright = 0.62 + 0.53 * smooth(0.1, 0.9, s.p) - 0.2 * (mine ? 0 : smooth(0.3, 1, held)) - (s.row === seats[selected].row ? 0 : 0.04) + (mine ? 0.4 * near.k * (1 - smooth(0.1, 0.9, s.p)) : 0);
         spring(s, "bright", "vbright", bright, 0.25, dt);
         s.glow.value = s.bright;
+        signs[i]?.material.color.setScalar(0.68 + 0.32 * smooth(0.1, 0.9, s.p));
         pose(s, time);
         if (Math.abs(s.p - (mine ? 1 - near.to : 0)) > 0.0008 || Math.abs(s.vp) > 0.002 || Math.abs(s.vbright) > 0.002 || (mine && !near.to && s.rest < TURN_S)) busy = true;
       });

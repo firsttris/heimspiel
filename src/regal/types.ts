@@ -90,8 +90,10 @@ export interface Exhibit {
   color?: string;
   /** Steht auf dem Schild, wenn das Bild es nicht sagt. */
   label?: string;
-  /** Hersteller; ein Messingschild zeigt, wo er beginnt. */
+  /** Hersteller, danach ist die Vitrine sortiert. */
   group?: string;
+  /** Name auf dem Messingschild am Brett. */
+  sign?: string;
   /** Adresse des Schriftzugs, der auf dem Gehäuse steht. */
   logo?: string;
 }
