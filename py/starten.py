@@ -18,7 +18,13 @@ except (OSError, ValueError):
     sys.exit("Konsolenspiele werden aus Heimspiel gestartet.")
 
 
+# So lange darf das Programm nach „Spiel beenden“ noch sichern: Emulatoren ihren Spielstand, der Player die Stelle im Film.
+ENDS_S = 8
+
+
 def stop(*_args):
+    # Steam meldet sich womöglich mehrmals; ein zweites Mal soll das Sichern nicht abbrechen.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise SystemExit(0)
 
 
@@ -41,10 +47,17 @@ helper = None
 if "lichii" in " ".join(job["argv"]).lower():  # zeigt sonst beim Laden erst sekundenlang seine Spieleliste
     helper = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "verdecken.py"), "lichii"],
                               stdout=log, stderr=log)
+program = None
 try:
-    code = subprocess.run(job["argv"], env={**os.environ, **job["env"]}, cwd=job["cwd"], stdout=log, stderr=log).returncode
-    print("Ende mit", code, file=log)
+    program = subprocess.Popen(job["argv"], env={**os.environ, **job["env"]}, cwd=job["cwd"], stdout=log, stderr=log)
+    print("Ende mit", program.wait(), file=log)
 finally:
+    if program and program.poll() is None:
+        program.terminate()
+        try:
+            program.wait(timeout=ENDS_S)
+        except subprocess.TimeoutExpired:
+            program.kill()
     if helper:
         helper.kill()
     try:

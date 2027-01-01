@@ -14,6 +14,7 @@ import json
 import os
 import re
 import select
+import signal
 import socket
 import struct
 import subprocess
@@ -798,6 +799,15 @@ def command(job: dict) -> list[str]:
     ]
 
 
+def end_in_order():
+    """„Spiel beenden“ in Steam und Herunterfahren: erst noch aufschreiben, wie weit es war. Ein zweites Signal bricht das nicht ab."""
+    def end(*_args):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, end)
+
+
 def read_job(arg: str) -> dict:
     """Der Auftrag als JSON, oder die Datei, in der er steht; die wird nur einmal gebraucht."""
     if arg.startswith("{"):
@@ -823,6 +833,7 @@ def main():
     process = subprocess.Popen(command(shown))
     player, pads, awake, remote = Player(job, process), Pads(), Awake(), Inbox()
     player.base = began
+    end_in_order()
     try:
         player.connect()
         while player.sock and process.poll() is None:

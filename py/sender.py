@@ -14,7 +14,7 @@ import textwrap
 import time
 
 from cec import Inbox
-from film import REMOTE_MENU, ACCENT, APP, FONT, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, line
+from film import REMOTE_MENU, ACCENT, APP, FONT, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, end_in_order, line
 from logos import Logos
 
 GUIDE_ROWS = 7
@@ -601,6 +601,7 @@ def main():
         os.remove(SOCKET)
     process = subprocess.Popen(command(job))
     player, pads, awake, remote = LivePlayer(job, process), Pads(), Awake(), Inbox()
+    end_in_order()
     try:
         player.connect()
         while player.sock and process.poll() is None:
