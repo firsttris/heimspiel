@@ -1,4 +1,5 @@
 // Filme und Serien aus Stremio (mit Real-Debrid / HTTP-Streams), unter „Filme & Serien“. Gespielt werden sie mit mpv (py/film.py).
+import { FaUndo } from "react-icons/fa";
 import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
@@ -222,18 +223,16 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
     stremioPlace.title = t;
     return startJob("stremio", `stremio:${videoId}`, name, () => api.launch(t.kind, t.id, videoId, null, name, again));
   };
-  const actions = (videoId: string, name: string, short = ""): { screen?: Knopf; buttons: Knopf[]; more: Knopf[] } => {
+  const actions = (videoId: string, name: string, short = ""): { screen?: Knopf; buttons: Knopf[] } => {
     const s = standOf(videoId);
     const from = s && !s.seen ? s.position : 0;
     const { trailer } = all();
     const buttons: Knopf[] = [{ label: `${isJobRunning(`stremio:${videoId}`) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${short}`.trim(), starts: true, run: launch(videoId, name, false) }];
-    if (from) buttons.push({ label: "Von vorn", starts: true, run: launch(videoId, name, true) });
+    if (from) buttons.push({ label: "Von vorn", icon: FaUndo, starts: true, run: launch(videoId, name, true) });
     const title = `${t.title}  ·  Trailer`;
     return {
       buttons,
       screen: trailer ? { label: "Trailer", run: () => ((stremioPlace.title = t), startJob("stremio", `trailer:${t.id}`, title, () => api.trailer(t.id, title, trailer))) } : undefined,
-      // Andere Quellen, Merken und der Rest stehen auf der Seite des Titels.
-      more: [{ label: "Quellen", run: () => open(t) }],
     };
   };
   const mark = (videoId: string, seen: boolean) => () => void api.mark(t.kind, t.id, videoId, seen).then((a) => (a.result ? keep(a) : toaster.toast({ title: "Nicht gemerkt", body: a.error })));

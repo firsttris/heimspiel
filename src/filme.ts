@@ -1,4 +1,5 @@
 // Filme und Serien aus Namarr. Gespielt werden sie mit mpv (py/film.py), direkt aus der Datei auf dem Server.
+import { FaUndo } from "react-icons/fa";
 import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
@@ -351,7 +352,7 @@ function buttonsFor(t: Title, d: Details, files: File[], stand: Stand | undefine
   const more: Knopf[] = [];
   if (file) {
     buttons.push({ label: `${isFilmRunning(file.id) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${short}`.trim(), starts: true, run: run(file, from) });
-    if (from) buttons.push({ label: "Von vorn", starts: true, run: run(file, 0) });
+    if (from) buttons.push({ label: "Von vorn", icon: FaUndo, starts: true, run: run(file, 0) });
   }
   const screen = d.trailer ? { label: isTrailerRunning(t) ? "Trailer fortsetzen" : "Trailer", run: () => playTrailer(t, d.trailer!) } : undefined;
   for (const f of file ? files : []) if (f !== file) more.push({ label: fileLabel(f) || "Andere Fassung", starts: true, run: run(f, 0) });

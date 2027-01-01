@@ -1,5 +1,7 @@
 import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { IconType } from "react-icons";
+import { FaEllipsisH, FaInfoCircle } from "react-icons/fa";
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
@@ -7,6 +9,7 @@ import { type Media, Ratings, TrailerVideo } from "./GamePage";
 import type { Info } from "./info";
 import type { Jump } from "./Items";
 import { type Rating, useFilme } from "./filme";
+import { Knoepfe } from "./Knoepfe";
 import { insideOf } from "./innen";
 import { mediaBase, useKonsolen } from "./konsolen";
 import { useMusic } from "./musik";
@@ -24,7 +27,7 @@ const SPIN_MS = 800;
 /** Was in einer Hülle steckt, mit einem Bild für die Rückwand. */
 export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[]; /** Womit es anfängt, etwa die Staffel, in der man steckt. */ at?: number; /** Angaben, die nachkommen; danach wird neu gezeichnet. */ loading?: Promise<unknown> }
 /** `starts`: Danach läuft etwas, die Scheibe dreht sich schon einmal. `look` zeigt Trailer oder Bild groß, `opens` die übrigen Knöpfe. */
-export interface Knopf { label: string; starts?: boolean; run?: () => Promise<unknown> | void; look?: number; opens?: boolean }
+export interface Knopf { label: string; /** Steht statt des Textes da, wenn es eng wird. */ icon?: IconType; starts?: boolean; run?: () => Promise<unknown> | void; look?: number; opens?: boolean }
 /** Was neben der aufgeklappten Hülle steht: über eine Folge, einen Film oder ein Spiel. `screen`: was A auf dem Bild tut; `more` steckt hinter „Mehr“. */
 export interface About { title: string; episode: string; seen?: boolean; toggleSeen?: () => void; status: string; text: string; pictures: string[]; ratings: Rating[]; info?: Info; media?: Media[]; screen?: Knopf; buttons: Knopf[]; more?: Knopf[] }
 /** Eine Hülle zum Aufklappen: eine Staffel, ein Film oder ein Spiel. Links wird gelesen: Ohne Folgen steht `text` im Heft oder mit `shots` auf der Rückseite der Schachtel, ohne Text ein großes Bild; darunter `facts`. */
@@ -34,8 +37,8 @@ export interface Inner { item: Omit<Item, "id" | "group">; title: string; label:
 const BEHIND_MS = 1500;
 /** Das Bild über den Knöpfen ist gewählt. */
 const SCREEN = -1;
-/** Die Knöpfe in einer Reihe. Steckte hinter „Mehr“ nur einer, steht er gleich da. */
-const rowOf = ({ buttons, more = [] }: About, all: boolean): Knopf[] => (all ? more : [...buttons, ...(more.length > 1 ? [{ label: "Mehr", opens: true }] : more)]);
+/** Die Knöpfe in einer Reihe. Steckte hinter „Mehr“ nur einer, steht er gleich da. Der letzte führt zur Detailseite, denn mit der Fernbedienung geht es nur so. */
+const rowOf = ({ buttons, more = [] }: About, all: boolean, open: () => void): Knopf[] => (all ? more : [...buttons, ...(more.length > 1 ? [{ label: "Mehr", icon: FaEllipsisH, opens: true }] : more), { label: "Details", icon: FaInfoCircle, run: open }]);
 
 interface Running { view: Window; made: Promise<Engine>; ended: number; done?: Engine }
 let engine: Running | undefined;
@@ -327,8 +330,13 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     setPlaying(true);
     const player = playerOf(inner!.list[place.at].item);
     await new Promise((done) => window.setTimeout(done, player ? DOCK_MS[player] : SPIN_MS));
-    await b.run?.();
-    window.setTimeout(() => setPlaying(false), 5000);
+    try {
+      await b.run?.();
+      window.setTimeout(() => setPlaying(false), 5000);
+    } catch (e) {
+      console.error("[heimspiel] Start", e);
+      setPlaying(false);
+    }
   };
   const activate = () => {
     const app = apps[at.current];
@@ -337,7 +345,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     else if (inner) {
       const { episode, button, more } = now.current;
       const about = inner.list[place.at].about(episode!);
-      void launch(button === SCREEN ? about.screen : rowOf(about, more)[button ?? 0]);
+      void launch(button === SCREEN ? about.screen : rowOf(about, more, inner.list[place.at].open)[button ?? 0]);
     }
     else if (regal?.pull()) setGrip("taken");
     else if (app) void look(app);
@@ -366,7 +374,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     } else if (inner && episode !== undefined) {
       const by = button === GamepadButton.DIR_UP ? -1 : button === GamepadButton.DIR_DOWN ? 1 : 0;
       const about = inner.list[place.at].about(episode);
-      const count = rowOf(about, more).length;
+      const count = rowOf(about, more, inner.list[place.at].open).length;
       // Ohne Folgen ist immer ein Knopf oder das Bild darüber gewählt.
       const solo = !inner.list[place.at].lines().length;
       const at = on ?? (solo ? 0 : undefined);
@@ -410,7 +418,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const about = open ? inner.list[place.at].about(episode) : undefined;
   const solo = open && !inner.list[place.at].lines().length;
   const chosen = button ?? (solo ? 0 : undefined);
-  const row = about ? rowOf(about, more) : [];
+  const row = about ? rowOf(about, more, inner!.list[place.at].open) : [];
   const picked = chosen === SCREEN ? about?.screen : row[chosen ?? 0];
   const fold = () => {
     const at = about!.buttons.length;
@@ -433,8 +441,8 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       onSecondaryActionDescription={about ? about.toggleSeen && (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Zur Detailseite" : startable(here) ? "Direkt starten" : undefined}
       onOptionsButton={inner ? undefined : onSort}
       onOptionsActionDescription={inner ? undefined : onSort && (sortLabel ?? "Sortieren")}
-      onMenuButton={onLayout}
-      onMenuActionDescription={layoutLabel}
+      onMenuButton={inner ? () => playing || inner.list[place.at].open() : onLayout}
+      onMenuActionDescription={inner ? "Zur Detailseite" : layoutLabel}
       onGamepadDirection={onDirection}
       onGamepadFocus={() => void (bar.held = false)}
       {...(home ? upward : {})}
@@ -461,13 +469,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
             <div className="hs-ratings">{about.info.devices.map((d) => <span key={d.name} className={`hs-${d.grade}`}><b>{d.verdict}</b>{d.name}</span>)}</div>
           )}
           {!solo && about.text && <div className="hs-text">{about.text}</div>}
-          <div className="hs-rbuttons">
-            {row.map((b, i) => (
-              <div key={i} className={`hs-btn ${i || more ? "" : "hs-main"} ${i === chosen ? FOCUSED : ""}`} onClick={() => void launch(b)}>
-                {playing && !i && !more ? <span className="hs-pulse">Startet …</span> : b.label}
-              </div>
-            ))}
-          </div>
+          <Knoepfe row={row} chosen={chosen} main={!more} playing={playing} onPick={(b) => void launch(b)} />
         </div>
       )}
       {seen && (

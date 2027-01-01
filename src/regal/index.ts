@@ -2,27 +2,23 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-import { createMemory } from "./farben";
+import { type Case3d, type Row, arrange } from "./aufstellen";
+import { COVER_PX, SMALL_PX, createPictures } from "./bilder";
 import { createShelves, nameOf } from "./merken";
 import { type Light, loadLight } from "./light";
-import { type Colors, type Ctx, type Look, type Picture, PLAIN, colorsOf, front, loadFonts, needsLarge, paper, plate, spine, sticker, word, glare, grain, rear } from "./print";
-import { createDock, type Device } from "./dock";
-import { loadPhoto, loadShot } from "./geraet";
+import { type Ctx, type Look, type Picture, front, loadFonts, needsLarge, paper, plate, spine, word, grain, rear } from "./print";
+import { createDock } from "./dock";
+import { createThings } from "./geraete";
 import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH, PROUD, PROUDER, SLOPE, TIP, WALL, clamp, emerge, hash, smooth, smoother, swing, playerOf } from "./shape";
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
-import { type Model, drawing, loadModel } from "./modelle";
-import { type Cartridge, type Inside, type Kind, insideOf, unfold } from "./unfold";
+import { insideOf, unfold } from "./unfold";
 import type { Exhibit, Item, Options, Page, Regal, Setup } from "./types";
 import { besideOf, unpack, unpacked } from "./unpack";
-import { CABINET_VIEW, type Cabinet, createCabinet, emptyView, grainMap, plastic as plastic3d } from "./vitrine";
+import { CABINET_VIEW, type Cabinet, createCabinet, emptyView } from "./vitrine";
 
-/** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
-/** Die Geräte aus tools/regal/geraet.py. */
-const PHOTOS = new Set(["dvd", "bluray", "uhd", "pc"]);
-/** Konsolen, von denen es ein Foto aus tools/regal/konsolenfoto.py gibt. */
-const SHOTS = new Set("n64 snes genesis mastersystem sega32x gb gbc gba gamegear dos nes psx saturn dreamcast gc segacd ps2 3do wii wiiu ps3 psp switch switch2 nds n3ds".split(" "));
 /** So weit reicht die Zimmerwand neben dem Regal. */
 const ROOM = 9;
+/** Wo die Kamera steht: `view` ist die Höhe des Ausschnitts, `high` ihre Höhe über der Blickmitte, `middle` die Mitte des Fachs, `lift` die der gehaltenen Hülle. */
 const framing = (view: number, rest: { high: number; middle: number; lift: number; follow: number; rim: number; spinePx: number }) => ({ ...rest, view, distance: view / SLOPE });
 /** Vor dem ganzen Schrank oder nah vor einem einzelnen Brett. */
 const FAR = framing(6.1, { high: 1.75, middle: 1.06, lift: 1.66, follow: 0.1, rim: 1.15, spinePx: 300 });
@@ -32,11 +28,6 @@ const PULL = 5.1;
 const TURN = -1.27;
 /** Bildpunkte je Einheit auf der gehaltenen Hülle. */
 const HELD_PX = 400;
-const COVER_PX = 900;
-/** So nah vor der Kamera bekommt ein Modul weniger Licht als eine Konsole in der Vitrine. */
-const CLOSE_UP = 0.66;
-/** Breite des Aufklebers auf einem Modul. */
-const LABEL_PX = 1024;
 /** Nah davor sieht man nur ein einziges Brett; dafür ist das Stück Holz mit den schönsten Ästen ausgesucht. */
 const CUT = 12;
 /** Platz neben der aufgeklappten Hülle. */
@@ -45,15 +36,11 @@ const SIDE = 2.0;
 const LEAST = 1.6;
 /** So lange fliegt eine Hülle zwischen Regal und Fach. */
 const FLIGHT_S = 0.62;
-/** So viel Platz braucht die Beschreibung neben einer kurzen Reihe. */
-const BOX = 2.2;
 const MURAL_PX = 2048;
 /** So lange verweilt man, bis das Szenenbild wechselt. */
 const TELL_MS = 380;
 /** Auf der Bühne stehen alle Cover gleichzeitig. */
 const STAGE_COVER_PX = 700;
-/** Für die Rücken reicht ein kleines Cover, auch auf einem breiten Schuber. */
-const SMALL_PX = 300;
 /** So oft erscheinen neue Bilder auf den Rücken, wenn sie einzeln eintreffen. */
 const ARRIVE_MS = 400;
 /** So lange nach dem letzten Cover wird ein Brett gespeichert. */
@@ -95,27 +82,9 @@ const COVERS_AT_ONCE = 6;
 const ROW_WAIT_MS = 1500;
 /** Kommen die Schritte schneller, fährt man am Regal entlang: Dann rücken nur einfache Hüllen vor, und die echte kommt, sobald man steht. */
 const STRIDE_MS = 230;
-const MAX_PICTURES = 500;
 /** So lange wiegt sich die Hülle in der Hand; danach steht alles still und kostet nichts mehr. */
 const SWAY_S = 14;
 
-interface Case3d extends Item {
-  /** Bestimmt den Druck; die Staffeln einer Serie sehen darum alle gleich aus. */
-  n: number;
-  /** Bestimmt, wie sie im Regal steht. */
-  j: number;
-  row: number;
-  /** Etwas kleiner als das Maß der Hülle, wie bei echten. */
-  tall: number;
-  left: number;
-  depthOffset: number;
-  lean: number;
-  yaw: number;
-  /** Mitte des Rückens. */
-  x: number;
-  base: T.Matrix4;
-}
-interface Row { from: number; to: number; y: number }
 interface Sheet { g: Ctx; texture: T.CanvasTexture }
 /** Das kleine Bild eines Bretts; `done` Rücken sind schon gezeichnet. */
 interface Sketch extends Sheet { list: Case3d[]; at: number[]; done: number }
@@ -206,7 +175,6 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const plane = new T.PlaneGeometry(1, 1);
   const box = new T.BoxGeometry(1, 1, 1);
   const rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.1);
-  const scratch = context(20, 30);
   const blank = new T.Texture();
   const colored = (g: Ctx) => {
     const t = new T.CanvasTexture(g.canvas);
@@ -260,161 +228,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, wx: 0, wy: 0 };
 
   /* ---------- Bilder ---------- */
-  const pictures = new Map<string, Promise<Picture | undefined>>();
-  /** Nach Cover, denn die Nummern beginnen in jedem Regal von vorn. */
-  const colors = new Map<string, Colors>();
-  const coverOf = (it: Item) => it.small[0] ?? it.name;
-  const memory = createMemory();
+  const { picture, small, load, cancel, study, colorsFor, ...images } = createPictures(view, context(20, 30));
   const shelves = createShelves(view);
-  const colorsFor = (it: Item) => colors.get(coverOf(it)) ?? memory.get(coverOf(it)) ?? PLAIN;
-  function study(it: Item, p: Picture) {
-    const cover = coverOf(it);
-    if (colors.has(cover)) return;
-    const found = colorsOf(scratch, p);
-    colors.set(cover, found);
-    memory.set(cover, found);
-  }
-  /** Die Stores liefern riesige Cover. Aus der Datei entpackt und verkleinert sie der Browser nebenher, ohne dass die Fahrt stockt. */
-  const shrink = async (i: HTMLImageElement, resizeWidth: number): Promise<Picture> => {
-    try {
-      const file = await (await view.fetch(i.src, { cache: "force-cache" })).blob();
-      return await view.createImageBitmap(file, { resizeWidth, resizeQuality: "high" });
-    } catch {
-      return i;
-    }
-  };
-  /** Was noch lädt; wer weit weiterspringt, wartet nicht auf die Cover dazwischen. */
-  interface Ticket { stop: boolean; image?: HTMLImageElement }
-  const pending = new Map<string, Ticket>();
-  const load = (url: string, most: number, ticket?: Ticket) =>
-    new Promise<Picture | undefined>((done) => {
-      const i = new view.Image();
-      i.crossOrigin = "anonymous";
-      i.decoding = "async";
-      // Das Cover zum Ansehen überholt die vielen kleinen.
-      i.fetchPriority = most === SMALL_PX ? "auto" : "high";
-      i.onload = () => done(i.width > 1.3 * most ? shrink(i, most) : i);
-      i.onerror = () => done(undefined);
-      i.src = url;
-      if (ticket) ticket.image = i;
-    });
-  const keyOf = (urls: string[], most: number) => `${most} ${urls.join("|")}`;
-  function cancel(it: Item) {
-    const key = keyOf(it.small, SMALL_PX);
-    const ticket = pending.get(key);
-    if (!ticket) return;
-    ticket.stop = true;
-    pending.delete(key);
-    pictures.delete(key);
-    if (ticket.image) ticket.image.src = "";
-  }
-  function picture(urls: string[], most = Infinity): Promise<Picture | undefined> {
-    const key = keyOf(urls, most);
-    const known = pictures.get(key);
-    if (known) {
-      // Zuletzt gebrauchte nach hinten, die ältesten fallen heraus.
-      pictures.delete(key);
-      pictures.set(key, known);
-      return known;
-    }
-    const ticket: Ticket = { stop: false };
-    pending.set(key, ticket);
-    const found = (async () => {
-      let i: Picture | undefined;
-      for (const url of urls) if (!i && !ticket.stop) i = await load(url, most, ticket);
-      if (pending.get(key) === ticket) pending.delete(key);
-      return i;
-    })();
-    pictures.set(key, found);
-    // Beim nächsten Mal antwortet der Server vielleicht.
-    void found.then((p) => !p && pictures.get(key) === found && pictures.delete(key));
-    if (pictures.size > MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
-    return found;
-  }
-  async function small(it: Case3d) {
-    const p = (needsLarge(it.n) && (await picture(it.large, COVER_PX))) || (await picture(it.small, SMALL_PX));
-    if (p) {
-      try {
-        study(it, p);
-      } catch {
-        // Ein Bild ohne Freigabe dürfte auch nicht auf die Hülle.
-        return undefined;
-      }
-    }
-    return p;
-  }
   const look = (it: Case3d, p?: Picture): Look => ({ item: it, n: it.n, colors: colorsFor(it), picture: p });
 
   /* ---------- Aufstellen ---------- */
-  function stand(it: Case3d) {
-    it.base = new T.Matrix4().makeTranslation(it.left, 0, it.depthOffset).multiply(new T.Matrix4().makeRotationZ(it.lean)).multiply(new T.Matrix4().makeRotationY(it.yaw));
-    it.x = new T.Vector3(it.case.width / 2, it.tall / 2, 0).applyMatrix4(it.base).x;
-  }
-  /** Am Ende eines Bretts ist etwas Luft: Die letzten kippen dagegen. */
-  function tip(row: Row, x: number) {
-    if (row.to - row.from < 3) return;
-    const last = items[row.to];
-    const many = 1 + (last.j % 3);
-    const a = Math.min(0.15, 0.07 + ((last.j >>> 4) % 4) * 0.02);
-    if (width - x < last.tall * Math.sin(a) + 0.08) return;
-    let left = items[row.to - many + 1].left + last.tall * Math.sin(a);
-    for (let k = 0; k < many; k++) {
-      const it = items[row.to - many + 1 + k];
-      it.lean = a - k * 0.004;
-      it.left = left;
-      it.yaw = 0;
-      left += it.case.width / Math.cos(a) + 0.006;
-    }
-  }
-  function arrange(list: Item[]) {
-    passing = false;
-    const spare = 0.42;
-    items = list.map((x) => {
-      const n = hash(x.name);
-      return { ...x, n, j: hash(x.name + (x.label ?? "")), row: 0, tall: x.case.height * [1, 1, 1, 1, 0.99, 0.985, 0.972][n % 7], left: 0, depthOffset: 0, lean: 0, yaw: 0, x: 0, base: new T.Matrix4() };
-    });
-    rows = [];
-    let lead = 0.09;
-    apart = undefined;
-    if (board && items.length) {
-      const cover = Math.max(...items.map((it) => it.case.depth)) * 1.25 + 0.15;
-      const spare = width - cover - items.reduce((sum, it) => sum + it.case.width + 0.012, 0) - BOX;
-      if (spare > 0.6) {
-        lead = spare / 2 + cover;
-        apart = -width / 2 + spare / 2 + cover / 2;
-      }
-    }
-    let x = Infinity;
-    let row: Row | undefined;
-    let since = 0;
-    items.forEach((it, i) => {
-      const w = it.case.width;
-      let lean = 0;
-      if (!row || x + w > width - spare) {
-        if (row) tip(row, x);
-        row = { from: i, to: i, y: -rows.length * PITCH };
-        rows.push(row);
-        x = lead;
-        since = 0;
-      } else if (since > 13 && it.j % 9 === 0 && x + w + 0.3 < width - spare) {
-        // Ab und zu lehnt mitten in der Reihe eine an der vorigen.
-        lean = 0.045 + ((it.j >>> 6) % 5) * 0.012;
-        x += it.tall * Math.sin(lean);
-        since = 0;
-      }
-      since++;
-      it.row = rows.length - 1;
-      it.lean = lean || (((it.j >>> 2) % 7) - 3) * 0.0011;
-      it.depthOffset = -((it.j >>> 5) % 9) * 0.0065 + ((it.j >>> 9) % 23 === 0 ? 0.035 : 0);
-      it.yaw = (((it.j >>> 7) % 11) - 5) * 0.0022;
-      it.left = -width / 2 + x;
-      x += w * Math.cos(it.lean) + 0.0075 + ((it.j >>> 4) % 6 === 0 ? 0.008 : 0);
-      row.to = i;
-    });
-    if (row) tip(row, x);
-    items.forEach(stand);
-  }
-
   const place4 = new T.Matrix4();
   const corners = (it: Case3d) => ([[0, it.tall], [it.case.width, it.tall], [0, 0], [it.case.width, 0]] as const).map(([x, y]) => new T.Vector3(x, y, 0.001).applyMatrix4(it.base));
   const moved = new T.Object3D();
@@ -495,7 +313,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** `floors`: So viele Bretter stehen mindestens da, auch leer. */
   function build(list: Item[], floors = 0) {
     clear();
-    arrange(list);
+    passing = false;
+    ({ items, rows, apart } = arrange(list, width, board));
     shelf = new T.Group();
     scene.add(shelf);
     const map = new T.DataTexture(new Uint16Array(Math.max(1, rows.length) * COLUMNS * 4), COLUMNS, Math.max(1, rows.length), T.RGBAFormat, T.HalfFloatType);
@@ -708,7 +527,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     /** Wartet, bis niemand mehr blättert; `false`, wenn dieses Regal nicht mehr dasteht. */
     const rest = async () => {
       await pause(STUDY_MS);
-      while (on() && (dark() || (passing && Math.abs(finger.v) > 0.05) || jobs.length > 0 || pending.size > 0 || Math.abs(cam.vy) > 0.05)) await pause(300);
+      while (on() && (dark() || (passing && Math.abs(finger.v) > 0.05) || jobs.length > 0 || images.busy() || Math.abs(cam.vy) > 0.05)) await pause(300);
       return on();
     };
     const todo = rows.map((_, r) => r);
@@ -1029,154 +848,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     g.fillRect(0, 0, 128, 128);
     return new T.CanvasTexture(g.canvas);
   })();
-  /** Das Innere der Hüllen wird erst geladen, wenn man in eine Serie hineinsieht. */
   const fibers = context(256, 256);
   grain(fibers);
-  const insides = new Map<string, Promise<Inside>>();
-  const pair = (name: string) => Promise.all([picture([`${base}/${name}-licht.webp`]), picture([`${base}/${name}-glanz.webp`])]);
-  const inside = (kind: Kind) => {
-    const load = async (): Promise<Inside> => {
-      const [tray, lid, clip, paper, disc, card] = await Promise.all([pair(`schale-${kind}`), pair(`deckel-${kind}`), pair("klammer"), pair("heft"), picture([`${base}/scheibe-glanz.webp`]), kind === "switch" ? pair("karte") : undefined]);
-      if (![...tray, ...lid, ...clip, ...paper, ...(card ?? []), disc].every(Boolean)) throw new Error("Bilder der Hülle fehlen");
-      const g = context(900, 900);
-      glare(g, disc!);
-      return { tray, lid, clip, paper, card, glare: g.canvas } as Inside;
-    };
-    const known = insides.get(kind) ?? load();
-    insides.set(kind, known);
-    known.catch(() => insides.delete(kind));
-    return known;
-  };
-  /** Module: das Netz nur einmal laden, der Aufkleber ist jedes Mal ein anderer. */
-  const models = new Map<string, Promise<Model>>();
-  const model = (name: string) => {
-    const known = models.get(name) ?? loadModel(view, `${base}/${name}.bin`);
-    models.set(name, known);
-    known.catch(() => models.delete(name));
-    return known;
-  };
-  let grained: T.Texture | undefined;
-  const module = (name: string, cover: () => Picture | undefined, title: string) =>
-    solid(`modul-${name}`, 0.3, LABEL_PX, (p, g) => (p.name === "label" ? () => sticker(g, name, title, cover()) : () => drawing(name, p)?.draw(g, g.canvas.width, g.canvas.height)));
-  /** Player und Rechner sind durchgerechnete Bilder auf einer Form. */
-  const photo = (name: string): Device => {
-    const group = new T.Group();
-    const glow = { value: 1 };
-    const loading = loadPhoto(view, base, name, glow);
-    let slide = 0;
-    let drawer: T.Object3D | undefined;
-    let gone = false;
-    const ready = loading.then((p) => {
-      if (gone || closed) {
-        p.dispose();
-        return p.size;
-      }
-      ({ slide, drawer } = p);
-      group.add(p.body, p.drawer);
-      wake();
-      return p.size;
-    });
-    ready.catch((e: unknown) => console.error("[heimspiel] Gerät", e));
-    return {
-      group, ready,
-      lit: (k) => void (glow.value = k),
-      open: (k) => void (drawer && (drawer.position.z = slide * k)),
-      dispose() {
-        gone = true;
-        group.removeFromParent();
-        if (drawer) void loading.then((p) => p.dispose());
-      },
-    };
-  };
-  const device = (name: string, logo?: string): Device => {
-    if (PHOTOS.has(name)) return photo(name);
-    let picked: Picture | undefined;
-    const made = solid(`konsole-${name}`, 0.5, 512, (p, g) => () => {
-      const ink = drawing(name, p);
-      if (ink && (!ink.needs || picked)) ink.draw(g, g.canvas.width, g.canvas.height, picked);
-    }, SHOTS.has(name) ? name : undefined);
-    if (logo) void picture([logo]).then((p) => {
-      picked = p;
-      made.refresh();
-    });
-    return made;
-  };
-  function solid(file: string, bumps: number, px: number, painter: (p: Model["prints"][number], g: Ctx) => () => void, shot?: string): Cartridge {
-    const group = new T.Group();
-    const glow = { value: 1 };
-    const inks: T.MeshStandardMaterial[] = [];
-    const owned: { dispose: () => void }[] = [];
-    let gone = false;
-    let paint = () => {};
-    let swingOpen = (_: number) => {};
-    const plain = { value: 1 };
-    const ready = model(file).then(async (m) => {
-      const photo = shot ? await loadShot(view, base, shot, plain, m.half, m.hatch).catch(() => undefined) : undefined;
-      if (gone || closed) {
-        photo?.dispose();
-        return m.size;
-      }
-      if (photo) owned.push(photo);
-      const skin = photo?.still ?? plastic3d(light, (grained ??= grainMap()), m.half, glow, bumps);
-      const solid = (shape: T.BufferGeometry, to: T.Object3D, paint: T.Material = skin) => {
-        const o = new T.Mesh(shape, paint);
-        o.scale.setScalar(m.half);
-        o.renderOrder = 9;
-        to.add(o);
-      };
-      owned.push(skin);
-      const flap = new T.Group();
-      if (m.hatch) {
-        const { pivot, turn, slide } = m.hatch;
-        const hinge = new T.Group();
-        hinge.position.set(...pivot);
-        flap.position.set(-pivot[0], -pivot[1], -pivot[2]);
-        hinge.add(flap);
-        group.add(hinge);
-        solid(m.hatch.still, group);
-        solid(m.hatch.flap, flap, photo?.flap);
-        swingOpen = (k) => {
-          photo?.open(k);
-          hinge.rotation.x = turn * k;
-          hinge.position.z = pivot[2] + slide * k;
-        };
-      } else solid(m.body, group);
-      const jobs = m.prints.flatMap((p) => {
-        const wide = p.name === "label" || p.name === "logo" ? px : 256;
-        const g = context(wide, Math.round(wide / p.ratio));
-        const map = colored(g);
-        map.anisotropy = 16;
-        const ink = new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.34, envMap: light.studio, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        const o = new T.Mesh(p.shape, ink);
-        o.renderOrder = 10;
-        (p.moves ? flap : group).add(o);
-        inks.push(ink);
-        owned.push(map, ink);
-        const draw = painter(p, g);
-        return [() => { draw(); map.needsUpdate = true; }];
-      });
-      paint = () => jobs.forEach((f) => f());
-      paint();
-      wake();
-      return m.size;
-    });
-    ready.catch((e: unknown) => console.error("[heimspiel] Modul", e));
-    return {
-      group, ready,
-      lit(k) {
-        glow.value = k * CLOSE_UP;
-        plain.value = k;
-        for (const m of inks) m.color.setScalar(k);
-      },
-      refresh: () => paint(),
-      open: (k) => swingOpen(k),
-      dispose() {
-        gone = true;
-        group.removeFromParent();
-        owned.forEach((x) => x.dispose());
-      },
-    };
-  }
+  const { inside, model, module, device, ...things } = createThings({ view, base, light, context, colored, picture, wake, closed: () => closed });
   /** Schon laden, was gleich aufgeht. */
   function prepare(box: Item["case"]) {
     if (!box.card) void inside(insideOf(box)).catch(() => undefined);
@@ -2332,16 +2006,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       free.forEach(scrap);
       spare.forEach((x) => x.texture.dispose());
       view.clearTimeout(studying);
-      memory.dispose();
+      images.dispose();
       light.dispose();
       shadow.dispose();
       plane.dispose();
       box.dispose();
       rounded.dispose();
-      grained?.dispose();
+      things.dispose();
       sparkle?.dispose();
-      for (const m of models.values()) void m.then(({ body, prints }) => [body, ...prints.map((p) => p.shape)].forEach((x) => x.dispose()), () => undefined);
-      pictures.clear();
       renderer.dispose();
       // Der Speicher der Grafikkarte gehört danach wieder dem Spiel.
       renderer.forceContextLoss();
