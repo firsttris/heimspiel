@@ -36,6 +36,8 @@ const COVER_PX = 900;
 const CLOSE_UP = 0.66;
 /** Breite des Aufklebers auf einem Modul. */
 const LABEL_PX = 1024;
+/** Nah davor sieht man nur ein einziges Brett; dafür ist das Stück Holz mit den schönsten Ästen ausgesucht. */
+const CUT = 12;
 /** Platz neben der aufgeklappten Hülle. */
 const SIDE = 2.0;
 /** So viel bleibt daneben und am Rand mindestens frei; der Trailer soll auch neben breiten CD-Hüllen groß sein. */
@@ -1404,11 +1406,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     h.shade.material.opacity = Math.max(0.9 * smooth(0.04, 0.45, p), 0.3 * h.n);
   }
   function aimStage() {
+    uniforms.cut.value = CUT;
     camera.position.set(cam.x, STAGE_MIDDLE + 0.42, STAGE_VIEW / SLOPE + cam.z);
     camera.lookAt(cam.x * 0.5, STAGE_MIDDLE, 0);
     camera.updateMatrixWorld();
   }
   function aimShelf() {
+    uniforms.cut.value = board ? CUT : 0;
     camera.position.set(cam.x, cam.y + frame().high, frame().distance + cam.z);
     camera.lookAt(cam.x, cam.y, 0);
     camera.updateMatrixWorld();
