@@ -472,6 +472,24 @@ class Plugin:
     async def radio_peek(self, channel_id: str) -> dict:
         return await self._console(self.service.call, "radio_peek", channel_id)
 
+    async def rubrik_page(self, area: str, cached: bool) -> dict:
+        return await self._console(self.service.call, "rubrik_page", area, cached)
+
+    async def rubrik_series(self, ref: str) -> dict:
+        return await self._console(self.service.call, "rubrik_series", ref)
+
+    async def rubrik_about(self, ref: str) -> dict:
+        return await self._console(self.service.call, "rubrik_about", ref)
+
+    async def rubrik_search(self, text: str) -> dict:
+        return await self._console(self.service.call, "rubrik_search", text)
+
+    async def rubrik_mark(self, title: dict, on: bool) -> dict:
+        return await self._console(self.service.call, "rubrik_mark", title, on)
+
+    async def rubrik_launch(self, title: dict, again: bool = False) -> dict:
+        return await self._console(launch, self.service, "rubrik_launch", title, again)
+
     async def mediathek_list(self, cached: bool, channel: str = "") -> dict:
         return await self._console(self.service.call, "mediathek_list", cached, channel)
 

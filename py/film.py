@@ -244,6 +244,8 @@ def source_of(job: dict):
     """Woher die Folge kommt; erst hier geladen, weil Filme und Trailer es nicht brauchen."""
     if job["series"]["source"] == "stremio":
         from stremio import Stremio as Source
+    elif job["series"]["source"] == "rubriken":
+        from rubriken import Rubriken as Source
     else:
         from filme import Filme as Source
     return Source(*job["series"]["dirs"])

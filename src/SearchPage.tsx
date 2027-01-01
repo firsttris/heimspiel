@@ -5,15 +5,66 @@ import { Browse, useLayout } from "./Browse";
 import { FOCUSED } from "./common";
 import { loadFilms, useFilme } from "./filme";
 import { loadConsoles, useKonsolen } from "./konsolen";
-import { Hits, field, pastSearches, remember, search, shopTile } from "./search";
+import { TitleRow, searchTitles } from "./rubriken";
+import { Hits, field, pastSearches, remember, search, searchPlace, shopTile } from "./search";
 import { loadStremio } from "./stremio";
 import { CSS } from "./styles";
+import { Titles, forget } from "./Titles";
 
 /** Bleibt erhalten, wenn man aus einem Treffer zurückkommt. */
 const memory: { hits: Hits; films?: number; appid?: number } = { hits: { text: "", apps: [], count: 0 } };
 
+/** So lange nach dem letzten Buchstaben fragen wir die Sender. */
+const ASK_MS = 450;
+const mediaMemory: { text: string; rows: TitleRow[] } = { text: "", rows: [] };
+
+/** Die Suche der Mediathek: Sendungen, Filme und Folgen in eigenen Reihen. */
+function MediaSearch() {
+  const [text, setText] = useState(field.get);
+  const [found, setFound] = useState(mediaMemory);
+  const [error, setError] = useState<string>();
+  const [typing, setTyping] = useState(() => mediaMemory.text !== field.get() || !mediaMemory.text);
+  useEffect(() => field.onChange(() => (setTyping(true), setText(field.get()))), []);
+  useEffect(() => field.onEnter(() => (remember(field.get()), setTyping(false))), []);
+  const term = text.trim();
+  useEffect(() => {
+    if (term.length < 2 || mediaMemory.text === term) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      searchTitles(term).then(
+        (rows) => {
+          if (!alive) return;
+          forget("m-suche");
+          setError(undefined);
+          setFound(Object.assign(mediaMemory, { text: term, rows }) && { text: term, rows });
+        },
+        (e) => alive && setError(e instanceof Error ? e.message : String(e)),
+      );
+    }, ASK_MS);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [term]);
+  const fresh = found.text === term;
+  return (
+    <Titles
+      area="m-suche"
+      rows={term.length < 2 ? [] : found.rows}
+      from="search"
+      quiet={typing}
+      loading={term.length > 1 && !fresh && !error}
+      empty={error ?? (term.length < 2 ? "Suche in allen Mediatheken" : `Nichts gefunden für „${term}“`)}
+    />
+  );
+}
+
 /** Ersetzt Steams Suchergebnisse; getippt wird weiter in Steams Suchfeld oben. */
 export function SearchPage() {
+  return searchPlace.media ? <MediaSearch /> : <EverySearch />;
+}
+
+function EverySearch() {
   const [text, setText] = useState(field.get);
   const [hits, setHits] = useState(memory.hits);
   // Erst mit dem Fokus auf einem Treffer kommt das große Bild; bis dahin verdeckt die Tastatur die untere Hälfte.

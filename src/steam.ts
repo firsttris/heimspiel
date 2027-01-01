@@ -5,7 +5,7 @@ import { type Shelved, gameCase } from "./cases";
 import type { Own } from "./konsolen";
 import type { FilmSub } from "./filme";
 import type { StremioSub } from "./stremio";
-import type { MediaSub } from "./mediathek";
+import type { MediaSub } from "./rubriken";
 import type { TvSub } from "./tv";
 import { Entry, SOURCE_NAMES, Source, allEntries, appidOf, entryOf, openStoreGame } from "./laufzeit";
 import { printOf, printOfSteam } from "./noten";

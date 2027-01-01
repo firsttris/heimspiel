@@ -13,6 +13,7 @@ from konsolen import Fehler, Konsolen
 from mediathek import Mediathek
 from medien import Medien
 from radio import Radio
+from rubriken import Rubriken
 from stremio import Stremio
 from tv import Tv
 
@@ -22,6 +23,7 @@ films = Filme(home, runtime, settings)
 tv = Tv(home, runtime, settings)
 radio = Radio(tv.station)
 mediathek = Mediathek(home, runtime, settings)
+rubriken = Rubriken(home, runtime, settings, mediathek)
 stremio = Stremio(home, runtime, settings)
 
 
@@ -60,6 +62,8 @@ CALLS = {
     "mediathek_list": mediathek.browse, "mediathek_search": mediathek.search,
     "mediathek_details": mediathek.details, "mediathek_launch": mediathek.launch, "mediathek_mark": mediathek.mark,
     "mediathek_show": mediathek.show, "mediathek_favorite": mediathek.favorite,
+    "rubrik_page": lambda area, cached: rubriken.start(cached) if area == "start" else rubriken.page(area, cached),
+    "rubrik_series": rubriken.series, "rubrik_about": rubriken.about, "rubrik_search": rubriken.search, "rubrik_mark": rubriken.mark, "rubrik_launch": rubriken.launch,
     "film_lookup": films.lookup,
     "stremio_setup": stremio.setup, "stremio_home": stremio.home, "stremio_sync": stremio.sync, "stremio_discover": discover,
     "stremio_search": lambda text: films.owned(stremio.search(text)),
