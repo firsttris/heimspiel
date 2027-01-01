@@ -7,7 +7,7 @@ import { BOARD, FRAME, FRONT, GAP, LIT_DEPTH, LIT_HEIGHT, LIT_REACH, PITCH, WALL
 const ROUND = "0.028";
 
 const COMMON = /* glsl */ `
-uniform float focus, dim, seek, rowsN, HW, hall;
+uniform float focus, dim, seek, rowsN, HW, hall, cut;
 uniform sampler2D ends, hd, hn, hr, fo;
 varying vec3 W; varying vec3 N; varying vec2 V;
 #define P ${PITCH.toFixed(3)}
@@ -50,7 +50,7 @@ vec3 knot(vec2 p, float seed, vec2 span, float big) {
   const float LONG = 4.6;
   float i = floor(p.x / LONG);
   vec2 k = vec2(i, seed * 1.37);
-  float size = big * mix(.6, 1.15, hs(k + 5.1)) * step(hs(k + 9.7), .36);
+  float size = big * mix(.6, 1.15, hs(k + 5.1)) * step(hs(k + 9.7), .42);
   return vec3(p - vec2((i + mix(.3, .7, hs(k + 2.3))) * LONG, mix(span.x, span.y, mix(.25, .75, hs(k + 4.9)))), size);
 }
 /* Kleine Druckstelle: xy die Neigung am Rand, z wie tief. */
@@ -59,14 +59,42 @@ vec3 dent(vec2 p, float seed, vec2 span) {
   float i = floor(p.x / LONG);
   vec2 k = vec2(i, seed * 2.11 + 40.);
   vec2 d = (p - vec2((i + mix(.2, .8, hs(k))) * LONG, mix(span.x, span.y, hs(k + 3.)))) / vec2(mix(.03, .075, hs(k + 6.)), .017);
-  float g = exp(-dot(d, d)) * step(hs(k + 8.), .45);
+  float g = exp(-dot(d, d)) * step(hs(k + 8.), .6);
   return vec3(d * g, g);
+}
+/* Punktast: kaum größer als ein Fingernagel, dafür öfter. */
+float pin(vec2 p, float seed, vec2 span) {
+  const float LONG = 1.7;
+  float i = floor(p.x / LONG);
+  vec2 k = vec2(i, seed * 1.73 + 11.);
+  vec2 d = (p - vec2((i + mix(.15, .85, hs(k))) * LONG, mix(span.x, span.y, mix(.15, .85, hs(k + 3.))))) * vec2(.55, 1.) / mix(.014, .032, hs(k + 6.));
+  return smoothstep(1.5, .5, length(d) + (vn(d * 2. + k) - .5) * .7) * step(hs(k + 8.), .30);
+}
+/* Feiner Trockenriss längs der Faser, zu den Enden hin immer dünner. */
+float crack(vec2 p, float seed, vec2 span) {
+  const float LONG = 4.3;
+  float i = floor(p.x / LONG);
+  vec2 k = vec2(i, seed * 1.91 + 23.);
+  vec2 d = p - vec2((i + mix(.2, .8, hs(k))) * LONG, mix(span.x, span.y, mix(.12, .88, hs(k + 3.))));
+  float x = d.x / mix(.16, .55, hs(k + 6.)), w = .0042 * max(1. - x * x, 0.);
+  d.y += (vn(vec2(p.x * 7., seed)) - .5) * .022 + (vn(vec2(p.x * 31., seed)) - .5) * .005;
+  return smoothstep(w + .0035, w * .4, abs(d.y)) * step(abs(x), 1.) * step(hs(k + 8.), .40);
+}
+/* Kerbe in der vorderen Kante eines Bretts: wie tief sie an dieser Stelle hineinreicht. */
+float chip(float x, float seed) {
+  const float LONG = 2.9;
+  float i = floor(x / LONG);
+  vec2 k = vec2(i, seed * 2.37 + 71.);
+  float d = (x - (i + mix(.15, .85, hs(k))) * LONG) / mix(.022, .075, hs(k + 3.));
+  return step(hs(k + 8.), .42) * mix(.012, .034, hs(k + 6.)) * max(1. - pow(abs(d), 1.6), 0.) * (.75 + .5 * vn(vec2(x * 90., seed)));
 }
 /*
  * Nussbaum aus dem Scan, dunkel geölt. p.x läuft mit der Faser; seed: jede Fläche bekommt ein anderes Stück,
  * plank: alle Flächen eines Bretts haben denselben Ton; span: von wo bis wo die Fläche quer zur Faser reicht.
  */
 vec3 wood(vec2 p, float seed, float plank, vec2 span, float big, out float ro, out vec2 nn) {
+  seed += cut;
+  float dot1 = pin(p, seed, span), split = crack(p, seed, span);
   vec3 k = knot(p, seed, span, big), d = dent(p, seed, span);
   /* Die Faser schwingt leicht und fließt um den Ast herum wie Wasser um einen Stein. */
   vec2 e = k.xy * vec2(.55, 1.);
@@ -94,6 +122,9 @@ vec3 wood(vec2 p, float seed, float plank, vec2 span, float big, out float ro, o
   /* Kein Brett hat genau den Ton des anderen. */
   float t = hs(vec2(plank, 17.)), u = hs(vec2(plank, 29.));
   c *= mix(.84, 1.18, t) * mix(vec3(1.06, .97, .90), vec3(.97, 1.01, 1.06), u);
+  c *= mix(vec3(1.), vec3(.40, .31, .26), dot1);
+  c *= 1. - .78 * split;
+  ro = mix(ro, .8, split);
   nn += d.xy * 1.5;
   c *= 1. - .38 * d.z;
   return c * vec3(.47, .385, .345);
@@ -205,7 +236,9 @@ void main() {
   if (N.y > .5) {
     vec3 w = wood(W.xz, seed + 20., seed, vec2(ZF - .9, ZF), .10, ro, nn);
     vec3 L = lm(leer_top, voll_top, vec2(lu(), z), m) * (1. + nn.y * .4);
-    c = w * L * EX + strip(normalize(vec3(nn.x * .6, 1., -nn.y * .6)), ro * .72, W.y) * (1. - m * smoothstep(.06, -.04, W.z));
+    float gap = smoothstep(.0, .006, chip(W.x, seed + cut) - (ZF - W.z));
+    w *= 1. - .55 * gap;
+    c = w * L * EX + (1. - gap) * strip(normalize(vec3(nn.x * .6, 1., -nn.y * .6)), ro * .72, W.y) * (1. - m * smoothstep(.06, -.04, W.z));
   } else if (N.y < -.5) {
     vec3 w = wood(W.xz, seed + 30., seed, vec2(ZF - ZD, ZF), .11, ro, nn);
     c = w * min(lm(leer_under, voll_under, vec2(lu(), 1. - z), m), vec3(1.6)) * EX;
@@ -220,8 +253,11 @@ void main() {
     vec3 L = texture2D(leer_edge, vec2(lu(), V.y)).rgb * WB * (1. + nn.y * .5);
     /* Oben ist die Kante gerundet und fängt Licht aus dem Fach darüber, unten läuft sie ins Dunkle. */
     L = mix(L, lm(leer_top, voll_top, vec2(lu(), .01), m) * .55 + L * .9, e) * (1. - .45 * u) * (1. - .35 * smoothstep(.975, 1., V.y));
+    /* In einer Kerbe liegt das Holz roh und im Schatten, ihr unterer Rand fängt Licht. */
+    float deep = chip(W.x, seed + cut) - (1. - V.y) * BO, gap = smoothstep(0., .005, deep);
+    w *= mix(1., .48, gap) * (1. + .55 * smoothstep(-.008, -.002, deep) * (1. - gap) * step(.0001, chip(W.x, seed + cut)));
     vec3 v = normalize(cameraPosition - W);
-    c = w * L * EX + room(reflect(-v, normalize(vec3(nn * .5 + vec2(0., e * .6 - u * .6), 1.))), ro) * .05;
+    c = w * L * EX + (1. - gap) * room(reflect(-v, normalize(vec3(nn * .5 + vec2(0., e * .6 - u * .6), 1.))), ro) * .05;
     /* Liegt das Brett über dem Blick, sieht man unten einen Streifen der Leuchte. */
     c += vec3(1., .86, .68) * 1.6 * smoothstep(.06, .03, V.y) * smoothstep(.75, .35, cameraPosition.y - W.y) * smoothstep(.02, .06, HW - abs(W.x));
   }
@@ -395,7 +431,7 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
   ]);
   const uniforms: Uniforms = {
-    focus: { value: 0 }, dim: { value: 0 }, seek: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, ends: { value: null },
+    focus: { value: 0 }, dim: { value: 0 }, seek: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, cut: { value: 0 }, ends: { value: null },
     hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
     pd: { value: tiled(plaster, true) }, pn: { value: tiled(bumps) },
   };
