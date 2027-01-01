@@ -142,6 +142,22 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   };
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = T.NeutralToneMapping;
+  // Verliert die Grafikkarte alles, wirft jeder weitere Aufruf einen Fehler, oft noch bevor der Browser es meldet. Dann wird
+  // nicht mehr gezeichnet, und die Meldung kommt von hier; die Seite baut daraufhin neu auf.
+  const gl = renderer.getContext();
+  let dead = false;
+  const gone = () => {
+    if (!dead && gl.isContextLost()) {
+      dead = true;
+      view.setTimeout(() => canvas.dispatchEvent(new view.Event("webglcontextlost")));
+    }
+    return dead;
+  };
+  canvas.addEventListener("webglcontextlost", () => void (dead = true));
+  for (const name of ["render", "compile"] as const) {
+    const real = renderer[name].bind(renderer) as (...a: unknown[]) => unknown;
+    (renderer as unknown as Record<string, unknown>)[name] = (...a: unknown[]) => (gone() ? new Set() : real(...a));
+  }
   let light: Light;
   try {
     [light] = await Promise.all([loadLight(view, renderer, base), loadFonts(view, `${base}/schriften`)]);
@@ -1416,9 +1432,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     return busy;
   }
   let reported = -1;
+  /** Ein Regal wird ungesehen aufgestellt. */
+  let quiet = false;
   const point = new T.Vector3();
   /** Meldet, wo die Hülle steht, sobald sie fast zur Ruhe gekommen ist. */
   function report(h?: Held) {
+    if (quiet) return;
     if (!h || h.goal < 0.5 || h.p < 0.7 || (flight && flight.t < FLIGHT_S * 0.7) || Math.abs(cam.y - goalY()) > 0.3) {
       if (reported >= 0) onHeld(undefined);
       reported = -1;
@@ -1525,6 +1544,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** `home`: Lage, aus der die Hüllen kommen oder in die sie zurückgehen; `sleeve`: Schuber, aus dem die Staffeln gleiten. */
   interface Flight { kind: "in" | "gather" | "out"; t: number; pos: T.Vector3; quat: T.Quaternion; grow: number; groups: T.Object3D[]; sleeve?: T.Object3D; zoom?: number }
   let flight: Flight | undefined;
+  /** Der Schuber zeigt seine Öffnung, dann gleitet jede Staffel heraus und geht an ihren Platz; zurück etwas schneller. */
+  const [SHOW_S, OUT_FROM, SLIDE_S, PLACE_S, BACK_SPEED] = [0.45, 0.36, 0.48, 0.48, 1.35];
+  const WALL_OF_BOX = 0.014;
   /** Zurück ins Regal, sobald die Hülle zu ist. */
   let returning = false;
   /** Lage des Schubers im Fach; dorthin kehren die Staffeln zurück. */
@@ -1561,13 +1583,19 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     without.forEach((o, i) => (o.visible = were[i]));
     return photo;
   }
+  /** Macht aus dem offenen Schuber wieder einen Block. */
+  let closeBox: (() => void) | undefined;
   function start(f: Omit<Flight, "t">, photo?: T.Texture) {
     flight = { ...f, t: 0 };
     veil.visible = !!photo;
     veil.material.uniforms.map.value = photo ?? null;
     veil.material.uniforms.k.value = veil.material.uniforms.zoom.value = 1;
     for (const g of f.groups) ahead.add(g);
-    if (f.sleeve) ahead.add(f.sleeve);
+    if (f.sleeve) {
+      ahead.add(f.sleeve);
+      const box = parked?.held.find((h) => h.group === f.sleeve);
+      if (box) closeBox = hollow(box, parked!.items[box.i].case, parked!.items[box.i].tall);
+    }
   }
   function finish() {
     if (!flight) return;
@@ -1575,8 +1603,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const { groups, sleeve } = flight;
     flight = undefined;
     // Was inzwischen weggelegt wurde, hängt nirgends mehr.
+    closeBox?.();
+    closeBox = undefined;
     for (const g of groups) {
-      g.scale.y = 1;
+      g.scale.setScalar(1);
+      g.visible = true;
       if (g.parent === ahead) shelf.add(g);
     }
     if (sleeve?.parent === ahead) {
@@ -1625,6 +1656,42 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     stage!.arrive();
     wake();
   }
+  /** Ob hinter dem Fach schon dieses Regal wartet. */
+  const waits = (next: Item[], at: number) => !!parked && parked.selected === at && parked.list.map((x) => x.name).join("|") === next.map((x) => x.name).join("|");
+  /**
+   * Stellt ungesehen das Regal hinter das Fach, mit der gewählten Hülle draußen: Nach einem Spiel ging es gleich ins
+   * Fach, und was gerade lief, ist unter „Zuletzt“ nach vorn gerückt. So lässt es sich trotzdem wieder einpacken.
+   */
+  function behind(next: Item[], at: number, options?: Options["stage"]) {
+    if (!stage || flight || returning || !next[at]) return;
+    const ready = waits(next, at);
+    if (ready && parked!.held.some((h) => h.i === at && h.p > 0.98)) return;
+    if (!ready) forget();
+    const old = parked;
+    const front = leave();
+    quiet = true;
+    if (old) enter(old);
+    else {
+      [board, backdrop, list] = [!!options?.board, options?.backdrop ?? (() => []), next];
+      measure();
+      build(next);
+      selected = at;
+      Object.assign(cam, { x: goalX(), mx: goalX(), y: goalY(), my: goalY(), z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0 });
+      for (const r of [0, 1, -1].map((d) => items[at].row + d)) if (rows[r]) detail(mount(r), true);
+    }
+    passing = false;
+    Object.assign(finger, { at, v: 0 });
+    Object.assign(take(at), { goal: 1, near: 1 });
+    for (let i = 0; i < 150; i++) step(0.03);
+    const group = chosen()!;
+    const hand = inHand(group);
+    quiet = false;
+    parked = leave();
+    enter(front);
+    aimStage();
+    home = { ...outOf(hand), sleeve: list[selected]?.label ? group : undefined };
+    wake();
+  }
   /** Zurück in die Welt, die noch dasteht. */
   function land() {
     returning = false;
@@ -1645,6 +1712,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     parked = home = undefined;
     enter(back);
     aimShelf();
+    // Im ungesehen aufgestellten hängt das Szenenbild noch nicht.
+    if (board && !still) hang();
     reported = -1;
     const group = chosen();
     if (group) start({ kind: "out", ...outOf(hand), grow: sleeved ? 1 : old / items[selected].tall, groups: [group] }, photo);
@@ -1656,17 +1725,71 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     g.quaternion.slerp(f.quat, k);
     g.scale.y = 1 + (f.grow - 1) * k;
   }
-  /** Der Schuber wird nach links abgezogen, `s` von 0 bis 1. */
-  function slide(f: Flight, s: number) {
+  /** Der Schuber ist auf einer Seite offen: fünf Pappen und innen dunkel, zur Öffnung hin heller. */
+  function hollow({ group, shell, body }: Pick<Held, "group" | "shell" | "body">, { width: w, depth: d }: Item["case"], tall: number): () => void {
+    const made = new T.Group();
+    for (const [wide, high, deep, x, y, z] of [[w, WALL_OF_BOX, d, 0, 1, 0], [w, WALL_OF_BOX, d, 0, -1, 0], [WALL_OF_BOX, tall, d, 1, 0, 0], [WALL_OF_BOX, tall, d, -1, 0, 0], [w, tall, WALL_OF_BOX, 0, 0, 1]]) {
+      const o = new T.Mesh(new RoundedBoxGeometry(wide, high, deep, 2, 0.006), body);
+      o.position.set((x * (w - wide)) / 2, (y * (tall - high)) / 2, (z * (d - deep)) / 2);
+      o.renderOrder = 6;
+      made.add(o);
+    }
+    const inner = new T.BoxGeometry(w - 2 * WALL_OF_BOX - 0.004, tall - 2 * WALL_OF_BOX - 0.004, d - WALL_OF_BOX - 0.004, 1, 1, 12);
+    const at = inner.attributes.position;
+    inner.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: at.count * 3 }, (_, i) => [0.075, 0.066, 0.058][i % 3] * Math.exp(-4.5 * (at.getZ(Math.floor(i / 3)) / d + 0.5))), 3));
+    const lining = new T.Mesh(inner, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }));
+    lining.position.z = -WALL_OF_BOX / 2;
+    lining.renderOrder = 6;
+    made.add(lining);
+    group.add(made);
+    shell.visible = false;
+    return () => {
+      made.removeFromParent();
+      for (const o of made.children as T.Mesh[]) o.geometry.dispose();
+      lining.material.dispose();
+      shell.visible = true;
+    };
+  }
+  /** So lange dauert es, bis alle Staffeln aus dem Schuber an ihrem Platz sind. */
+  const dealt = (n: number) => OUT_FROM + gapOf(n) * (n - 1) + SLIDE_S + PLACE_S;
+  const gapOf = (n: number) => Math.min(0.12, 0.6 / Math.max(1, n - 1));
+  const SHOWN = new T.Quaternion().setFromEuler(new T.Euler(0.02, -Math.PI / 2 - 0.62, 0));
+  const [boxAt, boxTurn, slot, axis] = [new T.Vector3(), new T.Quaternion(), new T.Vector3(), new T.Vector3()];
+  /**
+   * Der Schuber dreht seine offene Seite her, eine Staffel nach der anderen gleitet heraus und dann an ihren Platz;
+   * danach geht der leere Schuber nach links. `t` läuft zurück, wenn sie wieder hineinkommen.
+   */
+  function deal(f: Flight, t: number) {
     const o = f.sleeve!;
-    o.position.copy(f.pos);
-    o.quaternion.copy(f.quat);
-    o.position.x -= s * (width * 0.6 + 2);
-    o.position.z += 0.05 + s * 0.8;
-    o.rotateY(-0.5 * s);
-    // Einen Hauch größer als das, was darin steckt.
-    o.scale.set(1.12, 1.012, 1.012);
-    o.visible = s < 0.999;
+    const n = f.groups.length;
+    const show = smoother(0, SHOW_S, t);
+    const gone = dealt(n) - PLACE_S;
+    const away = smooth(gone - 0.1, gone + 0.5, t);
+    boxAt.copy(f.pos).lerp(slot.set(-0.95, STAGE_MIDDLE, Math.max(0.7, f.pos.z - 0.2)), show);
+    boxTurn.copy(f.quat).slerp(SHOWN, show);
+    o.position.copy(boxAt);
+    o.position.x -= away * away * (width * 0.6 + 2.4);
+    o.quaternion.copy(boxTurn);
+    o.visible = away < 0.999;
+    const { width: w, depth: d } = parked!.items[parked!.selected].case;
+    const thick = (w - 2 * WALL_OF_BOX) / n;
+    axis.set(0, 0, -1).applyQuaternion(boxTurn);
+    f.groups.forEach((g, i) => {
+      // Vorn im Schuber steckt die letzte: Sie kommt zuerst und geht am weitesten nach rechts, so kreuzt sich nichts.
+      const rank = n - 1 - i;
+      const from = OUT_FROM + rank * gapOf(n);
+      const out = smoother(from, from + SLIDE_S, t);
+      const placed = smoother(from + SLIDE_S * 0.8, from + SLIDE_S + PLACE_S, t);
+      slot.set(w / 2 - WALL_OF_BOX - thick * (rank + 0.5), 0, 0).applyQuaternion(boxTurn).add(boxAt).addScaledVector(axis, out * d * 1.1);
+      g.position.lerp(slot, 1 - placed);
+      g.quaternion.slerp(boxTurn, 1 - placed);
+      // Im Schuber sind sie so dünn, dass alle hineinpassen.
+      const box = stage!.boxes[i];
+      const free = smooth(0.35, 1, out);
+      const fit = (is: number, room: number) => 1 + (Math.min(1, room / is) - 1) * (1 - free);
+      g.scale.set(fit(box.wide, thick * 0.96), fit(box.tall, parked!.items[parked!.selected].tall - 3 * WALL_OF_BOX), fit(box.depth, d - 3 * WALL_OF_BOX));
+      g.visible = t > SHOW_S * 0.3;
+    });
   }
   /** Läuft nach dem Aufstellen und biegt die fliegenden Hüllen von ihrem Platz weg. */
   function stepFlight(dt: number): boolean {
@@ -1681,22 +1804,27 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (f.zoom) veil.material.uniforms.zoom.value = f.zoom ** (f.t / 0.5);
     if (f.kind === "gather") {
       stage?.aloft(smooth(0, 0.25, f.t));
-      f.groups.forEach((g, i) => mix(g, f, smoother(0, 0.38, f.t), Math.abs(i - selected)));
-      slide(f, 1 - smoother(0.08, 0.46, f.t));
-      if (f.t > 0.47) land();
+      const left = dealt(f.groups.length) - f.t * BACK_SPEED;
+      deal(f, Math.max(0, left));
+      if (left <= 0) land();
       return true;
     }
-    const wait = f.sleeve ? 0.14 : 0;
-    stage?.aloft(1 - smooth(wait + 0.25, wait + FLIGHT_S, f.t));
+    if (f.sleeve) {
+      const long = dealt(f.groups.length);
+      stage?.aloft(1 - smooth(long - 0.35, long, f.t));
+      deal(f, f.t);
+      if (f.t >= long + 0.25) finish();
+      return true;
+    }
+    stage?.aloft(1 - smooth(0.25, FLIGHT_S, f.t));
     let still = true;
     f.groups.forEach((g, i) => {
       const rank = f.groups.length > 1 ? Math.min(6, Math.abs(i - selected)) : 0;
-      const from = wait + rank * 0.035;
+      const from = rank * 0.035;
       const k = 1 - smoother(from, from + FLIGHT_S, f.t);
       mix(g, f, k, rank);
       if (k > 0) still = false;
     });
-    if (f.sleeve) slide(f, smoother(0, 0.55, f.t));
     if (still && f.t > 0.56) finish();
     return true;
   }
@@ -1850,11 +1978,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     carries(next, at, inside) {
       if (cabinet) return false;
       if (returning) land();
-      if (!inside) return !!stage && !!parked && parked.selected === at && parked.list.map((x) => x.name).join("|") === next.map((x) => x.name).join("|");
+      if (!inside) return !!stage && waits(next, at);
       if (parked || stage) return false;
       if (passing) pull();
       return !!chosen();
     },
+    behind,
     choose,
     pull: () => passing && items.length > 0 && (pull(), true),
     push() {
@@ -1870,7 +1999,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const near = Math.min(NEAR, (STAGE_VIEW - (across + LEAST) / camera.aspect) / SLOPE);
       const wide = (STAGE_VIEW - near * SLOPE) * camera.aspect;
       const left = Math.max(card ? 0.34 : 0.16, (wide - across - SIDE) / 2);
-      stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? 0.42 : 0.1) : 0);
+      stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? dealt(stage.boxes.length) - 0.3 : 0.1) : 0);
       const px = canvas.clientWidth / wide;
       onHeld(page ? { id: selected, left: left * px, right: (left + across) * px } : { id: selected, left: 0, right: 0 });
       wake();
@@ -1905,6 +2034,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       if (!other || !list.length) return wake();
       forget();
       open(list, selected);
+    },
+    get lost() {
+      return gone();
     },
     dispose() {
       closed = true;

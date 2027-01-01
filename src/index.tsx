@@ -1,5 +1,5 @@
 import { definePlugin, routerHook } from "@decky/api";
-import { ButtonItem, PanelSection, PanelSectionRow, TextField, ToggleField, staticClasses } from "@decky/ui";
+import { ButtonItem, PanelSection, PanelSectionRow, TextField, ToggleField, staticClasses, Router } from "@decky/ui";
 import { ReactNode, useEffect, useState } from "react";
 import { FaHome } from "react-icons/fa";
 
@@ -67,6 +67,17 @@ function setActive(on: boolean) {
     stopFernbedienung();
   }
   for (const [path, patch] of PATCHES) on ? routerHook.addPatch(path, patch) : routerHook.removePatch(path, patch);
+}
+
+/** Beim Neuladen des Plugins, etwa nach dem nächtlichen Update, bleibt die Seite der alten Fassung stehen, und die arbeitet nicht mehr. Also einmal weg und wieder hin. */
+function reopen() {
+  const main = (Router.WindowStore?.GamepadUIMainWindowInstance as any);
+  const history = main?.m_history;
+  if (!history || !main.BrowserWindow?.document.querySelector(".hs-root")) return;
+  const { pathname, search, state } = history.location;
+  if (pathname.startsWith("/apprunning")) return;
+  history.replace("/downloads");
+  window.setTimeout(() => history.replace({ pathname, search, state }), 300);
 }
 
 /** Adresse und Schlüssel von Namarr, für Filme und Serien. */
@@ -206,6 +217,7 @@ export default definePlugin(() => {
   startApps();
   startFps();
   startPflege();
+  reopen();
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,

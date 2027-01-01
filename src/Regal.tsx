@@ -30,26 +30,40 @@ export interface About { title: string; episode: string; seen?: boolean; toggleS
 /** Eine Hülle zum Aufklappen: eine Staffel, ein Film oder ein Spiel. Links wird gelesen: Ohne Folgen steht `text` im Heft oder mit `shots` auf der Rückseite der Schachtel, ohne Text ein großes Bild; darunter `facts`. */
 export interface Inner { item: Omit<Item, "id" | "group">; title: string; label: string; lines: () => Line[]; text?: () => string; facts?: () => [string, string][]; shots?: () => string[]; first: () => number; about: (i: number) => About; open: () => void }
 
+/** So lange klappt die Hülle auf; danach fällt ein kurzer Haken nicht auf. */
+const BEHIND_MS = 1500;
 /** Das Bild über den Knöpfen ist gewählt. */
 const SCREEN = -1;
 /** Die Knöpfe in einer Reihe. Steckte hinter „Mehr“ nur einer, steht er gleich da. */
 const rowOf = ({ buttons, more = [] }: About, all: boolean): Knopf[] => (all ? more : [...buttons, ...(more.length > 1 ? [{ label: "Mehr", opens: true }] : more)]);
 
-let engine: { view: Window; made: Promise<Engine>; ended: number } | undefined;
+interface Running { view: Window; made: Promise<Engine>; ended: number; done?: Engine }
+let engine: Running | undefined;
 let report: (held?: Held) => void = () => undefined;
 export function engineFor(view: Setup["view"]): Promise<Engine> {
   window.clearTimeout(engine?.ended);
-  if (engine && engine.view !== view) stopRegal();
-  engine ??= {
-    view,
-    ended: 0,
-    made: (async () => {
+  // Auch während eines Spiels kann die Grafik verloren gehen, da hört gerade keine Seite zu.
+  if (engine && (engine.view !== view || engine.done?.lost)) stopRegal();
+  if (!engine) {
+    const load = async () => {
       const base = `${await mediaBase()}/regal`;
       const { createRegal } = (await import(`${base}/regal.js`)) as { createRegal: (s: Setup) => Promise<Engine> };
       return createRegal({ view, base, onHeld: (h) => report(h) });
-    })(),
-  };
+    };
+    const fresh: Running = { view, ended: 0, made: load() };
+    fresh.made.then((e) => (fresh.done = e), () => undefined);
+    engine = fresh;
+  }
   return engine.made;
+}
+let lostAt = -Infinity;
+/** Nach einem Verlust der Grafik, etwa wenn ein Treiber neu startet: ob sich ein neuer Aufbau lohnt. Zweimal kurz nacheinander heißt nein. */
+export function again(): boolean {
+  stopRegal();
+  const since = performance.now() - lostAt;
+  lostAt = performance.now();
+  console.warn("[heimspiel] Regal: Grafik verloren");
+  return since > 20_000;
 }
 export function stopRegal() {
   const old = engine;
@@ -148,15 +162,12 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       },
     );
     const resize = () => made?.resize();
-    // Die Grafikkarte kann alles verlieren, etwa wenn ein Treiber neu startet: dann einmal neu aufbauen, beim zweiten Mal aufgeben.
     const lost = () => {
       if (!alive || isStopped()) return;
-      console.warn("[heimspiel] Regal: Grafik verloren");
-      stopRegal();
-      if (round) return onFail();
+      if (!again()) return onFail();
       shownFor.current = "";
       setRegal(undefined);
-      setRound(1);
+      setRound((n) => n + 1);
     };
     view.addEventListener("resize", resize);
     return () => {
@@ -175,6 +186,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   }, []);
 
   const ids = apps.map((a) => a.appid).join();
+  const wall = () => (board ? { backdrop: (i: number) => (apps[i] ? heroUrls(apps[i]) : []), board } : undefined);
   const filling = useRef(0);
   useEffect(() => {
     if (!regal || !apps.length) return;
@@ -184,8 +196,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     shownFor.current = key;
     const items = inner ? inner.list.map((x, id): Item => ({ ...x.item, id, group: "" })) : apps.map(itemOf);
     const on = inner ? place.at : at.current;
-    const stage = inner ? { backdrop: () => inner.backdrop } : board ? { backdrop: (i: number) => (apps[i] ? heroUrls(apps[i]) : []), board } : undefined;
+    const stage = inner ? { backdrop: () => inner.backdrop } : wall();
     const inside = !home && way.inside;
+    if (!first && !inner) regal.behind(items, on, stage);
     if (!first && regal.carries(items, on, !!inner)) {
       window.clearTimeout(filling.current);
       setHidden(false);
@@ -205,6 +218,15 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     filling.current = window.setTimeout(fill, first ? 0 : FADE_MS);
     return () => window.clearTimeout(filling.current);
   }, [regal, ids, inner]);
+  // Nach einem Spiel geht es gleich in die offene Hülle; das Regal dahinter entsteht, sobald sie aufgeklappt ist.
+  useEffect(() => {
+    if (!regal || hidden || !inner) return;
+    const timer = window.setTimeout(() => {
+      regal.behind(apps.map(itemOf), at.current, wall());
+      setGrip("taken");
+    }, BEHIND_MS);
+    return () => window.clearTimeout(timer);
+  }, [regal, hidden, ids, inner]);
   // Das Heft in der aufgeklappten Hülle.
   const { version } = useFilme();
   useKonsolen();

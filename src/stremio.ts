@@ -3,8 +3,9 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import { filmCase, seasonCase } from "./cases";
-import { FILM_ROUTE, Lookup, filmPlace, lookupTitle, minutes, ownedFilm, themeOf, watchingFilms } from "./filme";
+import type { Inside, Knopf } from "./Regal";
+import { filmCase, seasonCase, seriesCase } from "./cases";
+import { FILM_ROUTE, Lookup, clock, filmPlace, lookupTitle, minutes, ownedFilm, playName, ratingsOf, seasonName, themeOf, watchingFilms } from "./filme";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
 import type { Folge, Quelle } from "./quelle";
@@ -206,10 +207,104 @@ function open(t: StremioTitle) {
 /** Dieselben Bilder gibt es auch auf einem Server, der sie für 3D-Grafik freigibt. */
 const drawable = (url: string) => url.replace("//images.metahub.space/", "//live.metahub.space/");
 
+/** So viele Staffeln hat eine Serie; Stremio sagt es erst mit den Einzelheiten. */
+const seasonCount = new Map<string, number>();
+const SEASONS_GUESS = 3;
+
+/** Was in der Hülle steckt: ein Film, oder im Schuber die Staffeln mit ihren Folgen. */
+async function stremioInside(t: StremioTitle, covers: { small: string[]; large: string[] }): Promise<Inside> {
+  const details = await stremioDetails(t.kind, t.id);
+  let more: Lookup | undefined;
+  const loading = /^tt\d+$/.test(t.id) ? lookupTitle(t.kind, t.id, (l) => void (more = l)).catch((e) => console.error("[heimspiel] Namarr", e)) : undefined;
+  const all = () => merge(details, more);
+  const pictures = [details.backdrop ?? t.backdrop, details.poster ?? t.poster].filter((x): x is string => !!x).map(drawable);
+  const launch = (videoId: string, name: string, again: boolean) => () => {
+    stremioPlace.title = t;
+    return startJob("stremio", `stremio:${videoId}`, name, () => api.launch(t.kind, t.id, videoId, null, name, again));
+  };
+  const actions = (videoId: string, name: string, short = ""): { screen?: Knopf; buttons: Knopf[]; more: Knopf[] } => {
+    const s = standOf(videoId);
+    const from = s && !s.seen ? s.position : 0;
+    const { trailer } = all();
+    const buttons: Knopf[] = [{ label: `${isJobRunning(`stremio:${videoId}`) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${short}`.trim(), starts: true, run: launch(videoId, name, false) }];
+    if (from) buttons.push({ label: "Von vorn", starts: true, run: launch(videoId, name, true) });
+    const title = `${t.title}  ·  Trailer`;
+    return {
+      buttons,
+      screen: trailer ? { label: "Trailer", run: () => ((stremioPlace.title = t), startJob("stremio", `trailer:${t.id}`, title, () => api.trailer(t.id, title, trailer))) } : undefined,
+      // Andere Quellen, Merken und der Rest stehen auf der Seite des Titels.
+      more: [{ label: "Quellen", run: () => open(t) }],
+    };
+  };
+  const mark = (videoId: string, seen: boolean) => () => void api.mark(t.kind, t.id, videoId, seen).then((a) => (a.result ? keep(a) : toaster.toast({ title: "Nicht gemerkt", body: a.error })));
+  const seenText = (s?: StremioStand) => (s?.seen ? "Gesehen" : s?.position ? `bei ${clock(s.position)}` : "");
+  const base = { ...covers, name: t.title, genre: t.genres[0] };
+  const shared = { backdrop: pictures, loading, music: undefined as Inside["music"] };
+  if (t.kind === "movie") {
+    return {
+      ...shared,
+      list: [{
+        item: { ...base, case: filmCase(t.title, t.year) },
+        title: t.title,
+        label: [t.year, all().runtime && minutes(all().runtime!)].filter(Boolean).join("  ·  "),
+        lines: () => [],
+        text: () => all().overview ?? "",
+        facts: () => (all().genres.length ? [["Genre", all().genres.slice(0, 3).join(", ")]] : []),
+        first: () => 0,
+        about: () => {
+          const s = standOf(t.id);
+          return { ...actions(t.id, t.title), title: t.title, episode: "", seen: s?.seen, toggleSeen: mark(t.id, !s?.seen), status: [status(all()), seenText(s)].filter(Boolean).join("  ·  "), text: all().overview ?? "", pictures, ratings: ratingsOf(all().ratings) };
+        },
+        open: () => open(t),
+      }],
+    };
+  }
+  // Extras stehen hinten.
+  const seasons = (details.seasons ?? []).filter((s) => s.episodes.length).sort((a, b) => (a.season || Infinity) - (b.season || Infinity));
+  seasonCount.set(t.id, seasons.filter((s) => s.season).length);
+  const last = standsOf(t.id)[0];
+  return {
+    ...shared,
+    at: Math.max(0, seasons.findIndex((s) => s.episodes.some((e) => e.videoId === last?.videoId))),
+    list: seasons.map(({ season, episodes }) => ({
+      item: { ...base, label: seasonName(season), case: seasonCase(t.title, t.year) },
+      title: t.title,
+      label: seasonName(season),
+      lines: () => episodes.map((e) => {
+        const s = standOf(e.videoId);
+        return { n: String(e.episode), text: e.title ?? `Folge ${e.episode}`, seen: s?.seen, part: s && !s.seen && s.position && s.duration ? s.position / s.duration : undefined };
+      }),
+      // Die angefangene Folge, sonst die erste, die noch fehlt.
+      first: () => {
+        const stands = episodes.map((e) => standOf(e.videoId));
+        const on = stands.findIndex((s) => s && !s.seen && s.position);
+        return Math.max(0, on >= 0 ? on : stands.findIndex((s) => !s?.seen));
+      },
+      about: (i) => {
+        const e = episodes[i];
+        const s = standOf(e.videoId);
+        return {
+          ...actions(e.videoId, playName(t.title, e), e.season ? `S${e.season} F${e.episode}` : ""),
+          title: t.title,
+          episode: `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`,
+          seen: s?.seen,
+          toggleSeen: mark(e.videoId, !s?.seen),
+          status: [seasonName(season), e.airDate && new Date(`${e.airDate.slice(0, 10)}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), e.runtime && minutes(e.runtime), seenText(s)].filter(Boolean).join("  ·  "),
+          text: e.overview || all().overview || "",
+          pictures: e.still ? [e.still] : pictures,
+          ratings: ratingsOf(all().ratings),
+        };
+      },
+      open: () => open(t),
+    })),
+  };
+}
+
 /** `mixed`: steht neben Spielen und muss zeigen, was es ist. */
 function stremioApp(t: StremioTitle, front: boolean, mixed = false): App {
   const stand = standsOf(t.id)[0];
   const series = t.kind === "series";
+  const covers = t.poster ? { small: [drawable(t.poster)], large: [drawable(t.poster).replace("/poster/small/", "/poster/medium/"), drawable(t.poster)] } : { small: [], large: [] };
   const own: Own = {
     covers: t.poster ? [t.poster] : [],
     heroes: [t.backdrop, t.poster].filter((x): x is string => !!x).map(drawable),
@@ -223,12 +318,13 @@ function stremioApp(t: StremioTitle, front: boolean, mixed = false): App {
     seen: !series && stand?.seen,
     info: async () => ({ ...EMPTY, text: t.overview ?? (await stremioDetails(t.kind, t.id)).overview ?? "", tags: t.genres }),
     shelf: () => ({
-      ...(t.poster ? { small: [drawable(t.poster)], large: [drawable(t.poster).replace("/poster/small/", "/poster/medium/"), drawable(t.poster)] } : {}),
-      case: series ? seasonCase(t.title, t.year) : filmCase(t.title, t.year),
+      ...(t.poster ? covers : {}),
+      case: series ? seriesCase(t.title, seasonCount.get(t.id) ?? SEASONS_GUESS, t.year) : filmCase(t.title, t.year),
       genre: t.genres[0],
       year: t.year ? String(t.year) : undefined,
       rating: t.rating ? t.rating.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : undefined,
     }),
+    inside: () => stremioInside(t, covers),
     open: () => open(t),
     play: () => open(t),
   };
@@ -302,7 +398,7 @@ function browseApp(t: StremioTitle, extra: { source?: string; group?: string; mi
   const app = stremioApp(t, false);
   const mine = ownedFilm(t);
   const badge = mine ? "Auf dem Server" : (extra.source ?? (extra.mixed && t.kind === "series" ? "Serie" : ""));
-  const from = mine?.own && { open: mine.own.open, play: mine.own.play, progress: mine.own.progress, seen: mine.own.seen };
+  const from = mine?.own && { open: mine.own.open, play: mine.own.play, inside: mine.own.inside, progress: mine.own.progress, seen: mine.own.seen };
   return { ...app, own: { ...app.own!, text: t.overview ?? undefined, badge: badge || undefined, group: extra.group, ...from } };
 }
 
