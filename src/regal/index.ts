@@ -79,8 +79,6 @@ const HOP_MS = 320;
 const MAX_PICTURES = 500;
 /** So lange wiegt sich die Hülle in der Hand; danach steht alles still und kostet nichts mehr. */
 const SWAY_S = 14;
-/** Falls das Loslassen der Taste nicht ankommt: danach kommt die Hülle trotzdem. Länger als die Pause vor der Tastenwiederholung. */
-const SETTLE_MS = 700;
 
 interface Case3d extends Item {
   /** Bestimmt den Druck; die Staffeln einer Serie sehen darum alle gleich aus. */
@@ -199,6 +197,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   let held: Held[] = [];
   /** Hüllen, die nur ein Stück vorstehen: je Nummer, wie weit und wie schnell. */
   let peeks = new Map<number, { p: number; v: number }>();
+  /** Es wird geblättert: Alle stecken im Regal, die gewählte steht nur ein Stück vor. */
   let passing = false;
   /** Wandert der Auswahl weich hinterher; die Hülle an dieser Stelle steht vor. */
   const finger = { at: 0, v: 0 };
@@ -579,7 +578,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     todo.sort((a, b) => Math.abs(b.row - all[selected].row) - Math.abs(a.row - all[selected].row));
     const next = async () => {
       if (closed || items !== all || !canvas.isConnected) return;
-      const busy = passing || jobs.length > 0 || pending.size > 0 || Math.abs(cam.vy) > 0.05;
+      const busy = (passing && Math.abs(finger.v) > 0.05) || jobs.length > 0 || pending.size > 0 || Math.abs(cam.vy) > 0.05;
       const it = busy ? undefined : todo.pop();
       if (it) {
         for (const url of it.small) {
@@ -1362,6 +1361,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     const now = held.find((h) => h.i === selected);
     uniforms.dim.value += ((now ? smooth(0.3, 1, now.p) : 0) - uniforms.dim.value) * Math.min(1, dt * 9);
+    const seek = passing ? 1 : 0;
+    if (Math.abs(uniforms.seek.value - seek) > 0.004) busy = true;
+    uniforms.seek.value += (seek - uniforms.seek.value) * Math.min(1, dt * 9);
     uniforms.focus.value = cam.y - 0.1;
     if (fade(dt, 1 - 0.2 * uniforms.dim.value)) busy = true;
     aimShelf();
@@ -1708,7 +1710,6 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (!passing || Math.abs(finger.at - selected) > 6) Object.assign(finger, { at: selected, v: 0 });
     passing = true;
     view.clearTimeout(settle);
-    settle = view.setTimeout(pull, SETTLE_MS);
     wake();
   }
   function open(list: Item[], at: number) {
@@ -1802,7 +1803,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       return !!chosen();
     },
     choose,
-    release: () => void (passing && items.length && pull()),
+    pull: () => passing && items.length > 0 && (pull(), true),
+    push() {
+      if (stage || cabinet || !items.length) return;
+      view.clearTimeout(settle);
+      Object.assign(finger, { at: selected, v: 0 });
+      passing = true;
+      take(selected).goal = PEEK;
+      wake();
+    },
     unfold(page) {
       if (!stage) return;
       const { depth, across, card } = stage.boxes[selected];

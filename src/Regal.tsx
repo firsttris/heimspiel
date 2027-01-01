@@ -117,6 +117,8 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   /** Aus der Vitrine geht es ohne Pause weiter. */
   const [arriving] = useState(() => !home && way.moving && !isStopped());
   const [hidden, setHidden] = useState(!arriving);
+  /** `in`: beim Blättern, alle Hüllen stecken. `taken`: mit A herausgeholt. Ohne Angabe steht sie von selbst draußen. */
+  const [grip, setGrip] = useState<"in" | "taken">();
   const [held, setHeld] = useState<Held>();
   const [text, setText] = useState<{ appid: number; info: Info }>();
   /** Immer aktuell, auch wenn Tastendrücke schneller kommen, als gezeichnet wird. */
@@ -190,6 +192,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       return regal.show(items, on, { stage, carry: inner ? "in" : "back" });
     }
     const fill = () => {
+      setGrip(undefined);
       regal.show(items, on, { stage, inside });
       setHidden(false);
     };
@@ -239,6 +242,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     const next = Math.max(0, Math.min((inner?.list ?? apps).length - 1, i));
     if (inner) place.at = next;
     else {
+      // Am Ende des Regals bleibt alles, wie es ist.
+      if (down && next === at.current) return;
+      setGrip(down ? "in" : undefined);
       at.current = next;
       if (apps[next]) onPick(apps[next].appid);
     }
@@ -256,7 +262,10 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     if (inner) leave();
     if (i >= 0) {
       at.current = i;
-      if (!inner) regal?.choose(i);
+      if (!inner) {
+        setGrip("in");
+        regal?.choose(i, true);
+      }
     }
   }, [jump?.n]);
 
@@ -308,7 +317,12 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       const about = inner.list[place.at].about(episode!);
       void launch(button === SCREEN ? about.screen : rowOf(about, more)[button ?? 0]);
     }
+    else if (regal?.pull()) setGrip("taken");
     else if (app) void look(app);
+  };
+  const back = () => {
+    regal?.push();
+    setGrip("in");
   };
 
   const here = apps[at.current];
@@ -392,7 +406,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       focusClassName={FOCUSED}
       noFocusRing
       onActivate={activate}
-      onOKActionDescription={seen ? "Verkleinern" : open ? (picked?.label ?? "Abspielen") : inner ? "Aufklappen" : "Ansehen"}
+      onOKActionDescription={seen ? "Verkleinern" : open ? (picked?.label ?? "Abspielen") : inner ? "Aufklappen" : grip === "in" ? "Herausholen" : "Ansehen"}
       onSecondaryButton={about ? about.toggleSeen : inner ? () => inner.list[place.at].open() : second}
       onSecondaryActionDescription={about ? about.toggleSeen && (about.seen ? "Nicht gesehen" : "Gesehen") : inner ? "Seite der Staffel" : here?.own?.inside ? "Zur Detailseite" : startable(here) ? "Direkt starten" : undefined}
       onOptionsButton={inner ? undefined : onSort}
@@ -400,10 +414,9 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
       onMenuButton={onLayout}
       onMenuActionDescription={layoutLabel}
       onGamepadDirection={onDirection}
-      onButtonUp={(e: GamepadEvent) => [GamepadButton.DIR_UP, GamepadButton.DIR_DOWN, GamepadButton.DIR_LEFT, GamepadButton.DIR_RIGHT].includes(e.detail?.button) && regal?.release()}
       onGamepadFocus={() => void (bar.held = false)}
       {...(home ? upward : {})}
-      {...(seen ? { onCancelButton: () => show(undefined), onCancelActionDescription: "Verkleinern" } : open && more ? { onCancelButton: fold, onCancelActionDescription: "Weniger" } : inner ? { onCancelButton: open && inner.list.length > 1 ? () => turnTo() : leave, onCancelActionDescription: open && inner.list.length > 1 ? "Zuklappen" : "Zurück ins Regal" } : {})}
+      {...(seen ? { onCancelButton: () => show(undefined), onCancelActionDescription: "Verkleinern" } : open && more ? { onCancelButton: fold, onCancelActionDescription: "Weniger" } : inner ? { onCancelButton: open && inner.list.length > 1 ? () => turnTo() : leave, onCancelActionDescription: open && inner.list.length > 1 ? "Zuklappen" : "Zurück ins Regal" } : grip === "taken" ? { onCancelButton: back, onCancelActionDescription: "Zurückstecken" } : {})}
       {...({ navRef: nav } as any)}
     >
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
