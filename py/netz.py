@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+import beenden
 import fernbedienung
 
 APP = "com.brave.Browser"
@@ -98,7 +99,7 @@ def command(site: str, extra: list[str]) -> list[str]:
     adjust(os.path.join(profile, "Local State"), {"brave": {"widevine_opted_in": True, "p3a": {"enabled": False, "notice_acknowledged": True}}})
     adjust(os.path.join(profile, "Default/Preferences"), {"translate": {"enabled": False}, "browser": {"theme": {"color_scheme": 2, "color_scheme2": 2}}})
     return [
-        "flatpak", "run", "--user", f"--env=HEIMSPIEL_CONFIG={config}",
+        "flatpak", "run", f"--env=HEIMSPIEL_CONFIG={config}",
         "--command=sh", APP, "-c", 'XDG_CONFIG_HOME="$HEIMSPIEL_CONFIG" exec brave "$@"', "brave",
         f"--user-data-dir={profile}", "--ozone-platform=x11", "--kiosk", "--force-device-scale-factor=2", "--lang=de", "--accept-lang=de-DE,de",
         "--force-dark-mode", "--no-first-run", "--password-store=basic", "--autoplay-policy=no-user-gesture-required",
@@ -109,7 +110,7 @@ def command(site: str, extra: list[str]) -> list[str]:
 
 def main() -> int:
     browser = subprocess.Popen(command(sys.argv[1], sys.argv[2:]))
-    signal.signal(signal.SIGTERM, lambda *_: browser.terminate())
+    signal.signal(signal.SIGTERM, lambda *_: beenden.send(beenden.inside(browser.pid), signal.SIGTERM))
     try:
         fernbedienung.run(lambda: browser.poll() is None)
     except OSError as error:
