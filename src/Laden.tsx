@@ -9,6 +9,7 @@ import { mediaBase } from "./konsolen";
 import { BRANDS, type Brand, brandOf } from "./marken";
 import { started } from "./start";
 import { ROM_LAUNCHER, launched } from "./steam";
+import { watchStarts } from "./vorhang";
 
 type El = ReactElement<any>;
 type Kind = "modul" | "gameboy" | "halle" | "disc" | "pc" | "video" | "tv";
@@ -386,6 +387,20 @@ function Laden() {
         <div className="hsl-lines" />
         <div className="hsl-glass" />
       </div>
+    </div>
+  );
+}
+
+/** Liegt über allem, wo Steam selbst kein Ladebild zeigt. */
+export function Vorhang() {
+  const [on, setOn] = useState(false);
+  useEffect(() => watchStarts(setOn), []);
+  if (!on) return null;
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 9999 }}>
+      <Fallback fallback={null}>
+        <Laden />
+      </Fallback>
     </div>
   );
 }
