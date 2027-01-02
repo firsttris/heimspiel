@@ -300,7 +300,7 @@ export const getApp = (appid: number): App | undefined => {
 };
 
 /** Was wir zuletzt gestartet haben, fürs Ladebild. */
-export const launched: { app?: App } = {};
+export const launched: { app?: App; tell?: (a: App) => void } = {};
 /** Startet, setzt fort oder installiert, je nachdem was gerade geht. */
 export function play(a: App) {
   if (a.own) return a.own.play();
@@ -311,6 +311,7 @@ export function play(a: App) {
       const letGo = stayHere(a.appid);
       if (a.display_name !== ROM_LAUNCHER && !isLauncher(a)) answerFor(a, letGo);
       launched.app = a;
+      launched.tell?.(a);
       SteamClient.Apps.RunGame(a.gameid ?? String(a.appid), "", -1, LAUNCH_FROM_LIBRARY);
     }
   } catch (e) {
