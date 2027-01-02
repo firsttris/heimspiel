@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "group:allNonMajor"],
+  "extends": ["github>firsttris/workflows//renovate/default.json5"],
   "packageRules": [
     {
       "description": "React kommt zur Laufzeit von Steam; die Fassung hier muss zu dessen passen",
