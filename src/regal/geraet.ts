@@ -72,7 +72,9 @@ function projector(map: T.Texture, { seen, eye }: View, lit: { value: number }, 
   return new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { map: { value: map }, seen: { value: to }, eye: { value: from }, lit }, toneMapped: false });
 }
 
-export interface Shot { still: T.ShaderMaterial; flap?: T.ShaderMaterial; /** Wie weit die Klappe offen ist. */ open: (k: number) => void; dispose: () => void }
+export interface Shot { still: T.ShaderMaterial; flap?: T.ShaderMaterial;
+  /** Wie weit die Klappe offen ist. */
+  open: (k: number) => void; dispose: () => void }
 /** Das Foto einer Konsole aus tools/regal/konsolenfoto.py für ihr Modell aus der Vitrine. */
 export async function loadShot(view: Window & typeof globalThis, base: string, name: string, lit: { value: number }, scale: number, hatch?: { pivot: Three; turn: number; slide: number }): Promise<Shot> {
   const url = `${base}/foto-${name}`;

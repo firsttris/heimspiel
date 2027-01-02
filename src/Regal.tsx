@@ -25,9 +25,15 @@ const FADE_MS = 180;
 const SPIN_MS = 800;
 
 /** Was in einer Hülle steckt, mit einem Bild für die Rückwand. */
-export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[]; /** Womit es anfängt, etwa die Staffel, in der man steckt. */ at?: number; /** Angaben, die nachkommen; danach wird neu gezeichnet. */ loading?: Promise<unknown> }
+export interface Inside { backdrop: string[]; music?: () => Promise<string>; list: Inner[];
+  /** Womit es anfängt, etwa die Staffel, in der man steckt. */
+  at?: number;
+  /** Angaben, die nachkommen; danach wird neu gezeichnet. */
+  loading?: Promise<unknown> }
 /** `starts`: Danach läuft etwas, die Scheibe dreht sich schon einmal. `look` zeigt Trailer oder Bild groß, `opens` die übrigen Knöpfe. */
-export interface Knopf { label: string; /** Steht statt des Textes da, wenn es eng wird. */ icon?: IconType; starts?: boolean; run?: () => Promise<unknown> | void; look?: number; opens?: boolean }
+export interface Knopf { label: string;
+  /** Steht statt des Textes da, wenn es eng wird. */
+  icon?: IconType; starts?: boolean; run?: () => Promise<unknown> | void; look?: number; opens?: boolean }
 /** Was neben der aufgeklappten Hülle steht: über eine Folge, einen Film oder ein Spiel. `screen`: was A auf dem Bild tut; `more` steckt hinter „Mehr“. */
 export interface About { title: string; episode: string; seen?: boolean; toggleSeen?: () => void; status: string; text: string; pictures: string[]; ratings: Rating[]; info?: Info; media?: Media[]; screen?: Knopf; buttons: Knopf[]; more?: Knopf[] }
 /** Eine Hülle zum Aufklappen: eine Staffel, ein Film oder ein Spiel. Links wird gelesen: Ohne Folgen steht `text` im Heft oder mit `shots` auf der Rückseite der Schachtel, ohne Text ein großes Bild; darunter `facts`. */
@@ -87,7 +93,9 @@ export function release(from: (held: Held | undefined) => void, host: Element, c
 }
 
 /** Wo man zuletzt in eine Serie hineingesehen hat; bleibt erhalten, wenn man von ihrer Seite zurückkommt. */
-const place: { appid?: number; at: number; /** Gewählte Folge, wenn die Hülle aufgeklappt ist. */ episode?: number } = { at: 0 };
+const place: { appid?: number; at: number;
+  /** Gewählte Folge, wenn die Hülle aufgeklappt ist. */
+  episode?: number } = { at: 0 };
 
 /** Man ist durch die Vitrine in das Regal einer Konsole gefahren, `moving` bis die neue Seite steht. */
 export const way = { inside: false, moving: false };

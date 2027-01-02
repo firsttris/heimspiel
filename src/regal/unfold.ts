@@ -11,7 +11,11 @@ import type { Item, Page } from "./types";
 const WIDE_OPEN = Math.PI - 0.2;
 
 type Pair = [Picture, Picture];
-export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair; /** Nur wo eine Spielkarte steckt. */ card?: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
+export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair;
+  /** Nur wo eine Spielkarte steckt. */
+  card?: Pair;
+  /** Schon fertig umgerechnet. */
+  glare: HTMLCanvasElement }
 export interface Kit {
   plane: T.PlaneGeometry;
   context: (w: number, h: number) => Ctx;

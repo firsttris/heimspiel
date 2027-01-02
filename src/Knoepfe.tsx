@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef } from "react";
 import { FOCUSED } from "./common";
 import type { Knopf } from "./Regal";
 
-interface Props { row: Knopf[]; chosen?: number; /** Der erste ist der wichtigste und behält immer seinen Text. */ main: boolean; playing: boolean; onPick: (b: Knopf) => void }
+interface Props { row: Knopf[]; chosen?: number;
+  /** Der erste ist der wichtigste und behält immer seinen Text. */
+  main: boolean; playing: boolean; onPick: (b: Knopf) => void }
 
 /** Die Knöpfe neben der offenen Hülle, immer in einer Reihe: Wird es eng, zeigen alle außer dem ersten nur ihr Symbol. */
 export function Knoepfe({ row, chosen, main, playing, onPick }: Props) {

@@ -76,7 +76,9 @@ const SLOTS: Record<string, Slot> = {
 };
 
 export interface Device { group: T.Group; ready: Promise<Three>; lit: (k: number) => void; open?: (k: number) => void; dispose: () => void }
-export interface Dock { /** `t`: Sekunden seit dem Start. */ step: (t: number) => void; /** Bis alles steht, in Sekunden. */ long: number; dispose: () => void }
+export interface Dock { /** `t`: Sekunden seit dem Start. */ step: (t: number) => void;
+  /** Bis alles steht, in Sekunden. */
+  long: number; dispose: () => void }
 
 /** `middle`: wo die Konsole steht, `room`: wie breit es dort ist; `mediaOf` wird aus seiner jetzigen Lage geholt. */
 export function createDock(root: T.Group, player: string, device: Device, mediaOf: () => Media | undefined, tall: number, middle: number, room: number, spark: T.Texture, shadow: T.Texture): Dock {

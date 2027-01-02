@@ -151,7 +151,9 @@ interface Props {
 }
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
-export interface Media { kind: "video" | "trailer" | "shot"; url: string; thumb: string; /** Die echte Rückseite der Verpackung. */ back?: boolean }
+export interface Media { kind: "video" | "trailer" | "shot"; url: string; thumb: string;
+  /** Die echte Rückseite der Verpackung. */
+  back?: boolean }
 /** Erst die Trailer, dann die Bilder. */
 export const mediaOf = (info: Info): Media[] => [
   ...info.trailers.map((t): Media => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })),

@@ -12,16 +12,34 @@ export const STAGE_MIDDLE = 1.17;
 /** Luft zwischen zwei Covern. */
 const AIR = 0.14;
 
-export interface Box { group: T.Group; tall: number; depth: number; /** Breite des Rückens. */ wide: number; /** Aufgeklappt mit allem, was daneben liegt. */ across: number; /** Eine Pappschachtel. */ card?: boolean; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
-interface Seat { box: Box; /** Wie weit sie aus der Reihe heraus ist. */ p: number; vp: number; q: number; vq: number; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; x: number; vx: number; z: number; vz: number; turn: number; vturn: number; tilt: number; vtilt: number; lift: number; vlift: number; glow: number; vglow: number }
+export interface Box { group: T.Group; tall: number; depth: number;
+  /** Breite des Rückens. */
+  wide: number;
+  /** Aufgeklappt mit allem, was daneben liegt. */
+  across: number;
+  /** Eine Pappschachtel. */
+  card?: boolean; unfold: () => Unfolded; lit: (k: number) => void; dispose: () => void }
+interface Seat { box: Box;
+  /** Wie weit sie aus der Reihe heraus ist. */
+  p: number; vp: number; q: number; vq: number; shade: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>; x: number; vx: number; z: number; vz: number; turn: number; vturn: number; tilt: number; vtilt: number; lift: number; vlift: number; glow: number; vglow: number }
 /** Aufgeklappt kommt die Hülle so nah, dass das Heft vom Sofa aus zu lesen ist. */
 export const NEAR = 1.45;
 const LEAN = -0.07;
 /** So schnell dreht sich die Scheibe höchstens. */
 const SPEED = 9;
 /** Danach bewegt sich beim Einlegen nichts mehr. */
-interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; wait: number; z: number; turning: number; playing: boolean; /** Seit wann es startet; danach läuft es zurück. */ docking: number }
-export interface Stage { step: (selected: number, dt: number) => boolean; /** `wait`: erst nach so vielen Sekunden. */ unfold: (i: number, x: number, z: number, page?: Page, wait?: number) => void; /** 0 zu, 1 offen. */ open: () => number; refresh: () => void; /** Die Hüllen kommen angeflogen, statt schon dazustehen. */ arrive: () => void; /** 1: Alle sind in der Luft und werfen keinen Schatten auf das Brett. */ aloft: (k: number) => void; dispose: () => void; boxes: Box[] }
+interface Opened { i: number; x: number; model: Unfolded; p: number; vp: number; wanted: boolean; wait: number; z: number; turning: number; playing: boolean;
+  /** Seit wann es startet; danach läuft es zurück. */
+  docking: number }
+export interface Stage { step: (selected: number, dt: number) => boolean;
+  /** `wait`: erst nach so vielen Sekunden. */
+  unfold: (i: number, x: number, z: number, page?: Page, wait?: number) => void;
+  /** 0 zu, 1 offen. */
+  open: () => number; refresh: () => void;
+  /** Die Hüllen kommen angeflogen, statt schon dazustehen. */
+  arrive: () => void;
+  /** 1: Alle sind in der Luft und werfen keinen Schatten auf das Brett. */
+  aloft: (k: number) => void; dispose: () => void; boxes: Box[] }
 
 type Spring = <K extends string, V extends string>(o: Record<K | V, number>, at: K, speed: V, to: number, time: number, dt: number) => void;
 
