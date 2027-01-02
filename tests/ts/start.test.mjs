@@ -37,3 +37,12 @@ test("nach einem Fehlschlag geht der nächste Versuch", async () => {
   assert.equal(await startJob("film", "film:1", "Film", gleich(1)), true);
   assert.equal(gestartet.length, 1);
 });
+
+test("der gleichnamige Eintrag eines anderen Geräts zählt nicht, hier entsteht ein eigener", async () => {
+  const fremd = { appid: 9, display_name: "Konsolenspiel", app_type: SHORTCUT, per_client_data: [{ clientid: "859126", client_name: "box" }] };
+  const eigen = { appid: 11, display_name: "Konsolenspiel", app_type: SHORTCUT, installed: true, per_client_data: [{ clientid: "0" }] };
+  globalThis.appStore = { allApps: [fremd], GetAppOverviewByAppID: (id) => (id === 11 ? eigen : fremd) };
+  Object.assign(globalThis.SteamClient.Apps, { AddShortcut: async () => 11, SetShortcutName() {} });
+  assert.equal(await startJob("tv", "tv:1", "Sender", gleich(1)), true);
+  assert.deepEqual(gestartet.map(String), ["11"]);
+});

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaGamepad, FaYoutube } from "react-icons/fa";
 import { SiNetflix } from "react-icons/si";
 
-import { openApp } from "./apps";
+import { openApp, useApps } from "./apps";
 
 import { Bar, bar } from "./Bar";
 import { Browse, SHELVED, step, useLayout } from "./Browse";
@@ -85,6 +85,7 @@ export function Home() {
   const [shape, toggleShape] = useLayout("konsolen", SHAPES);
   const { entries, waiting: readingLaufzeit } = useLaufzeit();
   const { version, error, ready, waiting: readingConsoles } = useKonsolen();
+  useApps();
   const films = useFilme();
   const tv = useTv();
   const mediathek = useMediathek();

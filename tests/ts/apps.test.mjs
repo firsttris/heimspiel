@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+
+import { dienst } from "./umgebung.mjs";
+
+const SHORTCUT = 1073741824;
+const uhr = globalThis.setTimeout;
+// Die Wartezeiten des Plugins laufen hier tausendmal schneller.
+globalThis.setTimeout = (f, ms, ...rest) => uhr(f, ms / 1000, ...rest);
+
+test("YouTube auf einem anderen Gerät ersetzt den eigenen Eintrag nicht", async () => {
+  const angelegt = [];
+  dienst.apps = () => ["YouTube", "Netflix"].map((name) => ({ name, exe: "/usr/bin/python3", options: name }));
+  globalThis.controllerConfiguratorStore = { m_controllerList: [] };
+  globalThis.SteamUIStore = { RunningApps: [] };
+  globalThis.appStore = {
+    allApps: [
+      { appid: 1, app_type: SHORTCUT, display_name: "YouTube", per_client_data: [{ clientid: "859126" }] },
+      { appid: 2, app_type: SHORTCUT, display_name: "Netflix", per_client_data: [{ clientid: "0" }] },
+    ],
+  };
+  globalThis.SteamClient = {
+    Apps: { AddShortcut: async (name) => (angelegt.push(name), 3), SetShortcutExe() {}, SetShortcutName() {}, SetShortcutLaunchOptions() {}, SetAppResolutionOverride() {} },
+  };
+  const { startApps, stopApps } = await import("../../src/apps.ts");
+  after(stopApps);
+  startApps();
+  await new Promise((r) => uhr(r, 60));
+  assert.deepEqual(angelegt, ["YouTube"]);
+});

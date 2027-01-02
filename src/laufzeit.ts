@@ -3,6 +3,7 @@ import { callable, toaster } from "@decky/api";
 import { Navigation, Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 
+import { ownShortcuts } from "./eintraege";
 import { learnPrints } from "./noten";
 
 declare const SteamClient: any;
@@ -57,7 +58,6 @@ export const SOURCE_NAMES: Record<Source, string> = { local: "Laufzeit", epic: "
 
 /** Steams Nummern für die Bildarten eines Eintrags. */
 const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2, wide: 3 };
-const SHORTCUT = 1073741824;
 const START_DELAY_MS = 6000;
 const REFRESH_MS = 60000;
 const POLL_MS = 1500;
@@ -108,7 +108,7 @@ function details(appid: number): Promise<any> {
 /** Findet vorhandene Einträge an ihrem Startbefehl wieder, auch solche, die Laufzeit selbst angelegt hat. Zurück kommen die Namen derer, zu denen Steam noch nichts sagt. */
 async function scanShortcuts(): Promise<Set<string>> {
   const silent = new Set<string>();
-  const all = [...appStore.allApps].filter((a: any) => a.app_type === SHORTCUT).map((a: any) => a.appid as number);
+  const all = ownShortcuts().map((a) => a.appid as number);
   for (const [id, appid] of appids) if (!all.includes(appid)) appids.delete(id);
   for (const appid of all) {
     if (known.has(appid)) continue;
@@ -148,7 +148,7 @@ async function syncShortcuts() {
   const silent = await scanShortcuts();
   const ready = entries.filter((e) => e.gameId);
   const created = new Set(await api.getCreated());
-  const laufzeit = [...appStore.allApps].find((a: any) => a.app_type === SHORTCUT && /^laufzeit$/i.test(a.display_name));
+  const laufzeit = ownShortcuts().find((a) => /^laufzeit$/i.test(a.display_name));
   const own = laufzeit && (await details(laufzeit.appid));
   const path = await api.launcher();
   const exe: string = own?.strShortcutExe || `"${path}"`;
