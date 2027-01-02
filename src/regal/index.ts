@@ -13,6 +13,7 @@ import { BOARD, CLEAR, COLUMNS, FOV, FRAME, FRONT, GAP, LIT_HEIGHT, PEEK, PITCH,
 import { NEAR, STAGE_MIDDLE, STAGE_VIEW, type Box, type Stage, createStage, poster } from "./stage";
 import { insideOf, unfold } from "./unfold";
 import type { Exhibit, Item, Options, Page, Regal, Setup } from "./types";
+import { type Deal, WALL_OF_BOX, dealt, seasonAt, sleeveAt } from "./schuber";
 import { besideOf, unpack, unpacked } from "./unpack";
 import { CABINET_VIEW, type Cabinet, createCabinet, emptyView } from "./vitrine";
 
@@ -1600,9 +1601,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     zoom?: number;
   }
   let flight: Flight | undefined;
-  /** Der Schuber zeigt seine Öffnung, dann gleitet jede Staffel heraus und geht an ihren Platz; zurück etwas schneller. */
-  const [SHOW_S, OUT_FROM, SLIDE_S, PLACE_S, BACK_SPEED] = [0.45, 0.36, 0.48, 0.48, 1.35];
-  const WALL_OF_BOX = 0.014;
+  /** In den Schuber zurück geht es etwas schneller. */
+  const BACK_SPEED = 1.35;
   /** Zurück ins Regal, sobald die Hülle zu ist. */
   let returning = false;
   /** Lage des Schubers im Fach; dorthin kehren die Staffeln zurück. */
@@ -1662,6 +1662,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function finish() {
     if (!flight) return;
     stage?.aloft(0);
+    stage?.tuck(false);
     const { groups, sleeve } = flight;
     flight = undefined;
     // Was inzwischen weggelegt wurde, hängt nirgends mehr.
@@ -1713,7 +1714,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const sleeve = next[at].label ? group : undefined;
     home = { ...outOf(hand), sleeve };
     start({ kind: "in", ...home, grow: sleeve ? 1 : tall / next[at].case.height, groups: stage!.boxes.map((b) => b.group) }, photo);
-    stage!.arrive();
+    stage!.arrive(!!sleeve);
     wake();
   }
   /** Ob hinter dem Fach schon dieses Regal wartet. */
@@ -1822,55 +1823,36 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       shell.visible = true;
     };
   }
-  /** So lange dauert es, bis alle Staffeln aus dem Schuber an ihrem Platz sind. */
-  const dealt = (n: number) => OUT_FROM + gapOf(n) * (n - 1) + SLIDE_S + PLACE_S;
-  const gapOf = (n: number) => Math.min(0.12, 0.6 / Math.max(1, n - 1));
-  const SHOWN = new T.Quaternion().setFromEuler(new T.Euler(0.02, -Math.PI / 2 - 0.62, 0));
-  const [boxAt, boxTurn, slot, axis] = [new T.Vector3(), new T.Quaternion(), new T.Vector3(), new T.Vector3()];
-  /**
-   * Der Schuber dreht seine offene Seite her, eine Staffel nach der anderen gleitet heraus und dann an ihren Platz;
-   * danach geht der leere Schuber nach links. `t` läuft zurück, wenn sie wieder hineinkommen.
-   */
+  /** Biegt die Staffeln und ihren Schuber auf ihren Weg; `t` läuft zurück, wenn sie wieder hineinkommen. */
   function deal(f: Flight, t: number) {
     const o = f.sleeve!;
-    const n = f.groups.length;
-    const show = smoother(0, SHOW_S, t);
-    const gone = dealt(n) - PLACE_S;
-    const away = smooth(gone - 0.1, gone + 0.5, t);
-    boxAt.copy(f.pos).lerp(slot.set(-0.95, STAGE_MIDDLE, Math.max(0.7, f.pos.z - 0.2)), show);
-    boxTurn.copy(f.quat).slerp(SHOWN, show);
-    o.position.copy(boxAt);
-    o.position.x -= away * away * (width * 0.6 + 2.4);
-    o.quaternion.copy(boxTurn);
-    o.visible = away < 0.999;
-    const { width: w, depth: d } = parked!.items[parked!.selected].case;
-    const thick = (w - 2 * WALL_OF_BOX) / n;
-    axis.set(0, 0, -1).applyQuaternion(boxTurn);
+    const { case: size, tall } = parked!.items[parked!.selected];
+    const d: Deal = {
+      from: f,
+      show: new T.Vector3(-0.95, STAGE_MIDDLE, Math.max(0.7, f.pos.z - 0.2)),
+      size: { wide: size.width, tall, depth: size.depth },
+      away: width * 0.6 + 2.4,
+      seasons: stage!.boxes,
+      places: stage!.places(),
+    };
+    const box = sleeveAt(d, t);
+    o.position.copy(box.pos);
+    o.quaternion.copy(box.quat);
+    o.visible = !box.gone;
     f.groups.forEach((g, i) => {
-      // Vorn im Schuber steckt die letzte: Sie kommt zuerst und geht am weitesten nach rechts, so kreuzt sich nichts.
-      const rank = n - 1 - i;
-      const from = OUT_FROM + rank * gapOf(n);
-      const out = smoother(from, from + SLIDE_S, t);
-      const placed = smoother(from + SLIDE_S * 0.8, from + SLIDE_S + PLACE_S, t);
-      slot
-        .set(w / 2 - WALL_OF_BOX - thick * (rank + 0.5), 0, 0)
-        .applyQuaternion(boxTurn)
-        .add(boxAt)
-        .addScaledVector(axis, out * d * 1.1);
-      g.position.lerp(slot, 1 - placed);
-      g.quaternion.slerp(boxTurn, 1 - placed);
-      // Im Schuber sind sie so dünn, dass alle hineinpassen.
-      const box = stage!.boxes[i];
-      const free = smooth(0.35, 1, out);
-      const fit = (is: number, room: number) => 1 + (Math.min(1, room / is) - 1) * (1 - free);
-      g.scale.set(fit(box.wide, thick * 0.96), fit(box.tall, parked!.items[parked!.selected].tall - 3 * WALL_OF_BOX), fit(box.depth, d - 3 * WALL_OF_BOX));
-      g.visible = t > SHOW_S * 0.3;
+      const { pos, quat, scale, own, seen } = seasonAt(d, i, t);
+      g.position.lerp(pos, 1 - own);
+      g.quaternion.slerp(quat, 1 - own);
+      g.scale.copy(scale);
+      g.visible = seen;
     });
   }
   /** Läuft nach dem Aufstellen und biegt die fliegenden Hüllen von ihrem Platz weg. */
   function stepFlight(dt: number): boolean {
     if (returning && stage && !flight && stage.open() < 0.04) {
+      // Erst stellt sich die herausgezogene wieder in die Reihe.
       if (!home?.sleeve) land();
+      else if (!stage.tuck(true)) return true;
       else start({ kind: "gather", ...home, grow: 1, groups: stage.boxes.map((b) => b.group) });
     }
     const f = flight;
@@ -1880,16 +1862,16 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (f.zoom) veil.material.uniforms.zoom.value = f.zoom ** (f.t / 0.5);
     if (f.kind === "gather") {
       stage?.aloft(smooth(0, 0.25, f.t));
-      const left = dealt(f.groups.length) - f.t * BACK_SPEED;
+      const left = dealt(f.groups.length, stage!.places().spines) - f.t * BACK_SPEED;
       deal(f, Math.max(0, left));
       if (left <= 0) land();
       return true;
     }
     if (f.sleeve) {
-      const long = dealt(f.groups.length);
+      const long = dealt(f.groups.length, stage!.places().spines);
       stage?.aloft(1 - smooth(long - 0.35, long, f.t));
       deal(f, f.t);
-      if (f.t >= long + 0.25) finish();
+      if (f.t >= long) finish();
       return true;
     }
     stage?.aloft(1 - smooth(0.25, FLIGHT_S, f.t));
@@ -2087,7 +2069,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const near = Math.min(NEAR, (STAGE_VIEW - (across + LEAST) / camera.aspect) / SLOPE);
       const wide = (STAGE_VIEW - near * SLOPE) * camera.aspect;
       const left = Math.max(card ? 0.34 : 0.16, (wide - across - SIDE) / 2);
-      stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? dealt(stage.boxes.length) - 0.3 : 0.1) : 0);
+      stage.unfold(selected, left + across - depth / 2 - wide / 2, near, page, flight ? (flight.sleeve ? dealt(stage.boxes.length, stage.places().spines) - 0.3 : 0.1) : 0);
       const px = canvas.clientWidth / wide;
       onHeld(page ? { id: selected, left: left * px, right: (left + across) * px } : { id: selected, left: 0, right: 0 });
       wake();

@@ -75,7 +75,11 @@ export interface Stage {
   open: () => number;
   refresh: () => void;
   /** Die Hüllen kommen angeflogen, statt schon dazustehen. */
-  arrive: () => void;
+  arrive: (tucked: boolean) => void;
+  /** Hält auch die gewählte in der Reihe, solange alle aus dem Schuber kommen oder hineingehen; `true`, sobald sie dort steht. */
+  tuck: (on: boolean) => boolean;
+  /** Die Plätze in der Reihe, ohne die herausgezogene. */
+  places: () => { spines: boolean; at: { x: number; z: number }[] };
   /** 1: Alle sind in der Luft und werfen keinen Schatten auf das Brett. */
   aloft: (k: number) => void;
   dispose: () => void;
@@ -149,6 +153,8 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
     const edge = edgeOf(box, !d);
     return { x: clamp(places[i] - long / 2, -edge, edge), z: d ? -0.42 - 0.1 * Math.min(Math.abs(d), 8) : FRONT_Z, turn: d ? Math.sign(d) * -0.1 : 0.07 };
   };
+  // let: ob gerade alle in der Reihe bleiben, wechselt mit jedem Flug
+  let tucked = false;
   /** So lange bewegen sich die Hüllen noch einzeln, nach dem Zuklappen etwa. */
   let loose = 0;
   const seats = boxes.map((box, i): Seat => {
@@ -176,8 +182,15 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
     boxes,
     open: () => opened?.p ?? 0,
     refresh: () => opened?.model.refresh(),
-    arrive: () => {
+    places: () => ({ spines: crowded, at: boxes.map((_, i) => poseOf(i, start, 0)) }),
+    tuck: (on) => {
+      tucked = on;
+      return !crowded || seats.every((s) => s.p < 0.05);
+    },
+    arrive: (held) => {
       loose = 1;
+      tucked = held;
+      if (held && crowded) for (const s of seats) s.p = s.q = 0;
       seats.forEach((s, i) => Object.assign(s, { ...poseOf(i, start, s.p), glow: 1 }));
     },
     aloft: (k) => void (air = k),
@@ -223,9 +236,10 @@ export function createStage(root: T.Group, boxes: Box[], width: number, plane: T
         const d = i - selected;
         if (crowded) {
           const free = !seats.some((o) => o !== s && o.p > CLEAR);
-          spring(s, "q", "vq", d ? 0 : free ? 1 : PEEK, d ? 0.15 : 0.22, dt);
-          spring(s, "p", "vp", s.q, d ? 0.15 : 0.22, dt);
-          if (Math.abs(s.p - (d ? 0 : 1)) > 0.0008 || Math.abs(s.vp) > 0.002) busy = true;
+          const back = d || tucked;
+          spring(s, "q", "vq", back ? 0 : free ? 1 : PEEK, back ? 0.15 : 0.22, dt);
+          spring(s, "p", "vp", s.q, back ? 0.15 : 0.22, dt);
+          if (Math.abs(s.p - (back ? 0 : 1)) > 0.0008 || Math.abs(s.vp) > 0.002) busy = true;
         }
         const { x, z, turn } = poseOf(i, selected, clamp(s.p, 0, 1));
         const near = crowded ? smooth(0.2, 1, s.p) : d ? 0 : 1;
