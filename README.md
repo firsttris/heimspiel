@@ -1,87 +1,267 @@
-# Heimspiel
+<div align="center">
 
-Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu eine eigene Spieleseite.
+<h1>Heimspiel</h1>
 
-- `npm install && npm run build` baut nach `dist/`
-- `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
-- `python3 -m unittest discover -s tests` prüft den Hintergrunddienst, `npm test` die Logik der Oberfläche, beides ohne Gerät und ohne Netz
-- `tools/fernseher.sh aus` schaltet den Fernseher aus und lässt das Gerät an, damit man in Ruhe weiterentwickeln kann; `an` macht beides rückgängig, `normal` nur die Einstellung, `stand` zeigt sie.
-  Ohne das schläft das Gerät mit dem Fernseher ein. Es ist der HDMI-CEC-Schalter aus Steams Einstellungen; die Fernbedienung geht weiter
-- Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
-- Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Radio, Mediathek), darunter die Auswahl daraus
-- Start zeigt unter „Zuletzt gespielt“ die letzten 30 Spiele von PC und Konsolen gemeinsam, daneben „Weiterschauen“ für angefangene Filme und
-  Serien. Auch Favoriten mischt alle Spiele
-- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam (ohne einen Steam-Eintrag für Laufzeit nur Store-Spiele und solche auf einem Server)
-- Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
-  Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
-- Kennt weder Steam noch der Store ein Spiel, kommen Beschreibung, Bilder und Trailer von derselben Fassung in ES-DE, falls es dort eine gibt
-- Eigene Vorbereitung vor jedem Konsolenspiel: ausführbare Datei `~/.config/heimspiel/vor-dem-start`
-- Filme und Serien aus [Namarr](https://github.com/firsttris/namarr) stehen im gleichnamigen Reiter, sobald unter Decky → Heimspiel dessen
-  Adresse und ein API-Schlüssel eingetragen sind. Gespielt wird die Datei selbst, ohne Umwandeln, mit
-  [mpv](https://flathub.org/apps/io.mpv.Mpv) (`flatpak install --user flathub io.mpv.Mpv`). Wie weit etwas gesehen ist,
-  merkt sich Namarr für alle Geräte (ab Namarr 0.8); X stellt „gesehen“ von Hand um. Trailer spielt derselbe Player von YouTube.
-  Hat Namarr Titelmusik, läuft sie leise auf der Seite (abschaltbar unter Decky → Heimspiel)
-- „Weiterschauen“ zeigt Angefangenes aus Namarr und Stremio zusammen. Wer sich unter Decky → Heimspiel bei Stremio anmeldet, findet dort
-  auch neue Folgen und die eigene Liste, dazu „Filme entdecken“ und „Serien entdecken“:
-  Neues bei allen Anbietern, je eine Reihe für die Listen der Addons (etwa Netflix, Apple TV+, Disney+) und Beliebtes. X zeigt die
-  ganze Reihe, nach Jahren, Beliebtheit oder von A bis Z.
-  Dieselbe Seite wie bei Namarr, dazu „Quellen“ (die beste ist vorgewählt, je Folge mit Y) und „Bibliothek“. Gespielt werden
-  nur direkte HTTP-Quellen der Addons, etwa über Real-Debrid. Der Schaustand geht auch an Stremio zurück. Trailer, Beschreibung,
-  Bewertungen und Titelmusik kommen von Namarr, falls eingerichtet, sonst von Stremio
-- Im Film (Steuerkreuz oder linker Stick): A Pause, ◀▶ 10 Sekunden, L2/R2 eine Minute, L1/R1 Kapitel, X Tonspur, Y Untertitel wählen, verschieben und fehlende suchen (über OpenSubtitles in Namarr), B beenden
-- Bei Serien aus Namarr und Stremio steht während Vorspann und Rückblick ein Knopf da: A überspringt sie, B räumt den Knopf weg. Im Abspann kommt die nächste Folge von allein, im selben Fenster und möglichst in derselben Fassung; B lässt den Abspann laufen.
-  Nach drei Folgen ohne Tastendruck geht es nur noch mit A weiter. Die Zeiten stehen in den Kapiteln der Datei oder kommen von Namarr, sonst von [IntroDB](https://introdb.app) und [TheIntroDB](https://theintrodb.org), die dafür IMDb-Nummer, Staffel und Folge erfahren
-- Untertitel gehen passend zum Ton von allein an: zu englischem Ton englische, zu deutschem nur für fremdsprachige Stellen. Fehlen englische, holt sie Namarr; bei Stremio kommen sie aus den Addons, die zur Fassung passenden zuerst. Was man selbst wählt oder ausschaltet, gilt auch beim Weiterschauen.
-- Solange etwas läuft, bleiben Bildschirmschoner und Ruhezustand aus; bei Pause gelten sie wieder
-- Raster oder Liste: Menütaste (☰). In der Liste stehen Trailer, Bewertungen und Beschreibung daneben
-- Spiele, Filme und Serien auch als **Regal**: ein Schrank in 3D mit einer Hülle für jeden Titel, bei Filmen und Serien je nach Qualität der Datei DVD, Blu-ray oder Ultra HD, bei Spielen je Store in einer eigenen Farbe, bei Konsolen in ihrer echten Form (Klapphülle, CD-Hülle, Pappschachtel mit Modul zum Auspacken); beim Start wandert es in seine Konsole, die Scheibe eines PC-Spiels in einen Rechner, die eines Films in den passenden Player (Deckel und Schubladen gehen dafür auf), auf dem Rücken Jahr,
-  Qualität und Bewertung. Die gewählte kommt heraus und dreht ihr Cover nach vorn; die Staffeln einer Serie stehen in einem eigenen Fach mit dem Cover nach vorn (bei vielen Staffeln mit dem Rücken), dahinter das Szenenbild. Filme und Spiele klappen gleich
-  in der Hand auf, ohne Schnitt. Rechts liegt die Scheibe (bei Switch, DS und Vita die Spielkarte), links steckt das Heft mit den Folgen oder der Beschreibung, daneben stehen Bewertungen, Trailer und Bilder
-  Material und Schriften: [regal/QUELLEN.md](regal/QUELLEN.md)
-- **Zuletzt gespielt** und **Weiterschauen** auch als **Brett**: dasselbe Regal aus der Nähe, an der Rückwand hängt ein Bild aus dem gewählten Titel, Hoch und Runter wechselt zwischen Weiterschauen, Neue Folgen und Meine Liste
-- Konsolen als Karussell, **Vitrine** (ein Schrank in 3D, jede Konsole als Modell, nach Hersteller sortiert, die gewählte steht im Strahler, mit A kommt sie nach vorn, mit nochmal A fährt die Kamera in ihr Spieleregal und mit B wieder heraus) oder Raster, ebenfalls über die Menütaste; Laufzeit und ES-DE selbst öffnen die Symbole neben den Reitern
-- Live-TV zeigt das Programm als Zeitleiste: die gewählte Zeile groß mit Bildern, Art der Sendung in Farbe, bei Filmen die IMDb-Note (über IMDb und
-  Cinemeta nachgeschlagen), Y springt auf 20:15. Im laufenden Sender stehen Sendung, Restzeit, was danach und was nebenan läuft; ▲▼ schaltet um, Y legt
-  das Programm über die untere Bildhälfte. Sender, die sich selbst als abgeschaltet melden, fehlen
-- Die Auswahl darunter trennt nach dem, was läuft: TV-Sender, Filme, Serien, Doku, Shows, Kinder, Musik, Sport, Nachrichten. Wohin ein Sender gehört,
-  sagen sein Name und sein Programm. Welche Senderpakete geladen werden, steht unter Decky → Heimspiel; Radio, Welt-News, Musik und Plex sind anfangs aus
-- **Radio** ist ein altes Röhrenradio im Regal: ◀ ▶ dreht den Zeiger über die Sender, ▲ ▼ drückt die Tasten (Favoriten, Pop, Rock, Dance, 80er, Schlager, Klassik, News, Kinder, Regional),
-  A schaltet ein und aus. Daneben steht, welches Lied läuft, sofern der Sender es mitschickt; das Cover dazu kommt von Deezer. Es spielt, solange man auf der Seite ist. ☰ zeigt Kacheln
-- **Fernbedienung des Fernsehers:** Über HDMI-CEC reichen Pfeile, Mitte und Zurück für alles; Play/Pause öffnet in den Menüs, was sonst auf X, Y und ☰ liegt. Unten stehen dann ihre Tasten, bis jemand
-  wieder einen Controller nimmt. In Spielen bleibt sie aus. Am Fernseher muss CEC an sein (bei Samsung „Anynet+“)
-- YouTube, Netflix und Prime Video öffnen die Symbole daneben, sobald [Brave](https://flathub.org/apps/com.brave.Browser) da ist
-  (`flatpak install --user flathub com.brave.Browser`). Die Seiten laufen bildschirmfüllend in einem eigenen Profil und sind für
-  Controller umgebaut: wandernder Rahmen, Bildschirmtastatur, Spulen mit ◀ ▶ und L2/R2, ▼ für die Steuerleiste, B zurück. YouTube
-  geht ohne Anmeldung. Beim allerersten Mal lädt Brave für Netflix und Prime ein paar Minuten lang das Widevine-Modul nach; danach
-  die App einmal neu öffnen. Prime liefert unter Linux nur SD
-- YouTube hat eine eigene Leiste: Suche, Start, Abos, Live, Nachrichten, Trends, Verlauf, Später ansehen, Playlists. L1/R1 wechselt,
-  X merkt ein Video für später. Rechts steht, wer schaut; dort wechselt man die Person oder meldet eine weitere an. Im Video gibt es
-  eine eigene Steuerleiste mit Zeitleiste, Untertiteln und „Als Nächstes“, B führt zurück zur Liste
-  Werbung, die im Video selbst steckt, wird übersprungen (Daten von [SponsorBlock](https://sponsor.ajay.app)); gleich danach holt ◀
-  den Abschnitt zurück, in der Steuerleiste lässt es sich ausschalten. Welches Video läuft, erfährt der Dienst nicht
-- L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt die Auswahl unter den Reitern
-- Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
-- Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet. YouTube, Netflix und Prime Video zeigen ihr Logo, bis die Seite bedienbar ist
-- Das Menü der Steam-Taste (im Spiel und außerhalb), Ein/Aus, Rückfragen, Schnellmenü und Benachrichtigungen haben dasselbe Aussehen; passt nach einem Steam-Update etwas nicht mehr, erscheint Steams eigenes Menü
-- **Mehrere Geräte** halten sich über einen gemeinsamen Ordner gleich, etwa auf einem NAS. Dafür auf jedem Gerät `~/homebrew/settings/Heimspiel/abgleich.json`
-  mit `{"folder": "/pfad/zum/ordner"}` anlegen. Der Ordner muss schon da sein, ein Programm auf dem Server braucht es nicht:
-  - Favoriten, Merkliste, TV-Auswahl, zuletzt Gespieltes und wie weit eine Sendung der Mediathek gesehen ist. Die letzte Änderung gilt, auch wenn ein Gerät lange aus war
-  - Die Listen der Mediathek holt das Gerät, das zuerst merkt, dass sie zu alt sind; die anderen lesen sie fertig aus dem Ordner
-- **Updates und Sicherung** laufen nachts von allein, oder nach dem nächsten Einschalten, falls das Gerät aus war; nie während eines Spiels oder Films
-  und abschaltbar unter Decky → Heimspiel. Der Reihe nach:
-  - Sicherung: führt `~/.config/heimspiel/sicherung` aus, falls es die Datei gibt. Dort steht, wohin gesichert wird, etwa ein `rsync` auf ein NAS.
-    Von Heimspiel selbst gehören `~/homebrew/settings/Heimspiel` und die JSON-Dateien aus `~/homebrew/data/Heimspiel` dazu
-  - mpv, Brave, RetroArch, Azahar, PPSSPP und Dolphin als Flatpak des Benutzers. Startet eine neue Fassung nicht mehr, kommt die alte zurück
-    und die neue wird übersprungen (Dolphin lässt sich so nicht prüfen)
-  - RPCS3, Cemu und Lichii aktualisiert [Imageladen](https://github.com/firsttris/imageladen); hier wird nur geprüft und notfalls zurückgestellt
-  - Vergleich: führt `~/.config/heimspiel/vergleich` aus, falls es die Datei gibt. Sie prüft, ob das Gerät noch so eingerichtet ist wie gewünscht,
-    schreibt jede Abweichung in eine Zeile und endet dann mit 3. Geändert wird dabei nichts
-  - Heimspiel selbst aus den [Veröffentlichungen](https://github.com/firsttris/heimspiel/releases), sobald drei Minuten niemand eine Taste drückt.
-    Lädt danach Oberfläche, Hintergrunddienst oder Startseite nicht, kommt die alte Fassung zurück
+**Dein Wohnzimmer, eine Startseite.**
 
-  Gemeldet wird nur, was jemanden braucht. Protokoll: `journalctl --user -u heimspiel-pflege`
-- Neue Fassung veröffentlichen: `gh workflow run bump.yml -f bump=patch`
-- Abschalten: Schnellmenü → Decky → Heimspiel
+<img src="docs/bilder/start.png" alt="Startseite von Heimspiel mit den zuletzt gespielten Spielen und den Reitern Start, PC-Spiele, Konsolen, Filme, Live-TV, Radio und Mediathek" width="900">
 
-Der Umgang mit Steams internen Objekten ist angelehnt an
-[decky-ps5-dashboard](https://github.com/kromossomom-debug/decky-ps5-dashboard) (MIT, © 2026 kromossomo).
+Heimspiel ist ein Decky-Plugin, das im SteamOS Game Mode Steams Startseite ersetzt: PC-Spiele und Konsolen, Filme und
+Serien, Live-TV, Radio und Mediathek an einem Ort, bedient mit Controller oder der Fernbedienung des Fernsehers. Ohne
+News und Werbekacheln. Dazu ein Regal und eine Konsolen-Vitrine in 3D.
+
+![Status: Beta](https://img.shields.io/badge/Status-Beta-orange)
+[![CI](https://github.com/firsttris/heimspiel/actions/workflows/test.yml/badge.svg)](https://github.com/firsttris/heimspiel/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/firsttris/heimspiel?logo=github&label=release)](https://github.com/firsttris/heimspiel/releases/latest)
+[![SteamOS: Decky Plugin](https://img.shields.io/badge/SteamOS-Decky%20Plugin-1a9fff?logo=steamdeck&logoColor=white)](https://decky.xyz)
+[![Doku](https://img.shields.io/badge/Doku-firsttris.github.io%2Fheimspiel-ff6a1f?logo=astro&logoColor=white)](https://firsttris.github.io/heimspiel/)
+
+[Warum?](#warum-heimspiel) •
+[Funktionen](#funktionen) •
+[Schnellstart](#schnellstart) •
+[FAQ](#faq) •
+[Dokumentation](https://firsttris.github.io/heimspiel/) •
+[Entwicklung](#entwicklung)
+
+🖼️ **[Rundgang in Bildern](https://firsttris.github.io/heimspiel/)**: Regal, Vitrine, Programm und Mediathek, ohne Installation
+
+<sub>English: Heimspiel is a Decky Loader plugin that replaces the SteamOS Game Mode home screen with PC games, emulated consoles, films and series, live TV, radio and German public broadcaster media libraries, with a 3D shelf and console cabinet. The interface and the [documentation](https://firsttris.github.io/heimspiel/) are in German only.</sub>
+
+</div>
+
+**Agent richtet es ein:** Gib Claude Code oder einem anderen Coding-Agenten dieses Repository und SSH-Zugang zu deinem
+Gerät und sag: „Richte Heimspiel auf meinem Gerät ein, nach der [Installationsanleitung](https://firsttris.github.io/heimspiel/installation.html).“
+
+> [!WARNING]
+> **Beta:** Ein kleines Projekt, auf wenigen Geräten erprobt. Die Oberfläche gibt es nur auf Deutsch, sie setzt
+> [Decky Loader](https://decky.xyz) voraus und greift in Steams Oberfläche ein: Ein Steam-Update kann etwas brechen.
+> Abschalten geht jederzeit im Schnellmenü unter Decky → Heimspiel.
+
+## Warum Heimspiel?
+
+**Am Fernseher willst du spielen und schauen, nicht Neuigkeiten wegklicken.**
+
+Der Game Mode von SteamOS ist für Steam-Spiele gemacht. Wer an derselben Maschine auch Konsolenspiele, die eigenen Filme
+und das Fernsehen haben will, wechselt Programme und Oberflächen. Heimspiel bringt das auf eine Startseite, mit denselben
+Tasten überall.
+
+**Für wen?** Für alle, die ein Gerät mit SteamOS am Fernseher stehen haben, auf Deutsch unterwegs sind und nichts dagegen
+haben, ein junges Plugin auszuprobieren. Wer nur Steam-Spiele spielt, braucht es nicht.
+
+- **Eine Oberfläche für alles**: Spiele, Konsolen, Filme, Live-TV, Radio und Mediathek als Reiter
+- **Auch vom Sofa aus**: Controller oder die Fernbedienung des Fernsehers über HDMI-CEC
+- **Baut auf dem auf, was du hast**: ES-DE, Laufzeit, Namarr und mpv; nichts davon ist Pflicht
+- **Pflegt sich selbst**: nachts sichern, aktualisieren und prüfen, mit Rückweg, wenn eine neue Fassung nicht startet
+
+## Funktionen
+
+Kurz je Bereich; die Details stehen auf der verlinkten Seite der [Dokumentation](https://firsttris.github.io/heimspiel/).
+
+| Bereich | Was Heimspiel kann |
+|---|---|
+| 🎮 [Spiele](https://firsttris.github.io/heimspiel/spiele.html) | Zuletzt Gespieltes und Favoriten über PC und Konsolen; Steam, Epic, GOG und Amazon (über [Laufzeit](https://github.com/firsttris/laufzeit)); eigene Spieleseite mit ProtonDB |
+| 🕹️ [Konsolen](https://firsttris.github.io/heimspiel/spiele.html#konsolen) | Listen, Bilder und Emulatoren aus [ES-DE](https://es-de.org), nur gelesen; Karussell, Vitrine oder Raster; Favoriten und Spielzeit |
+| 📚 [Regal und Vitrine](https://firsttris.github.io/heimspiel/regal.html) | Jeder Titel als Hülle in 3D, aufklappbar, mit Start-Animation; Konsolen als Modelle |
+| 🎬 [Filme und Serien](https://firsttris.github.io/heimspiel/filme.html) | Aus [Namarr](https://github.com/firsttris/namarr) oder Stremio, Weiterschauen, Untertitel, Vorspann überspringen, nächste Folge |
+| 📺 [Live-TV](https://firsttris.github.io/heimspiel/live-tv.html) | Öffentliche IPTV-Pakete und eigene M3U/XMLTV, Programm als Zeitleiste, Favoriten |
+| 📻 [Radio](https://firsttris.github.io/heimspiel/live-tv.html#radio) | Ein Röhrenradio im Regal, Sender nach Stilrichtung, laufendes Lied |
+| 🗂️ [Mediathek](https://firsttris.github.io/heimspiel/mediathek.html) | ARD, ZDF, ARTE, ORF, SRF und mehr in Rubriken, Suche, Merkliste, Sehstand |
+| ▶️ [YouTube, Netflix, Prime](https://firsttris.github.io/heimspiel/streaming.html) | Seiten in Brave für Controller umgebaut; eingebettete Werbung per SponsorBlock überspringen |
+| 🎛️ [Bedienung](https://firsttris.github.io/heimspiel/bedienung.html) | Controller und TV-Fernbedienung, Tasten auf jeder Seite gleich |
+| 🔄 [Mehrere Geräte](https://firsttris.github.io/heimspiel/geraete.html) | Favoriten, Merkliste und Sehstand über einen gemeinsamen Ordner |
+| 🌙 [Updates und Sicherung](https://firsttris.github.io/heimspiel/updates.html) | Nächtliche Pflege mit eigenen Haken für Sicherung und Vergleich |
+
+Außerdem: [Suche](https://firsttris.github.io/heimspiel/spiele.html#suche) über Spiele, Konsolen und Filme bis in den
+Steam-Shop, Raster oder Liste mit Trailern und Bewertungen, Ladebilder wie früher, Menüs der Steam-Taste, Schnellmenü und
+Benachrichtigungen im selben Aussehen, [eigene Vorbereitung](https://firsttris.github.io/heimspiel/spiele.html#vor-dem-start)
+vor jedem Konsolenspiel.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/bilder/spiele-raster.png?raw=true"><img src="docs/bilder/spiele-raster.png" alt="Spiele als Raster mit Hochkant-Covern und Reitern darüber"></a><br><sub><b>Spiele</b>: als Raster</sub></td>
+    <td width="50%"><a href="docs/bilder/spiele-liste.png?raw=true"><img src="docs/bilder/spiele-liste.png" alt="Spiele als Liste mit Beschreibung, Bewertung und Trailer daneben"></a><br><sub><b>Spiele</b>: als Liste mit Bewertungen</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/spiel-detail.png?raw=true"><img src="docs/bilder/spiel-detail.png" alt="Seite eines Spiels mit großem Bild, Knopf zum Spielen und Beschreibung"></a><br><sub><b>Spieleseite</b></sub></td>
+    <td><a href="docs/bilder/suche.png?raw=true"><img src="docs/bilder/suche.png" alt="Suchergebnisse mit Treffern aus Spielen und Filmen"></a><br><sub><b>Suche</b>: über alles</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/regal.png?raw=true"><img src="docs/bilder/regal.png" alt="3D-Regal mit Hüllen, eine davon mit dem Cover nach vorn gezogen"></a><br><sub><b>Regal</b>: eine Hülle je Titel</sub></td>
+    <td><a href="docs/bilder/regal-huelle.png?raw=true"><img src="docs/bilder/regal-huelle.png" alt="Aufgeklappte Hülle mit Scheibe rechts und Heft links"></a><br><sub><b>Aufgeklappt</b>: Scheibe und Heft</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/vitrine.png?raw=true"><img src="docs/bilder/vitrine.png" alt="Vitrine mit Konsolenmodellen in Fächern, eine im Strahler"></a><br><sub><b>Vitrine</b>: jede Konsole als Modell</sub></td>
+    <td><a href="docs/bilder/konsole-karussell.png?raw=true"><img src="docs/bilder/konsole-karussell.png" alt="Konsolen als Karussell, die gewählte in der Mitte"></a><br><sub><b>Karussell</b> der Konsolen</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/konsole-spiel.png?raw=true"><img src="docs/bilder/konsole-spiel.png" alt="Seite eines Konsolenspiels mit Bild, Angaben und Favoriten-Knopf"></a><br><sub><b>Konsolenspiel</b></sub></td>
+    <td><a href="docs/bilder/filme.png?raw=true"><img src="docs/bilder/filme.png" alt="Filme und Serien mit den angefangenen Titeln"></a><br><sub><b>Filme und Serien</b></sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/film-detail.png?raw=true"><img src="docs/bilder/film-detail.png" alt="Seite eines Films mit Hintergrundbild, Abspielen und Beschreibung"></a><br><sub><b>Filmseite</b></sub></td>
+    <td><a href="docs/bilder/serie-regal.png?raw=true"><img src="docs/bilder/serie-regal.png" alt="Staffeln einer Serie im Regal mit den Folgen daneben"></a><br><sub><b>Serie</b> im Regal</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/live-tv.png?raw=true"><img src="docs/bilder/live-tv.png" alt="Live-TV mit Sendern als Kacheln und der Auswahl darunter"></a><br><sub><b>Live-TV</b></sub></td>
+    <td><a href="docs/bilder/programm.png?raw=true"><img src="docs/bilder/programm.png" alt="Programmzeitleiste mit der gewählten Sendung groß"></a><br><sub><b>Programm</b>: als Zeitleiste</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/bilder/radio.png?raw=true"><img src="docs/bilder/radio.png" alt="Altes Röhrenradio mit Skala, Tasten und laufendem Lied"></a><br><sub><b>Radio</b></sub></td>
+    <td><a href="docs/bilder/mediathek.png?raw=true"><img src="docs/bilder/mediathek.png" alt="Mediathek mit großer Bühne und Reihen darunter"></a><br><sub><b>Mediathek</b></sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><a href="docs/bilder/steam-menue.png?raw=true"><img src="docs/bilder/steam-menue.png" alt="Menü der Steam-Taste im Aussehen von Heimspiel, in Schwarz und Orange"></a><br><sub><b>Steam-Menü</b> im selben Aussehen</sub></td>
+  </tr>
+</table>
+
+<sub>Mit Beispieldaten.</sub>
+
+## Heimspiel und die Alternativen
+
+Stand Januar 2027, nach den jeweiligen READMEs. Mehrere davon ergänzen sich eher, als dass sie sich ersetzen.
+
+| | Was es ist | Im Vergleich |
+|---|---|---|
+| Steam, Game Mode | Die Startseite, die SteamOS mitbringt | Ohne Plugin, mit vielen Sprachen und ohne Risiko bei Updates; dafür keine Bereiche für Konsolen, Fernsehen und Mediathek |
+| [PS5 Dashboard](https://github.com/kromossomom-debug/decky-ps5-dashboard) | Decky-Plugin, das die Startseite im Stil der PS5 gestaltet, mit HowLongToBeat, in 14 Sprachen | Näher an Steams Spielen und mehrsprachig; Heimspiel setzt auf Konsolen und Fernsehen. Heimspiels Umgang mit Steam ist daran angelehnt |
+| [Steam ROM Manager](https://github.com/SteamGridDB/steam-rom-manager) · [EmuDeck](https://www.emudeck.com) | Konsolenspiele als Einträge in Steam holen beziehungsweise Emulatoren einrichten | Die Spiele stehen in Steams Bibliothek; Heimspiel liest stattdessen ES-DE und legt keine Einträge je Spiel an. EmuDeck kann ES-DE einrichten |
+| [Kodi](https://kodi.tv) | Freies Mediencenter für viele Systeme, in über 70 Sprachen | Das ausgereifte Mediencenter für Filme und Musik; kein Ersatz für die Startseite mit Spielen |
+
+## Schnellstart
+
+Du brauchst ein Gerät mit SteamOS im Game Mode. [Decky Loader](https://decky.xyz) installiert `einrichten.sh`, falls er
+fehlt; vorher einmal mit `passwd` ein Passwort für `sudo` vergeben.
+
+Such dir den Weg aus, der zu dir passt:
+
+- **Aus der Veröffentlichung**, ohne etwas zu bauen:
+
+  ```bash
+  curl -fLO https://github.com/firsttris/heimspiel/releases/latest/download/heimspiel.tar.gz
+  mkdir heimspiel && tar -xzf heimspiel.tar.gz -C heimspiel
+  sudo bash heimspiel/einrichten.sh
+  ```
+
+- **Aus dem Quelltext**, mit Git und Node.js:
+
+  ```bash
+  git clone https://github.com/firsttris/heimspiel && cd heimspiel
+  npm ci && npm run build && cp py/*.py dist/
+  ```
+
+  Den Ordner auf das Gerät kopieren und dort `sudo bash einrichten.sh` ausführen.
+- **Von einem Agenten:** siehe oben.
+
+Danach das Gerät neu starten. Filme, Konsolen, YouTube und Co. erscheinen, sobald die jeweiligen Programme da sind:
+[was wofür gebraucht wird](https://firsttris.github.io/heimspiel/installation.html#was-du-brauchst).
+
+> [!IMPORTANT]
+> Die nächtliche Pflege ist anfangs an: Sie installiert neue Veröffentlichungen von Heimspiel und Updates für mpv, Brave und
+> Emulatoren selbst. Abschalten kannst du sie unter Decky → Heimspiel. Gesichert wird erst, wenn du den Haken
+> [`sicherung`](https://firsttris.github.io/heimspiel/updates.html#sicherung) anlegst.
+
+## FAQ
+
+<details>
+<summary><b>Was kostet Heimspiel?</b></summary>
+
+Nichts. Der Code ist öffentlich.
+</details>
+
+<details>
+<summary><b>Brauche ich Namarr, ES-DE oder Laufzeit?</b></summary>
+
+Nein. Pflicht sind nur SteamOS und Decky Loader. Ohne Namarr und Stremio fehlt der Reiter Filme & Serien, ohne ES-DE bleiben
+die Konsolen leer, ohne Laufzeit gibt es nur Steam-Spiele. Live-TV, Mediathek, Filme und Serien brauchen mpv, YouTube,
+Netflix und Prime Video brauchen Brave.
+</details>
+
+<details>
+<summary><b>Läuft es auf meinem Gerät?</b></summary>
+
+Gedacht ist es für SteamOS am Fernseher. Erprobt ist es nur auf wenigen Geräten; auf dem Steam Deck in der Hand noch nicht. Erfahrungen gern als [Issue](https://github.com/firsttris/heimspiel/issues/new).
+</details>
+
+<details>
+<summary><b>Ändert Heimspiel meine Bibliothek oder ES-DE?</b></summary>
+
+ES-DE liest es nur. In Steam legt es Einträge an, über die Programme gestartet werden (etwa Konsolenspiel, YouTube,
+Netflix, Prime Video), und eingerichtete Laufzeit-Spiele. Abschalten stellt Steams Start- und Spieleseiten wieder her.
+</details>
+
+<details>
+<summary><b>Woher kommen Sender und Mediathek?</b></summary>
+
+Live-TV aus öffentlichen M3U-Listen, die du auch durch eigene ergänzen kannst; die Mediathek von den Sendern und aus
+MediathekViewWeb. Was verfügbar ist, entscheiden die Anbieter. Netflix und Prime Video brauchen dein eigenes Abo.
+</details>
+
+<details>
+<summary><b>Wohin gehen Daten?</b></summary>
+
+Es gibt keinen eigenen Server und keine Nutzungsstatistik von Heimspiel. Je nach Funktion fragt es die beteiligten Dienste
+ab, etwa Steam, ProtonDB, die Sender und Listen, Deezer (Radiocover), IMDb und Cinemeta (Noten), IntroDB und TheIntroDB
+(Vorspann-Zeiten), SponsorBlock und GitHub (Updates).
+</details>
+
+## Dokumentation
+
+Alles im Detail, mit Suche: **https://firsttris.github.io/heimspiel/**. Zum Einstieg
+[Installation](https://firsttris.github.io/heimspiel/installation.html) und
+[Bedienung](https://firsttris.github.io/heimspiel/bedienung.html), bei Problemen die
+[Fehlersuche](https://firsttris.github.io/heimspiel/fehlersuche.html).
+
+## Entwicklung
+
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![React](https://img.shields.io/badge/React-149eca?logo=react&logoColor=white)](https://react.dev)
+[![Three.js](https://img.shields.io/badge/Three.js-000000?logo=threedotjs&logoColor=white)](https://threejs.org)
+[![Python](https://img.shields.io/badge/Python-3776ab?logo=python&logoColor=white)](https://www.python.org)
+[![Biome](https://img.shields.io/badge/Biome-60a5fa?logo=biome&logoColor=white)](https://biomejs.dev)
+[![Rollup](https://img.shields.io/badge/Rollup-ec4a3f?logo=rollupdotjs&logoColor=white)](https://rollupjs.org)
+
+```bash
+npm ci
+npm run typecheck
+npm run build                              # nach dist/
+npm run lint                               # Biome und Checks
+npm test                                   # Logik der Oberfläche
+ruff check main.py py tests                # Python prüfen
+python3 -m unittest discover -s tests      # Hintergrunddienst
+npm run regal                              # Regal im unsichtbaren Browser prüfen
+./deploy.sh                                # aufs Gerät, Ziel in .deploy.env
+```
+
+Die Tests laufen ohne Gerät und ohne Netz. Aufbau, Aufspielen und Fernseher-Steuerung beschreibt
+[Entwicklung](https://firsttris.github.io/heimspiel/entwicklung.html).
+
+| Teil | Inhalt |
+|---|---|
+| `src` | Oberfläche (TypeScript, React) |
+| `src/regal` | Regal, Vitrine und Radio mit Three.js |
+| `main.py`, `py` | Hintergrunddienst, Player, Live-TV, Mediathek, Pflege, Abgleich |
+| `browser` | Erweiterung für YouTube, Netflix und Prime Video |
+| `regal` | Material, Herkunft in [regal/QUELLEN.md](regal/QUELLEN.md) |
+| `tools`, `tests` | Blender-Skripte, Prüfungen, Tests |
+| [`docs`](docs), [`website`](website) | Diese Dokumentation |
+
+## Mitwirken
+
+Fehler und Ideen gern als [Issue](https://github.com/firsttris/heimspiel/issues/new), Änderungen als Pull Request. Vor dem
+Pull Request laufen die Befehle oben; dieselben prüft die CI. Wer Heimspiel auf einem anderen Gerät ausprobiert und
+berichtet, hilft genauso.
+
+---
+
+<div align="center">
+
+⭐ **Gefällt dir Heimspiel?** Ein [Stern auf GitHub](https://github.com/firsttris/heimspiel) hilft anderen, es zu finden.
+
+🐛 [Fehler melden](https://github.com/firsttris/heimspiel/issues/new) &nbsp;·&nbsp; 💡 [Idee vorschlagen](https://github.com/firsttris/heimspiel/issues/new)
+
+<sub>© firsttris und Mitwirkende · Der Umgang mit Steams internen Objekten ist angelehnt an <a href="https://github.com/kromossomom-debug/decky-ps5-dashboard">decky-ps5-dashboard</a> (MIT, © 2026 kromossomo).<br>
+Steam, SteamOS, Steam Machine und Steam Deck sind Marken der Valve Corporation; Netflix, Prime Video, YouTube, Stremio, Epic Games, GOG, Amazon sowie die Namen von Konsolen und Herstellern sind Marken ihrer Inhaber. Heimspiel steht mit keinem von ihnen in Verbindung.</sub>
+
+</div>

@@ -3,3 +3,8 @@ dist
 __pycache__/
 .deploy.env
 .deploy.env.*
+
+# Website aus docs/ (website/)
+website/node_modules/
+website/dist/
+website/.astro/

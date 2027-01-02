@@ -1,0 +1,77 @@
+# Baut docs/ mit Astro Starlight (website/) und veröffentlicht sie auf GitHub Pages: https://firsttris.github.io/heimspiel/
+# Am Pull Request nur bauen und prüfen. Einmalig: Settings → Pages → Source „GitHub Actions“
+# (configure-pages mit enablement schaltet das beim ersten Lauf nach Möglichkeit selbst ein).
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "website/**"
+      # Die Version im Kopf
+      - "package.json"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "website/**"
+      - "package.json"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # configure-pages braucht Schreibrecht auf Pages; in Pull Requests läuft der Schritt nicht
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Das Datum unter jeder Seite kommt aus dem letzten Commit ihrer Datei
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: website
+      - uses: actions/configure-pages@v6
+        if: github.event_name != 'pull_request'
+        with:
+          enablement: true
+      - run: bun run build
+        working-directory: website
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # Erst nach dem Build: Er erzeugt die Typen der Sammlungen (website/.astro/)
+      - run: bun run typecheck
+        working-directory: website
+      - run: bun run check:dist
+        working-directory: website
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: website/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
