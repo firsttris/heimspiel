@@ -58,11 +58,15 @@ var heimspielPlayer = (() => {
     [video()?.paused ? "Abspielen" : "Pause", toggle],
     live() ? ["Zum Live-Bild", () => state("live")] : ["Von vorn", () => state(0)],
     ...(subtitles ? [[`Untertitel: ${subtitles}`, () => dispatchEvent(new CustomEvent("heimspiel-untertitel", { detail: "weiter" }))]] : []),
+    ...(!live() ? [[`Werbung überspringen: ${heimspielSponsorBlock.enabled() ? "Ein" : "Aus"}`, () => heimspielSponsorBlock.toggle()]] : []),
     ["Später ansehen", () => heimspielLeiste.remember(videoId())],
     ["Zum Kanal", () => (hide(), document.querySelector("ytd-watch-metadata #owner a[href]")?.click())],
   ];
   addEventListener("heimspiel-untertitel-ist", (e) => {
     subtitles = e.detail;
+    if (osd) draw();
+  });
+  heimspielSponsorBlock.onChange(() => {
     if (osd) draw();
   });
 
@@ -79,16 +83,33 @@ var heimspielPlayer = (() => {
     }).slice(0, 12);
   }
   function build() {
-    parts = Object.fromEntries(["title", "by", "fill", "track", "now", "all", "buttons", "next"].map((name) => [name, make("div", { className: `hp-${name}` })]));
-    parts.track.append(parts.fill);
+    parts = Object.fromEntries(["title", "by", "fill", "marks", "track", "now", "all", "buttons", "next"].map((name) => [name, make("div", { className: `hp-${name}` })]));
+    parts.track.append(parts.marks, parts.fill);
     osd = make("div", { className: "heimspiel-player" }, parts.title, parts.by, make("div", { className: "hp-time" }, parts.now, parts.track, parts.all), parts.buttons, make("div", { className: "hp-head", textContent: "Als Nächstes" }), parts.next);
     document.documentElement.append(osd);
+  }
+  function drawMarks(start, end) {
+    const span = end - start;
+    const segs = !live() && span > 0 ? heimspielSponsorBlock.segments() : [];
+    const key = segs.map((s) => `${s.start}:${s.end}:${s.color}`).join("|");
+    if (parts.marks.dataset.key === key) return;
+    parts.marks.dataset.key = key;
+    parts.marks.replaceChildren(...segs.map((s) => {
+      const left = Math.max(0, Math.min(100, (100 * (s.start - start)) / span));
+      const width = Math.max(0.4, Math.min(100 - left, (100 * (s.end - s.start)) / span));
+      const bar = make("i");
+      bar.style.left = `${left}%`;
+      bar.style.width = `${width}%`;
+      bar.style.background = s.color;
+      return bar;
+    }));
   }
   function drawTime() {
     const { now, start, end, atLive } = state();
     parts.fill.style.width = `${Math.min(100, (100 * (now - start)) / (end - start || 1))}%`;
     parts.now.textContent = !live() ? clock(now) : atLive || end - now < 20 ? "" : `−${clock(end - now)}`;
     parts.all.textContent = live() ? "LIVE" : clock(end);
+    drawMarks(start, end);
   }
   function draw() {
     const list = actions();
@@ -141,6 +162,8 @@ var heimspielPlayer = (() => {
     // „Video pausiert. Weiterschauen?“ und Werbung zum Überspringen
     const ask = what === "A" && [...document.querySelectorAll("yt-confirm-dialog-renderer #confirm-button button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button")].find(seen);
     if (ask) return ask.click();
+    // ◀ hat auch die Fernbedienung; gleich nach einem Sprung heißt es „doch ansehen“.
+    if ((what === "L1" || what === "links") && !open() && heimspielSponsorBlock.undo()) return;
     if (what === "X") return heimspielLeiste.remember(videoId());
     if (what === "Y") return show(), dispatchEvent(new CustomEvent("heimspiel-untertitel", { detail: "weiter" }));
     if (what === "start") return open() ? hide() : show(BUTTONS);

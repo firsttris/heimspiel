@@ -110,10 +110,16 @@ html.heimspiel-film :is(.ytp-chrome-bottom, .ytp-chrome-top, .ytp-gradient-botto
 .hp-by { margin-top: 6px; color: #b8b1ab; }
 .hp-time { display: flex; align-items: center; gap: 24px; margin: 30px 0; font-variant-numeric: tabular-nums; }
 .hp-now:empty { display: none; }
-.hp-track { flex: 1; height: 8px; border-radius: 4px; background: #ffffff33; }
-.hp-fill { position: relative; height: 100%; border-radius: 4px; background: #ff6a1f; }
+.hp-track { position: relative; flex: 1; height: 8px; border-radius: 4px; background: #ffffff33; }
+.hp-marks { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; z-index: 1; }
+.hp-marks i { position: absolute; top: 0; bottom: 0; opacity: 0.9; }
+.hp-fill { position: relative; z-index: 2; height: 100%; border-radius: 4px; background: #ff6a1f; }
 .hp-fill::after { content: ""; position: absolute; right: 0; top: 50%; width: 26px; height: 26px; border-radius: 50%; background: #ff6a1f; transform: translate(50%, -50%) scale(0); transition: transform 0.15s; }
 .hp-track.da .hp-fill::after { transform: translate(50%, -50%); }
+.heimspiel-sb-toast { position: fixed; z-index: 2147482600; right: 72px; bottom: 72px; display: flex; align-items: center; gap: 16px; padding: 18px 26px; border-radius: 18px; background: #141316e6; box-shadow: 0 12px 36px #000a, 0 0 0 2px #ffffff1f; color: #f4f1ee; font: 600 22px/1.2 "Red Hat Display", "Noto Sans", sans-serif; opacity: 0; transform: translateY(16px); transition: opacity 0.2s, transform 0.2s; pointer-events: none; }
+.heimspiel-sb-toast.da { opacity: 1; transform: none; }
+.heimspiel-sb-toast i { width: 12px; height: 12px; border-radius: 50%; background: var(--sb-color, #00d400); flex: 0 0 auto; }
+.heimspiel-sb-toast small { color: #b8b1ab; font-size: 18px; font-weight: 600; padding-left: 8px; border-left: 2px solid #ffffff26; }
 .hp-buttons { display: flex; gap: 14px; }
 .hp-buttons span { height: 56px; padding: 0 30px; display: grid; place-items: center; border-radius: 16px; background: #2a282d; }
 .hp-buttons span.da { background: #ff6a1f; color: #140800; }

@@ -65,6 +65,7 @@
         "start.js",
         "tastatur.js",
         "youtube-leiste.js",
+        "sponsorblock.js",
         "youtube-player.js",
         "youtube.js",
         "bedienung.js"
@@ -94,6 +95,7 @@
     "cookies"
   ],
   "host_permissions": [
-    "https://*.youtube.com/*"
+    "https://*.youtube.com/*",
+    "https://sponsor.ajay.app/*"
   ]
 }
