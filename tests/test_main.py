@@ -56,6 +56,21 @@ class Main(Fall):
         self.assertEqual(problems, [])
 
 
+    def test_startmenue_und_desktop(self):
+        """Auf dem Desktop nur einmal: wer es dort löscht, soll es nicht nach jedem Start wiederhaben."""
+        desktop = self.at("home", "Schreibtisch/")
+        os.makedirs(desktop, exist_ok=True)
+        entry, link = self.at("home", ".local/share/applications/heimspiel.desktop"), os.path.join(desktop, "heimspiel.desktop")
+        with mock.patch.object(self.main.subprocess, "run", return_value=types.SimpleNamespace(stdout=desktop + "\n")):
+            self.main.menu_setup()
+            with open(link, encoding="utf-8") as f:
+                self.assertIn("steam://open/bigpicture", f.read())
+            self.assertTrue(os.access(entry, os.X_OK))
+            os.remove(link)
+            self.main.menu_setup()
+        self.assertFalse(os.path.lexists(link))
+        self.assertTrue(os.path.exists(entry))
+
     def test_symbol_kommt_sonst_vom_cover(self):
         """Nicht jedes Spiel hat bei SteamGridDB ein Symbol, und ohne Netz kommt auch das vorhandene nicht an."""
         game = "11111111-2222-3333-4444-555555555555"

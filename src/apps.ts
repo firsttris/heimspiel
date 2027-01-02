@@ -4,10 +4,11 @@ import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
 
 import { ownShortcuts } from "./eintraege";
-import { giveIcons } from "./symbole";
-import { type App, NETFLIX, PRIME, YOUTUBE, play } from "./steam";
+import { giveCovers, giveIcons } from "./symbole";
+import { type App, NETFLIX, PRIME, ROM_LAUNCHER, YOUTUBE, play } from "./steam";
 
 declare const SteamClient: any;
+declare const collectionStore: any;
 declare const SteamUIStore: any;
 declare const controllerConfiguratorStore: any;
 
@@ -54,7 +55,11 @@ async function sync() {
     await new Promise((done) => window.setTimeout(done, SHOWN_MS));
     listeners.forEach((l) => l());
   }
+  // In Steams eigener Liste ist der Starteintrag der Konsolenspiele nur im Weg; starten lässt er sich auch versteckt.
+  const launcher = ownShortcuts().find((a) => a.display_name === ROM_LAUNCHER);
+  if (launcher && !collectionStore.BIsHidden(launcher.appid)) collectionStore.SetAppsAsHidden([launcher.appid], true);
   await giveIcons(new Map());
+  await giveCovers();
 }
 
 /** Der neue Steam Controller hat keine eigenen Vorlagen, für ihn gelten die des Steam Decks. */

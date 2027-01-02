@@ -36,6 +36,21 @@ START = os.path.join(RUNTIME, "start.json")
 CREATED = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "eintraege.json")
 CARE = os.path.join(RUNTIME, "pflege.json")
 CARE_SETTINGS = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "pflege.json")
+MENU_DONE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "startmenue.json")
+MENU_ENTRY = """[Desktop Entry]
+Type=Application
+Name=Heimspiel
+Comment=Spiele, Filme und Fernsehen im Vollbild
+Exec={steam} steam://open/bigpicture
+Icon={icon}
+Terminal=false
+Categories=Game;
+"""
+LOGO = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0b0b0d"/>'
+    '<path d="M6 15 16 7l10 8M9 13.500V25h14V13.500" fill="none" stroke="#ff6a1f" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="m13.500 15.500 6 3.500-6 3.500z" fill="#ff6a1f"/></svg>\n'
+)
 CARE_UNIT = "heimspiel-pflege"
 # Nachts; war das Gerät da aus, gleich nach dem nächsten Einschalten.
 CARE_UNITS = {
@@ -137,6 +152,29 @@ def care_setup():
     if changed:
         systemctl("daemon-reload")
     systemctl("enable" if on else "disable", "--now", f"{CARE_UNIT}.timer")
+
+
+def menu_setup():
+    """Legt Heimspiel ins Startmenü und einmal auf den Desktop. Wer es dort löscht, bekommt es nicht wieder."""
+    data = os.path.join(HOME, ".local/share")
+    icon = os.path.join(data, "icons/hicolor/scalable/apps/heimspiel.svg")
+    entry = os.path.join(data, "applications/heimspiel.desktop")
+    steam = shutil.which("bazzite-steam", path="/usr/bin") or "steam"
+    for path, text in ((icon, LOGO), (entry, MENU_ENTRY.format(steam=steam, icon=icon))):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    # Ohne Ausführungsrecht fragt KDE vor jedem Start nach.
+    os.chmod(entry, 0o755)
+    if os.path.exists(MENU_DONE):
+        return
+    asked = subprocess.run(["xdg-user-dir", "DESKTOP"], env=env(), capture_output=True, text=True, timeout=10)
+    desktop = asked.stdout.strip()
+    link = os.path.join(desktop, "heimspiel.desktop")
+    # Ohne eigenen Ordner nennt xdg-user-dir das Heimatverzeichnis.
+    if os.path.isdir(desktop) and not os.path.samefile(desktop, HOME) and not os.path.lexists(link):
+        os.symlink(entry, link)
+    write_json(MENU_DONE, {"at": time.time()})
 
 
 def care_state() -> dict:
@@ -518,6 +556,10 @@ class Plugin:
             await self._console(care_setup)
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
             decky.logger.warning("Pflege nicht eingerichtet: %s", e)
+        try:
+            await self._console(menu_setup)
+        except (OSError, subprocess.SubprocessError) as e:
+            decky.logger.warning("Startmenü nicht eingerichtet: %s", e)
 
     async def _unload(self):
         self.service.close()
