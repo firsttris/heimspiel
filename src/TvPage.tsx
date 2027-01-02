@@ -103,8 +103,8 @@ function TvDetail({ id }: { id: string }) {
               <span className={starting ? "hs-pulse" : ""}>{starting ? "Startet …" : running ? "Fortsetzen" : "Einschalten"}</span>
             </Btn>
             <Btn onActivate={() => void toggleFav()}>{favorite ? `★  Favorit${favOrder ? ` (#${favOrder})` : ""}` : "☆  Favorit"}</Btn>
-            {favorite && favOrder && favOrder > 1 && <Btn onActivate={() => void moveFav(-1)}>▲  Vor</Btn>}
-            {favorite && favOrder && favTotal > favOrder && <Btn onActivate={() => void moveFav(1)}>▼  Zurück</Btn>}
+            {favorite && favOrder && favOrder > 1 && <Btn onActivate={() => void moveFav(-1)}>{"▲  Vor"}</Btn>}
+            {favorite && favOrder && favTotal > favOrder && <Btn onActivate={() => void moveFav(1)}>{"▼  Zurück"}</Btn>}
           </Focusable>
         </Focusable>
         {schedule.length > 0 && (

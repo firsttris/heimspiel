@@ -254,7 +254,7 @@ function Video({ title, sub }: Start) {
         <div style={{ fontSize: title.length > 26 ? "9vh" : "12vh", lineHeight: 1, textTransform: "uppercase" }}>{title}</div>
         {sub && <div style={{ fontSize: "6.4vh", color: "#c8d2ff", textTransform: "uppercase" }}>{sub}</div>}
       </div>
-      <div style={at({ left: "11vh", bottom: "9vh", whiteSpace: "pre" })}>TITEL 01  KAPITEL 01</div>
+      <div style={at({ left: "11vh", bottom: "9vh", whiteSpace: "pre" })}>{"TITEL 01  KAPITEL 01"}</div>
       <div style={at({ right: "11vh", bottom: "9vh" })}>0:00:00</div>
     </div>
   );

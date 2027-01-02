@@ -454,7 +454,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
         <div className={`hs-rside ${inner!.list[place.at].item.case.card ? "hs-late" : ""}`} style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
           <div className={`hs-rpic ${about.info?.square ? "hs-square" : ""} ${chosen === SCREEN ? FOCUSED : ""}`} onClick={() => void launch(about.screen)} key={about.info ? "info" : about.pictures[0]}>
             {about.info && (about.info.trailers.length || about.info.shots.length) && !seen && !playing ? <Screen info={about.info} /> : <Art urls={about.pictures} />}
-            {about.screen?.run && <b className="hs-rplay">▶  {about.screen.label}</b>}
+            {about.screen?.run && <b className="hs-rplay">{"▶  "}{about.screen.label}</b>}
           </div>
           <div className="hs-title">{about.title}</div>
           {about.episode && <div className="hs-episode">{about.episode}</div>}

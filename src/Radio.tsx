@@ -261,7 +261,7 @@ export function Radio({ tabs, onLayout, onButtonDown }: Props) {
                 <div className="hs-rlogo"><Art key={station.id} urls={station.logo ? [station.logo] : []} fallback={<>{station.name.slice(0, 1)}</>} /></div>
                 <div>
                   <b>{station.favorite && "★ "}{station.name}</b>
-                  <span>{BANDS[band]}  ·  {at + 1} von {stations.length}</span>
+                  <span>{BANDS[band]}{"  ·  "}{at + 1} von {stations.length}</span>
                 </div>
               </div>
               {song && (
