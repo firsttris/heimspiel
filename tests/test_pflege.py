@@ -136,6 +136,15 @@ class Pflege(Fall):
         self.assertEqual(pflege.installed(), "0.2.0")
         self.assertEqual(self.files(), ["index.js", "nur-0.2.0.py", "pflege.py"])
 
+    def test_fremder_ordner_gilt_nicht_als_kaputte_fassung(self):
+        locked = self.at("plugin", "dist", "regal")
+        os.makedirs(locked)
+        os.chmod(locked, 0o555)
+        self.addCleanup(os.chmod, locked, 0o755)
+        state = self.update([None])
+        self.assertIn("gehört jemand anderem", state["steps"]["heimspiel"]["problem"])
+        self.assertEqual(state["bad"], {})
+
     def test_zurueck_nach_fehlschlag(self):
         self.version(pflege.PLUGIN, "0.1.0")
         state = self.update(["die Oberfläche lädt nicht", None])

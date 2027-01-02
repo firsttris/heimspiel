@@ -271,6 +271,10 @@ class Care:
         dist = os.path.join(PLUGIN, "dist")
         if not os.access(dist, os.W_OK):
             return None
+        # Mitten im Ersetzen wäre es zu spät, und die neue Fassung kann nichts dafür.
+        locked = [folder for folder, _, _ in os.walk(dist) if not os.access(folder, os.W_OK)]
+        if locked:
+            return f"Kann sich nicht aktualisieren, {locked[0]} gehört jemand anderem. Einmal einrichten.sh ausführen"
         now = installed()
         request = urllib.request.Request(RELEASE, headers={"User-Agent": "heimspiel", "Accept": "application/vnd.github+json"})
         try:
