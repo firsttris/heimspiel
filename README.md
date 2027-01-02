@@ -4,6 +4,7 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 
 - `npm install && npm run build` baut nach `dist/`
 - `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
+- `python3 -m unittest discover -s tests` prüft den Hintergrunddienst, `npm test` die Logik der Oberfläche, beides ohne Gerät und ohne Netz
 - `tools/fernseher.sh aus` schaltet den Fernseher aus und lässt das Gerät an, damit man in Ruhe weiterentwickeln kann; `an` macht beides rückgängig, `normal` nur die Einstellung, `stand` zeigt sie.
   Ohne das schläft das Gerät mit dem Fernseher ein. Es ist der HDMI-CEC-Schalter aus Steams Einstellungen; die Fernbedienung geht weiter
 - Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten

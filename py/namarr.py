@@ -1,4 +1,5 @@
 """Anfragen an Namarr; Adresse und Schlüssel stehen nur in der Einstellungsdatei."""
+import http.client
 import json
 import os
 import shutil
@@ -34,6 +35,9 @@ def fetch(config: dict, path: str, target: str, known: bool, etag: str | None) -
         with urllib.request.urlopen(urllib.request.Request(config["url"] + path, headers=headers), timeout=TIMEOUT_S) as r:
             with open(target + ".neu", "wb") as f:
                 shutil.copyfileobj(r, f)
+                size = r.headers.get("Content-Length")
+                if size and f.tell() != int(size):
+                    raise OSError("Die Verbindung brach ab")
             os.replace(target + ".neu", target)
             return r.headers.get("ETag")
     except urllib.error.HTTPError as e:
@@ -68,6 +72,6 @@ def ask(config: dict, path: str, body: dict | None = None, method: str = "GET", 
             403: "Namarr nimmt den Schlüssel nicht an.",
             404: "Das gibt es in Namarr nicht mehr.",
         }.get(e.code, f"Namarr meldet einen Fehler ({e.code})."), e.code, reason) from e
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         print(path, e, file=sys.stderr, flush=True)
         raise NamarrFehler("Namarr antwortet nicht. Ist der Server an?") from e

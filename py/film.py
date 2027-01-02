@@ -14,6 +14,7 @@ import json
 import os
 import re
 import select
+import signal
 import socket
 import struct
 import subprocess
@@ -130,15 +131,23 @@ class Pads:
                     continue
             except OSError:
                 pass
-            os.close(fd)
-            self.open.pop(path, None)
+            self._forget(path, fd)
         steam = any(is_steam for _, is_steam in found.values())
         for path, (fd, is_steam) in found.items():
             if is_steam or not steam:
                 self.open[path] = fd
             else:
-                os.close(fd)
-                self.open.pop(path, None)
+                self._forget(path, fd)
+
+    def _forget(self, path: str, fd: int):
+        """Der Controller ist weg oder zählt nicht mehr. Was er hielt, lässt niemand mehr los, und seine Nummer bekommt der nächste."""
+        os.close(fd)
+        if self.open.pop(path, None) is None:
+            return
+        self.triggers = {k: v for k, v in self.triggers.items() if k[0] != fd}
+        self.sticks = {k: v for k, v in self.sticks.items() if k[0] != fd}
+        self.tilted.pop(fd, None)
+        self.hold(None)
 
     def hold(self, action: str | None):
         self.held, self.next = action, time.monotonic() + REPEAT_FIRST_S
@@ -183,12 +192,7 @@ class Pads:
             return out
         except OSError:
             # Controller aus oder Akku leer
-            self.open = {p: f for p, f in self.open.items() if f != fd}
-            self.triggers = {k: v for k, v in self.triggers.items() if k[0] != fd}
-            self.sticks = {k: v for k, v in self.sticks.items() if k[0] != fd}
-            self.tilted.pop(fd, None)
-            os.close(fd)
-            self.hold(None)
+            self._forget(next(p for p, f in self.open.items() if f == fd), fd)
             return out
         for _, _, kind, code, value in EVENT.iter_unpack(data[: len(data) // EVENT.size * EVENT.size]):
             action, down = None, False
@@ -798,6 +802,15 @@ def command(job: dict) -> list[str]:
     ]
 
 
+def end_in_order():
+    """„Spiel beenden“ in Steam und Herunterfahren: erst noch aufschreiben, wie weit es war. Ein zweites Signal bricht das nicht ab."""
+    def end(*_args):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, end)
+
+
 def read_job(arg: str) -> dict:
     """Der Auftrag als JSON, oder die Datei, in der er steht; die wird nur einmal gebraucht."""
     if arg.startswith("{"):
@@ -823,6 +836,7 @@ def main():
     process = subprocess.Popen(command(shown))
     player, pads, awake, remote = Player(job, process), Pads(), Awake(), Inbox()
     player.base = began
+    end_in_order()
     try:
         player.connect()
         while player.sock and process.poll() is None:

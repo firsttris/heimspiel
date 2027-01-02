@@ -5,6 +5,7 @@ Treffpunkt ist ein Ordner, den alle sehen, etwa auf einem NAS. Er steht in `abgl
 liest die der anderen. Bei jedem Eintrag gilt die letzte Änderung, auch wenn er entfernt wurde. Ist der Ordner nicht
 da, sammelt das Gerät weiter und gleicht später ab.
 """
+import contextlib
 import glob
 import hashlib
 import json
@@ -165,15 +166,21 @@ class Abgleich:
         if found is None:
             return False
         noted = self.journal.setdefault(name, {})
-        # Beim ersten Mal zählt, wann die Datei zuletzt geändert wurde, nicht wann der Abgleich dazukam.
-        now = min(time.time(), os.path.getmtime(source.path)) if first else time.time()
+        # Es zählt, wann die Datei zuletzt geändert wurde, nicht wann das hier auffällt: Dazwischen kann das Gerät tagelang aus gewesen sein.
+        now = min(time.time(), os.path.getmtime(source.path))
         changed = False
+
+        def after(key: str, at: float) -> float:
+            """Was hier geändert wurde, kam nach dem, was hier schon bekannt war, auch wenn die Uhr eines anderen Geräts etwas vorgeht."""
+            known = noted[key][1] if key in noted else 0
+            return known + 0.001 if at <= known <= time.time() + AHEAD_S else at
+
         for key, value in found.items():
             if key not in noted or not source.same(noted[key][0], value):
-                noted[key], changed = [value, source.changed_at(key, value) or now], True
+                noted[key], changed = [value, after(key, source.changed_at(key, value) or now)], True
         for key, (value, _) in noted.items():
             if value is not None and key not in found:
-                noted[key], changed = [None, now], True
+                noted[key], changed = [None, after(key, now)], True
         return changed or first
 
     def take(self, name: str, others: list[dict]) -> bool:
@@ -202,26 +209,45 @@ class Abgleich:
         for key, value in (source.load() or {}).items():
             noted[key] = [value, noted[key][1] if key in noted else time.time()]
 
+    @contextlib.contextmanager
+    def alone(self, name: str):
+        """Was mit einer Liste schiefgeht, hält die anderen nicht auf.
+
+        Ließ sie sich nicht speichern, etwa weil die Platte voll ist, gilt sie weiter als nicht übernommen. Sonst sähe es
+        beim nächsten Mal so aus, als hätte hier jemand alles Neue wieder entfernt, und es verschwände auf allen Geräten.
+        """
+        before = dict(self.journal[name]) if name in self.journal else None
+        try:
+            yield
+        except Exception as e:
+            self.journal.pop(name, None)
+            if before is not None:
+                self.journal[name] = before
+            print(f"Abgleich, {name}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
     def run_once(self):
         folder = read(self.config, {}).get("folder")
         if not folder:
             return
-        changed = False
+        changed, usable = False, []
         for name in self.sources:
-            changed |= self.note(name)
+            with self.alone(name):
+                changed |= self.note(name)
+                usable.append(name)
         # Ist das NAS nicht eingebunden, fehlt der Ordner; dann keinen daneben anlegen.
         reachable = os.path.isdir(folder)
         mine = os.path.join(folder, f"{self.name}.json")
         if reachable:
             others = [x for p in glob.glob(f"{glob.escape(folder)}/*.json") if p != mine and isinstance(x := read(p, None), dict)]
-            for name, source in self.sources.items():
-                # Gerade eben hat Heimspiel selbst etwas geändert: Das kommt erst beim nächsten Mal dran.
-                if source.load() != self.found[name]:
-                    continue
-                lost = self.found[name] is None and bool(self.journal.get(name))
-                if self.take(name, others) or lost:
-                    self.put(name)
-                    changed = True
+            for name in usable:
+                with self.alone(name):
+                    # Gerade eben hat Heimspiel selbst etwas geändert: Das kommt erst beim nächsten Mal dran.
+                    if self.sources[name].load() != self.found[name]:
+                        continue
+                    lost = self.found[name] is None and bool(self.journal.get(name))
+                    if self.take(name, others) or lost:
+                        self.put(name)
+                        changed = True
         if changed:
             write(self.journal_path, self.journal, 0o600)
         if reachable and (changed or read(mine, None) != self.journal):

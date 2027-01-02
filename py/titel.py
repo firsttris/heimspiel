@@ -1,5 +1,6 @@
 """Was alle Quellen der Mediathek teilen: abfragen, aufräumen und die gemeinsame Form eines Titels."""
 import hashlib
+import http.client
 import json
 import re
 import sys
@@ -25,7 +26,7 @@ def _get(url: str, headers: dict | None = None, quiet: bool = False) -> dict:
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "de-DE,de", **(headers or {})}), timeout=TIMEOUT_S, context=_ssl_context()) as r:
             found = json.loads(r.read(ANSWER_MAX))
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         if not quiet:
             print("Mediathek:", type(e).__name__, getattr(e, "code", ""), file=sys.stderr, flush=True)
         raise Fehler("Die Mediathek antwortet gerade nicht.") from e
