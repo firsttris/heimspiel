@@ -111,7 +111,7 @@ class Arte:
             pages = int(((zone.get("content") or {}).get("pagination") or {}).get("pages") or 1)
             if address.startswith(ARTE) and pages > 1:
                 with ThreadPoolExecutor(4) as pool:
-                    for more in pool.map(lambda n: _try(re.sub(r"page=\d+", f"page={n}", address)).get("data") or [], range(2, 1 + min(pages, 10))):
+                    for more in pool.map(lambda n: _try(re.sub(r"page=\d+", f"page={n}", address)).get("data") or [], range(2, 1 + min(pages, 10))):  # noqa: B023 - map läuft im selben Durchlauf leer
                         data = [*data, *more]
             for t in filter(None, (self._from(x, ref) for x in data)):
                 # „Des, ein unscheinbarer Mörder (1/3)“: Der Name der Serie steht schon darüber.

@@ -41,7 +41,7 @@ class Controller(Fall):
         return self.pads.actions(read)
 
     def later(self) -> list[str]:
-        with mock.patch.object(time, "monotonic", lambda now=time.monotonic(): now + 5):
+        with mock.patch.object(time, "monotonic", lambda now=time.monotonic(): now + 5):  # noqa: B008 - die Zeit von jetzt ist gemeint
             return self.pads.repeat()
 
     def test_gehalten_wiederholt_sich(self):
