@@ -14,7 +14,7 @@ const PAST = "heimspiel-suchen";
 const PAST_MAX = 8;
 
 /** Nur Buchstaben und Ziffern, ohne Akzente. Wie `words` in konsolen.py. */
-const words = (name: string) =>
+export const words = (name: string) =>
   name
     .toLowerCase()
     .replace(/ß/g, "ss")
@@ -24,7 +24,7 @@ const words = (name: string) =>
     ?.join(" ") ?? "";
 
 /** 0: Name beginnt so, 1: alle Wörter kommen als Wortanfang vor, 2: steht mittendrin. Wie `rank` in konsolen.py. */
-function rank(name: string, wanted: string): number | undefined {
+export function rank(name: string, wanted: string): number | undefined {
   const [n, w] = [name.replace(/ /g, ""), wanted.replace(/ /g, "")];
   if (n.startsWith(w)) return 0;
   if (wanted.split(" ").every((x) => ` ${name}`.includes(` ${x}`))) return 1;

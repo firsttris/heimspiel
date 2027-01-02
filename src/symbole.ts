@@ -14,7 +14,7 @@ const api = {
 
 const SIZE = 128;
 const svg = (width: number, height: number, body: string) => `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`)}`;
-const gamepad =
+export const GAMEPAD =
   "M480.07 96H160a160 160 0 1 0 114.24 272h91.52A160 160 0 1 0 480.07 96zM248 268a12 12 0 0 1-12 12h-52v52a12 12 0 0 1-12 12h-24a12 12 0 0 1-12-12v-52H84a12 12 0 0 1-12-12v-24a12 12 0 0 1 12-12h52v-52a12 12 0 0 1 12-12h24a12 12 0 0 1 12 12v52h52a12 12 0 0 1 12 12zm216 76a40 40 0 1 1 40-40 40 40 0 0 1-40 40zm64-96a40 40 0 1 1 40-40 40 40 0 0 1-40 40z";
 interface Drawn {
   name: string;
@@ -39,7 +39,7 @@ const DRAWN: Drawn[] = [
     ground: "#1a98ff",
     drawing: '<g fill="#fff" font-family="sans-serif" font-weight="700" font-size="35" text-anchor="middle"><text x="64" y="58">prime</text><text x="64" y="92">video</text></g>',
   },
-  { name: "konsolenspiel", is: (t) => t === ROM_LAUNCHER, ground: "#ff6a1f", drawing: `<path transform="translate(16 25.6) scale(.15)" fill="#fff" d="${gamepad}"/>` },
+  { name: "konsolenspiel", is: (t) => t === ROM_LAUNCHER, ground: "#ff6a1f", drawing: `<path transform="translate(16 25.6) scale(.15)" fill="#fff" d="${GAMEPAD}"/>` },
 ];
 
 const tileOf = ({ ground, drawing }: Drawn) => svg(SIZE, SIZE, `<rect width="128" height="128" rx="26" fill="${ground}"/>${drawing}`);

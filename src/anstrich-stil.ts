@@ -89,6 +89,8 @@ input.DialogInput { border:0!important; border-radius:12px!important; color:var(
 /* ===== Spielseite ===== */
 /* weg: Aktivität und Community-Inhalte, Link-Leiste, Bewertung */
 .Aktivitaet, .Abschnitt.LinkLeiste, .Bewertung { display:none!important }
+/* Steams Infokasten gibt es nur bei Steam-Spielen; unserer darunter zeigt dasselbe bei allen */
+.InfoKasten, .RundKnopf.InfoKnopf, .RundKnopf:has(.InfoKnopf) { display:none!important }
 .Seite.SpielSeite { background:var(--hs-f)!important }
 .SpielVerlauf { background:linear-gradient(transparent,var(--hs-f) 70%)!important }
 .SpielLeiste, .SpielLeisteSchatten { background:none!important }
@@ -110,7 +112,9 @@ input.DialogInput { border:0!important; border-radius:12px!important; color:var(
 .ErfolgText { font-weight:400!important; color:var(--hs-l)!important }
 .KartenKnopf.DialogButton, .Frage .DialogButton.Secondary { background:var(--hs-h2)!important }
 .SpielInhalt { display:flex!important; flex-direction:column }
-.SpielInhalt>.SpielSpalte { float:none!important; width:auto!important; max-width:none!important; margin:0 10px!important; display:grid!important; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:0 12px; align-items:start }
+.SpielInhalt>.SpielSpalte { float:none!important; width:auto!important; max-width:none!important; margin:0 10px!important; display:block!important; columns:2 480px; column-gap:12px }
+/* Spalten statt Zeilen: So rücken die Karten nach oben, statt Lücken zu lassen. */
+.SpielInhalt>.SpielSpalte>* { break-inside:avoid }
 .SpielInhalt>.FrageRahmen { width:auto!important; max-width:none!important }
 .Spielen.SpielenBereit, .SpielenPfeil.SpielenBereit { background:var(--hs-a)!important; box-shadow:none!important }
 .Spielen { border-radius:23px 6px 6px 23px!important }
@@ -180,7 +184,7 @@ export const SPIELINFO = `
 .hs-i .hs-i-play { position: absolute; left: 16px; bottom: 16px; padding: 10px 20px; border-radius: 99px; background: var(--hs-a); color: #1a0d05; font-weight: 700 }
 .hs-i .hs-i-stop { position: absolute; right: 12px; top: 12px; width: 36px; height: 36px; border-radius: 50%; background: #000a; color: #fff }
 .hs-i-strip { display: flex; gap: 8px; margin-top: 10px; padding-bottom: 6px; overflow-x: auto }
-.hs-i-strip button { position: relative; flex: 0 0 120px; aspect-ratio: 16/9; padding: 0; border-radius: 10px; overflow: hidden; background: var(--hs-h); opacity: .6 }
+.hs-i-strip button { position: relative; isolation: isolate; flex: 0 0 120px; aspect-ratio: 16/9; padding: 0; border-radius: 10px; overflow: hidden; background: var(--hs-h); opacity: .6 }
 .hs-i-strip button:hover, .hs-i-strip button.hs-i-at { opacity: 1 }
 .hs-i-strip button.hs-i-at { box-shadow: inset 0 0 0 2px var(--hs-a) }
 .hs-i-strip img { width: 100%; height: 100%; object-fit: cover; position: relative; z-index: -1 }
@@ -193,14 +197,62 @@ export const SPIELINFO = `
 .hs-i-tags span { padding: 3px 11px; border-radius: 99px; background: var(--hs-h); color: var(--hs-l); font-size: 12px }
 .hs-i dl { margin: 0; display: grid; gap: 6px }
 .hs-i dl div { display: grid; grid-template-columns: 120px 1fr; gap: 10px }
+.hs-i-cells { display: flex }
+.hs-i-sign { color: #fff6 }
+.hs-i-sign svg { display: block; width: 26px; height: 26px; margin: 2px }
+.hs-wait { background: linear-gradient(100deg, var(--hs-h) 40%, var(--hs-h2) 50%, var(--hs-h) 60%) 0 0/300% 100%; animation: hs-wait 1.6s linear infinite }
+.hs-line { height: 14px; margin: 10px 0; border-radius: 99px }
+@keyframes hs-wait { from { background-position: 100% 0 } to { background-position: 0 0 } }
+@media (prefers-reduced-motion: reduce) { .hs-wait { animation: none } }
 .hs-i dt { color: var(--hs-l) } .hs-i dd { margin: 0 }
+`;
+
+/** Der Reiter „Meine Stores“ und seine Seite. */
+const STORES = `
+.hs-reiter { appearance: none; border: 0; background: none; border-radius: 99px; padding: 5px 14px; margin: 0 2px; height: 32px; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--hs-l); cursor: pointer; -webkit-app-region: no-drag }
+.hs-reiter:hover { background: var(--hs-f) }
+.hs-stores-open .hs-reiter { background: var(--hs-h); color: var(--hs-t) }
+.hs-stores-open .Reiter.ReiterAktiv { background: none }
+.hs-stores-open .Reiter.ReiterAktiv .ReiterText { color: var(--hs-l)!important }
+.hs-stores { position: absolute; inset: 0; z-index: 5; background: var(--hs-f); color: var(--hs-t); font-size: 14px }
+.hs-s-page { position: absolute; isolation: isolate; inset: 0; overflow-y: auto; background: var(--hs-f) }
+.hs-stores button { appearance: none; border: 0; cursor: pointer; font: inherit; color: inherit }
+.hs-s-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 18px 28px; background: var(--hs-f) }
+.hs-s-head h1 { margin: 0 14px 0 0; font-size: 22px; font-weight: 700 }
+.hs-s-head button, .hs-stores .hs-s-button { padding: 8px 16px; border-radius: 99px; background: var(--hs-h); color: var(--hs-l) }
+.hs-s-head button:hover, .hs-stores .hs-s-button:hover { background: var(--hs-h2) }
+.hs-s-head button.hs-s-at { background: var(--hs-t); color: var(--hs-g); font-weight: 600 }
+.hs-s-head input { flex: 0 1 280px; margin-left: auto; padding: 9px 16px; border: 0; outline: 0; border-radius: 99px; background: var(--hs-h); color: var(--hs-t); font: inherit }
+.hs-s-head input:focus { box-shadow: inset 0 0 0 2px var(--hs-a) }
+.hs-s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; padding: 6px 28px 40px }
+.hs-stores .hs-s-game { padding: 0; background: none; text-align: left; content-visibility: auto; contain-intrinsic-size: 150px 265px }
+.hs-s-cover { position: relative; display: grid; place-items: center; aspect-ratio: 2/3; padding: 12px; box-sizing: border-box; overflow: hidden; border-radius: 14px; background: var(--hs-h); color: var(--hs-l); text-align: center; transition: transform .15s }
+.hs-s-game:hover .hs-s-cover { transform: scale(1.03) }
+.hs-s-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.hs-s-cover b { position: absolute; left: 8px; bottom: 8px; padding: 3px 10px; border-radius: 99px; background: var(--hs-a); color: #1a0d05; font-size: 12px }
+.hs-s-name { margin-top: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.hs-s-store { color: var(--hs-l); font-size: 12px }
+.hs-s-empty { padding: 40px 28px; color: var(--hs-l) }
+.hs-s-detail { padding: 10px 30px 40px }
+.hs-s-hero { position: relative; height: 320px; overflow: hidden; background: var(--hs-g) }
+.hs-s-hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25% }
+.hs-s-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0000 55%, var(--hs-f)) }
+.hs-s-hero > :is(h1, .hs-s-logo) { position: absolute; z-index: 1; left: 30px; bottom: 24px; inset-block-start: auto; width: auto; height: auto; max-width: 320px; max-height: 150px; margin: 0; object-fit: contain }
+.hs-s-hero > h1 { max-width: 70%; font-size: 34px; text-shadow: 0 2px 12px #000 }
+.hs-stores .hs-s-back { position: absolute; z-index: 1; left: 20px; top: 16px; background: #000a; color: #fff }
+.hs-s-act { display: flex; align-items: center; gap: 10px; margin: 0 0 22px -10px }
+.hs-stores .hs-s-button.hs-s-main { min-width: 164px; height: 46px; font-size: 18px; background: var(--hs-a); color: #1a0d05; font-weight: 700 }
+.hs-stores .hs-s-button:disabled { cursor: default; opacity: .8 }
+.hs-s-bar { flex: 0 1 320px; height: 8px; border-radius: 9px; background: var(--hs-h2); overflow: hidden }
+.hs-s-bar i { display: block; height: 100%; border-radius: 9px; background: var(--hs-a); transition: width .4s }
+.hs-s-wrong { color: #ff8a75 }
 `;
 
 /** Kennt Steam mehr Namen nicht mehr als diesen Anteil, sähe das Fenster zusammengestückelt aus. */
 const LOST = 0.15;
 
 /** Der Stil mit Steams Namen. */
-export const sheetOf = (names: Record<string, string>) => (STIL + SPIELINFO).replace(/\.([A-Z][A-Za-z]+)(?![\w-])/g, (all, name) => (names[name] ? `.${names[name]}` : all));
+export const sheetOf = (names: Record<string, string>) => (STIL + SPIELINFO + STORES).replace(/\.([A-Z][A-Za-z]+)(?![\w-])/g, (all, name) => (names[name] ? `.${names[name]}` : all));
 
 /** Ob der Stil zu den Klassen passt, die Steam gerade hat. */
 export function fits(known: Set<string>, names: Record<string, string> = NAMEN): boolean {

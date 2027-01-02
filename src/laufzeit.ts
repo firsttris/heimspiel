@@ -23,6 +23,9 @@ export interface Entry {
   wide: string | null;
   /** Liegt auf einem Server. */
   network?: boolean;
+  /** Gespielte Sekunden und Zeitpunkt des letzten Spielens, wie Laufzeit sie zählt. */
+  playtime?: number;
+  lastPlayed?: number;
 }
 export interface Install {
   key: string;
@@ -239,6 +242,32 @@ export async function installGame(e: Entry) {
     fail("Installation")(err);
     toaster.toast({ title: `${e.name} wurde nicht installiert`, body: String(err) });
   }
+}
+function labelOf(mine: Install | null, finishing: boolean): string {
+  if (finishing) return "Wird eingerichtet …";
+  if (mine?.state === "running") return mine.percent ? `Lädt ${mine.percent} %` : "Wird vorbereitet …";
+  return mine?.state === "failed" ? "Nochmal versuchen" : "Installieren";
+}
+/** Wie weit die Installation dieses Spiels ist und was auf seinem Knopf steht. */
+export function installOf(key: string) {
+  const mine = install?.key === key ? install : null;
+  const running = mine?.state === "running";
+  // Fertig geladen, aber noch ohne Steam-Eintrag und Bilder.
+  const finishing = mine?.state === "done" || (running && mine?.percent === 100);
+  return { loads: running && !finishing, busy: running || finishing, percent: mine?.percent ?? 0, label: labelOf(mine, finishing), error: mine?.state === "failed" ? mine.error : undefined };
+}
+/** Freier Platz dort, wohin das Spiel käme. */
+export function useFree(key: string): number {
+  const [free, setFree] = useState(0);
+  useEffect(() => {
+    const alive = { now: true };
+    storeInfo(key).then(
+      (x) => alive.now && setFree(x.free),
+      (e) => console.error("[heimspiel]", e),
+    );
+    return () => void (alive.now = false);
+  }, [key]);
+  return free;
 }
 export const openStoreGame = (e: Entry) => Navigation.Navigate(`/heimspiel/store/${encodeURIComponent(e.key)}`);
 export const cancelInstall = () => api.cancelInstall();

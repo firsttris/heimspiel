@@ -270,6 +270,8 @@ def read_library() -> list:
             "cover": covers.get(g["key"]),
             "wide": (game.get("artwork") or {}).get("wide"),
             "network": on_network(exes.get(g.get("game_id"), "")),
+            "playtime": g.get("playtime_secs") or 0,
+            "lastPlayed": g.get("last_played") or 0,
         }
         umu = re.fullmatch(r"umu-(\d+)", game.get("umu_id") or "")
         if g["key"] in chosen:

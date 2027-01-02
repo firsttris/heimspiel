@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 
 import "./umgebung.mjs";
@@ -8,7 +9,12 @@ const { fits, sheetOf } = await import("../../src/anstrich-stil.ts");
 
 test("jede eigene Klasse im Stil hat einen Steam-Namen, und jeder Name wird gebraucht", () => {
   const css = sheetOf(NAMEN);
-  for (const [name, steam] of Object.entries(NAMEN)) assert.ok(css.includes(`.${steam}`), `${name} kommt im Stil nicht vor`);
+  const ordner = new URL("../../src/", import.meta.url);
+  const code = readdirSync(ordner)
+    .filter((datei) => datei.endsWith(".tsx"))
+    .map((datei) => readFileSync(new URL(datei, ordner), "utf8"))
+    .join("");
+  for (const [name, steam] of Object.entries(NAMEN)) assert.ok(css.includes(`.${steam}`) || new RegExp(`NAMEN\\.${name}\\b`).test(code), `${name} wird nicht gebraucht`);
   // Was übrig bleibt, sind Steams lesbare Klassen; neue hier eintragen.
   const left = new Set([...css.matchAll(/\.([A-Z][A-Za-z]+)(?![\w-])/g)].map((m) => m[1]));
   assert.deepEqual([...left].sort(), ["ContextMenuPopupBody", "DialogButton", "DialogCheckbox", "DialogContent", "DialogContentTransition", "DialogDropDown", "DialogInput", "ModalDialogBody", "PageListColumn", "Primary", "Secondary"]);
