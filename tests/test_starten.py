@@ -10,14 +10,16 @@ import unittest
 
 from hilfe import PY, ROOT, Fall
 
-# Ein Emulator, der beim Beenden noch kurz seinen Spielstand schreibt, wie es die meisten tun.
+# Ein Emulator, der beim Beenden noch kurz seinen Spielstand schreibt. Beim zweiten Signal gibt er auf, wie RetroArch.
 EMULATOR = """
-import signal, sys, time
+import os, signal, sys, time
 def ende(*_):
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(1))
     time.sleep(0.4)
     open(sys.argv[2], "w").write("gesichert")
     sys.exit(0)
 signal.signal(signal.SIGTERM, ende)
+signal.signal(signal.SIGINT, ende)
 open(sys.argv[1], "w").close()
 time.sleep(30)
 """
@@ -56,12 +58,22 @@ class Beenden(Fall):
         return self.at(name)
 
     def test_emulator_darf_noch_sichern(self):
-        job = {"argv": [sys.executable, self.script("emulator.py", EMULATOR), self.at("da"), self.at("stand")], "env": {}, "cwd": self.folder, "key": "snes/spiel", "played": self.at("gespielt.json")}
+        self.emulator([])
+
+    def test_emulator_in_einer_huelle_darf_noch_sichern(self):
+        """Flatpak steckt das Programm in eine Hülle, die „Beenden“ nicht weitergibt: Ohne sie lief es weiter, bis Steam es abwürgte."""
+        self.emulator(["bash", self.script("huelle.sh", '"$@"\nexit $?\n')])
+
+    def emulator(self, wrapper: list[str]):
+        job = {"argv": [*wrapper, sys.executable, self.script("emulator.py", EMULATOR), self.at("da"), self.at("stand")], "env": {}, "cwd": self.folder, "key": "snes/spiel", "played": self.at("gespielt.json")}
         with open(self.at("lauf", "start.json"), "w", encoding="utf-8") as f:
             json.dump(job, f)
-        process = subprocess.Popen([sys.executable, os.path.join(PY, "starten.py"), self.at("lauf")], env={**os.environ, "HOME": self.folder})
+        process = subprocess.Popen([sys.executable, os.path.join(PY, "starten.py"), self.at("lauf")], env={**os.environ, "HOME": self.folder}, start_new_session=True)
         self.addCleanup(process.kill)
         wait_for(self.at("da"))
+        # So macht es Steam: erst die ganze Gruppe, gleich danach noch einmal das gestartete Programm
+        os.killpg(process.pid, signal.SIGINT)
+        time.sleep(0.001)
         process.send_signal(signal.SIGTERM)
         process.wait(timeout=15)
         self.assertTrue(os.path.exists(self.at("stand")), "Der Emulator wurde abgewürgt, bevor er sichern konnte")

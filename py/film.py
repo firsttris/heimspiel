@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 
+import beenden
 from cec import Inbox
 from folgen import sections, times
 from namarr import NamarrFehler, ask, full, read_config
@@ -862,9 +863,7 @@ def main():
             awake.set(not player.state["pause"])
     finally:
         player.save()
-        if process.poll() is None:
-            process.terminate()
-        process.wait(timeout=10)
+        beenden.end(process)
 
 
 if __name__ == "__main__":

@@ -666,8 +666,8 @@ class Plugin:
 
     async def apps(self) -> list:
         """Streaming-Seiten für die Leiste; sie brauchen Brave."""
-        flatpaks = os.path.join(HOME, ".local/share/flatpak/app")
-        if not os.path.isdir(os.path.join(flatpaks, "com.brave.Browser")):
+        # Für den Benutzer oder für das ganze System installiert
+        if not any(os.path.isdir(os.path.join(place, "app/com.brave.Browser")) for place in (os.path.join(HOME, ".local/share/flatpak"), "/var/lib/flatpak")):
             return []
         script = os.path.join(decky.DECKY_PLUGIN_DIR, "dist/netz.py")
         return [{"name": name, "exe": "/usr/bin/python3", "options": f'"{script}" {site}'}

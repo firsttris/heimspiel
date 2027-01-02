@@ -13,6 +13,7 @@ import sys
 import textwrap
 import time
 
+import beenden
 from cec import Inbox
 from film import REMOTE_MENU, ACCENT, APP, FONT, LANGUAGES, MUTED, SHOW_S, RESCAN_S, SOCKET, Awake, Pads, box, clean, end_in_order, line
 from logos import Logos
@@ -626,9 +627,7 @@ def main():
             awake.set(not player.state["pause"])
     finally:
         player.save()
-        if process.poll() is None:
-            process.terminate()
-        process.wait(timeout=10)
+        beenden.end(process)
 
 
 if __name__ == "__main__":
