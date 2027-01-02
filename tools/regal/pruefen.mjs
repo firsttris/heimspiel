@@ -147,6 +147,21 @@ const flick = async (count) => {
 await act("film", 0);
 await wait(3500);
 await check("anfang", true);
+// Ob die Hülle links oder rechts im Regal steckt: Herausgeholt steht sie immer an derselben Stelle.
+const places = [];
+for (const i of [1, 12, 24, 40]) {
+  await act("choose", i);
+  await wait(600);
+  await act("pull");
+  await page.waitForFunction((i) => window.held?.id === i, i, { timeout: 30000 }).catch(() => fault(`Hülle ${i} kam nicht heraus`));
+  places.push(await page.evaluate(() => (held.left + held.right) / 2 / innerWidth));
+  if (BILDER) {
+    await wait(1500);
+    await look(`heraus-${i}`);
+  }
+}
+console.log(`herausgeholt bei ${places.map((x) => x.toFixed(3)).join(" ")}`);
+if (Math.max(...places) - Math.min(...places) > 0.005) fault("Herausgeholte Hüllen stehen an verschiedenen Stellen");
 for (let round = 1; round <= +RUNDEN; round++) {
   const at = await flick(25);
   await act("push");

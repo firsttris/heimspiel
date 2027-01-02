@@ -30,6 +30,8 @@ const TURN = -1.27;
 const HELD_PX = 400;
 /** Nah davor sieht man nur ein einziges Brett; dafür ist das Stück Holz mit den schönsten Ästen ausgesucht. */
 const CUT = 12;
+/** So weit links der Mitte steht eine gehaltene Hülle, gemessen an der Bildhöhe: Mit dem Text daneben (`hs-rcard`, 62 von 100 und der Abstand) ist sie mittig. */
+const ASIDE = 0.645 / 2;
 /** Platz neben der aufgeklappten Hülle. */
 const SIDE = 2.0;
 /** So viel bleibt daneben und am Rand mindestens frei; der Trailer soll auch neben breiten CD-Hüllen groß sein. */
@@ -1270,11 +1272,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const it = items[h.i];
     const p = clamp(h.p, 0, 1);
     const { distance } = frame();
-    const near = (distance - pullOf(it)) / distance;
-    const half = ((distance - pullOf(it)) * SLOPE * camera.aspect) / 2;
-    const middle = goalX();
-    const [first, last] = [middle - half + (board ? 1.5 : 1.15), middle + half - 1.5];
-    h.x = apart ?? clamp(middle + (it.x - middle) * near, first, last);
+    // Immer an derselben Stelle im Bild, egal wo im Regal sie steckt; nur auf schmalen Bildschirmen näher an der Mitte.
+    const high = (distance - pullOf(it)) * SLOPE;
+    h.x = apart ?? goalX() + Math.min(0, Math.max(-ASIDE * high, 1.15 - (high * camera.aspect) / 2));
     const { x, out, turn } = path(h.group, it, p, h.x, h.rest, h.sway, clamp(h.n, 0, 1), h.start);
     shine(h, it.case, Math.max(smooth(0.08, 0.6, p), 0.5 * h.n));
     // Solange sie im Regal steckt, gilt sein Licht, genau wie für die Nachbarn. Erst auf dem Weg hinaus blendet das volle darüber.
@@ -1459,7 +1459,8 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const { case: box } = items[h.i];
     prepare(box);
     warm(items[h.i]);
-    const at = (x: number, z = pullOf(items[h.i])) => (point.set(x, cam.y, z).project(camera).x * 0.5 + 0.5) * canvas.clientWidth;
+    // Die Kamera fährt vielleicht noch; gemeint ist, wo die Hülle steht, wenn sie da ist.
+    const at = (x: number, z = pullOf(items[h.i])) => (point.set(x - goalX() + camera.position.x, cam.y, z).project(camera).x * 0.5 + 0.5) * canvas.clientWidth;
     const reach = (items[h.i].case.depth / 1.32) * 0.86;
     const last = items[items.length - 1];
     const ending = last.left + last.case.width + 0.05;
