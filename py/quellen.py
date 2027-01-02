@@ -12,6 +12,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from ablage import read as _read, write as _write
+from gemeinsam import Gemeinsam
 from konsolen import Fehler
 from titel import ID, _age, _get, _iso, _plain, _title, _try
 
@@ -181,9 +182,10 @@ PLUTO_ROWS = {
 class Pluto:
     name = "Pluto TV"
 
-    def __init__(self, runtime: str):
+    def __init__(self, runtime: str, shared: Gemeinsam):
+        self.shared = shared
         self.path = os.path.join(runtime, "mediathek-pluto.json")
-        self.lock = threading.Lock()
+        self.lock, self.reading = threading.Lock(), threading.Lock()
         self.session: tuple[float, dict] = (0, {})
         self.held: dict = {}
 
@@ -234,13 +236,9 @@ class Pluto:
         if time.time() - held.get("at", 0) < PLUTO_AGE_S:
             self.held = held
             return held
-        try:
+
+        def fetch() -> dict:
             token = self._start()["sessionToken"]
-        except Fehler:
-            return held or {"titles": {}, "rows": []}
-        with self.lock:
-            if time.time() - self.held.get("at", 0) < PLUTO_AGE_S:
-                return self.held
             found = _try(f"{PLUTO}categories?includeItems=true&offset=1000&page=1&sort=number%3Aasc", {"Authorization": f"Bearer {token}"})
             titles, rows = {}, []
             for c in found.get("categories") or []:
@@ -248,8 +246,16 @@ class Pluto:
                 titles.update({t["ref"]: t for t in there})
                 rows.append([c.get("name") or "", [t["ref"] for t in there]])
             if not titles:
+                raise Fehler("Pluto TV antwortet gerade nicht.")
+            return {"at": int(time.time()), "titles": titles, "rows": rows}
+
+        with self.reading:
+            if time.time() - self.held.get("at", 0) < PLUTO_AGE_S:
+                return self.held
+            try:
+                self.held = self.shared.renew("pluto", PLUTO_AGE_S, held, fetch)
+            except Fehler:
                 return held or {"titles": {}, "rows": []}
-            self.held = {"at": int(time.time()), "titles": titles, "rows": rows}
             _write(self.path, self.held)
             return self.held
 

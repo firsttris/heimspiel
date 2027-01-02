@@ -296,8 +296,12 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rside .hs-critics b { font-size: 2.9vh; } .hs-rside .hs-critics span, .hs-rside .hs-critics em { font-size: 1.55vh; white-space: nowrap; }
 /* Schmale Bildschirme wie das Steam Deck: lieber ein ordentliches Bild als viel Text. */
 @media (max-aspect-ratio: 17/10) { .hs-rside .hs-text { -webkit-line-clamp: 3; } .hs-rside .hs-critics em { display: none; } .hs-rside .hs-critics { gap: 1vh 2.2vh; } }
-.hs-rbuttons { display: flex; flex-wrap: wrap; gap: 1.2vh; margin-top: 2.4vh; text-shadow: none; }
-.hs-rbuttons .hs-btn { white-space: pre; padding: 1.1vh 2.4vh; font-size: 2vh; }
+.hs-rbuttons { display: flex; gap: 1.2vh; margin-top: 2.4vh; text-shadow: none; }
+.hs-rbuttons .hs-btn { white-space: pre; padding: 1.1vh 2.4vh; font-size: 2vh; flex: none; display: flex; align-items: center; gap: 1vh; }
+.hs-rbuttons svg { flex: none; }
+/* Zu eng für alle Texte: Der wichtigste Knopf behält seinen, die anderen zeigen ihr Symbol. */
+.hs-tight { gap: 0.8vh; } .hs-tight .hs-btn { padding: 1.1vh 1.3vh; min-height: 2.9vh; flex: 0 1 auto; min-width: 0; } .hs-tight .hs-btn span { overflow: hidden; text-overflow: ellipsis; }
+.hs-tight .hs-iconic { flex: none; } .hs-tight .hs-iconic span { display: none; }
 /* Hinter diesen Knöpfen steht das Regal, darum sind sie deckend. */
 .hs-rbuttons .hs-btn:not(.hs-main) { background: #3a3a42; }
 .hs-rcard .hs-title { font-size: 3.6vh; line-height: 1.18; text-wrap: balance; }

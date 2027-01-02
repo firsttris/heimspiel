@@ -83,6 +83,7 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
     if (!engine || !apps.length) return;
     let alive = true;
     at.current = Math.min(at.current, apps.length - 1);
+    setFront(false);
     engine.exhibit(apps.map((a) => a.own!.exhibit!), at.current).catch((e) => {
       console.error("[heimspiel] Vitrine", e);
       if (alive) onFail();

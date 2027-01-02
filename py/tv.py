@@ -1,6 +1,7 @@
 """Live-TV aus öffentlichen M3U-Listen und XMLTV-EPG: Senderliste, Programm und Startbefehl für sender.py."""
 import gzip
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -9,7 +10,6 @@ import ssl
 import sys
 import threading
 import time
-import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +25,9 @@ from sender_extra import PLAYLIST as EXTRA_RADIO
 
 TIMEOUT_S = 20
 LIST_MAX_AGE_S = 6 * 3600
+# Antwortete eine Liste nicht, wird bald wieder gefragt. So lange bleiben ihre Sender von vorher stehen.
+RETRY_S = 3600
+KEEP_S = 7 * 86400
 # Die Programmlisten reichen Tage voraus, sind aber groß.
 EPG_MAX_AGE_S = 8 * 3600
 EPG_PAST_S = 3600
@@ -157,7 +160,11 @@ def _ssl_context():
 def _download(url: str, limit: int = 40_000_000) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_ssl_context()) as r:
-        return r.read(limit)
+        data = r.read(limit)
+        size = int(r.headers.get("Content-Length") or 0)
+        if len(data) < min(size, limit):
+            raise OSError("Die Verbindung brach ab")
+        return data
 
 
 # Eigene Listen-Adressen können Zugangsdaten enthalten.
@@ -485,7 +492,8 @@ class Tv:
         now = time.time()
         return {k for k, v in _read(self.dead_path, {}).items() if v["times"] >= DEAD_AFTER and now - v["at"] < DEAD_S}
 
-    def _fetch_all_lists(self, cfg: dict) -> tuple[list[dict], list[str], list[str]]:
+    def _fetch_all_lists(self, cfg: dict) -> tuple[list[dict], list[str], dict[str, str]]:
+        """Die Sender, die Adressen der Programmlisten und die Pakete, von denen eine Liste fehlt: Kennung → Name."""
         jobs: list[tuple[dict, dict]] = []
         epg_urls: list[str] = []
         for pack in PACKS:
@@ -506,19 +514,19 @@ class Tv:
             try:
                 text = src.get("text") or _download(src["url"]).decode("utf-8", "replace")
                 return pack, parse_m3u(text, pack["id"], pack["badge"], pack["color"], src.get("filter_group"), src.get("group")), None
-            except (OSError, urllib.error.URLError, ValueError) as e:
+            except (OSError, ValueError, http.client.HTTPException) as e:
                 # Ohne Adresse: in eigenen Listen stecken oft Zugangsdaten.
                 print(f"tv list {pack['id']}: {type(e).__name__}", file=sys.stderr, flush=True)
                 return pack, ([], None), pack["label"]
 
         all_channels: list[dict] = []
-        failed: list[str] = []
+        failed: dict[str, str] = {}
         seen_by_pack: dict[str, set[str]] = {}
 
         with ThreadPoolExecutor(max_workers=min(6, max(1, len(jobs)))) as pool:
             for pack, (found, header_epg), err in pool.map(load_one, jobs):
                 if err:
-                    failed.append(err)
+                    failed[pack["id"]] = err
                     continue
                 if header_epg and pack["id"] == "custom" and not cfg["customEpg"]:
                     epg_urls.append(header_epg)
@@ -531,7 +539,7 @@ class Tv:
                     seen |= keys
                     all_channels.append(ch)
 
-        return all_channels, list(dict.fromkeys(epg_urls)), list(dict.fromkeys(failed))
+        return all_channels, list(dict.fromkeys(epg_urls)), failed
 
     def _refresh_epg_async(self, epg_urls: list[str], channels: list[dict]):
         if self._epg_loading or not epg_urls:
@@ -544,6 +552,7 @@ class Tv:
         def worker():
             try:
                 merged: dict[str, list[dict]] = {}
+                failed = False
                 for url in epg_urls:
                     try:
                         raw = _download(url)
@@ -552,9 +561,16 @@ class Tv:
                             if k not in merged or len(progs) > len(merged[k]):
                                 merged[k] = progs
                     except Exception as e:
+                        failed = True
                         print(f"tv epg: {type(e).__name__}", file=sys.stderr, flush=True)
                 if merged:
-                    _write(self.epg_path, {"at": int(time.time()), "version": EPG_VERSION, "programmes": merged})
+                    now = int(time.time())
+                    if failed:
+                        # Was die fehlende Liste zuletzt wusste, gilt weiter; es reicht Tage voraus.
+                        for k, progs in _read(self.epg_path, {}).get("programmes", {}).items():
+                            if k in wanted and k not in merged and (ahead := [p for p in progs if p["stop"] > now - EPG_PAST_S]):
+                                merged[k] = ahead
+                    _write(self.epg_path, {"at": now - EPG_MAX_AGE_S + RETRY_S if failed else now, "version": EPG_VERSION, "programmes": merged})
                 self._learn_ratings(merged)
             finally:
                 self._epg_loading = False
@@ -648,13 +664,20 @@ class Tv:
             with self._lock:
                 found, epg_urls, failed = self._fetch_all_lists(cfg)
                 if found:
+                    at = full = int(now)
+                    if failed:
+                        at, full = int(now - LIST_MAX_AGE_S + RETRY_S), known.get("full", known.get("at", 0))
+                        if now - full < KEEP_S:
+                            there = {c["id"] for c in found} | {(c["pack"], _norm_name(c["name"])) for c in found}
+                            found += [c for c in known.get("channels", []) if c["pack"] in failed and not {c["id"], (c["pack"], _norm_name(c["name"]))} & there]
+                            epg_urls = list(dict.fromkeys([*epg_urls, *known.get("epgUrls", [])]))
                     fresh_list = found
-                    known = {"at": int(now), "channels": found, "epgUrls": epg_urls}
+                    known = {"at": at, "full": full, "channels": found, "epgUrls": epg_urls}
                     _write(self.cache_path, known)
                 if failed and not found:
                     error = "Die IPTV-Listen konnten nicht geladen werden."
                 elif failed:
-                    error = f"Teilweise nicht erreichbar: {', '.join(failed)}"
+                    error = f"Teilweise nicht erreichbar: {', '.join(dict.fromkeys(failed.values()))}"
 
         stored = _read(self.epg_path, {})
         epg_age = now - stored.get("at", 0) if stored.get("version") == EPG_VERSION else now

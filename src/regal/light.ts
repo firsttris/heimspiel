@@ -167,8 +167,10 @@ void show(vec3 c) {
 `;
 
 const VERTEX = /* glsl */ `
-varying vec3 W; varying vec3 N; varying vec2 V; varying vec2 A; varying vec2 S; varying float O;
+varying vec3 W; varying vec3 N; varying vec2 V; varying vec2 A; varying vec2 S; varying float O; varying float K;
 attribute vec2 across;
+/* Wie weit sie als gewählte vorsteht, 0 bis 1. An der Lage allein sieht man es nicht, denn ein paar stehen immer etwas vor. */
+attribute float chosen;
 attribute vec2 size;
 #ifdef USE_INSTANCING_COLOR
 varying vec3 C;
@@ -177,6 +179,7 @@ void main() {
   vec4 p = vec4(position, 1.);
   A = across;
   S = size;
+  K = chosen;
   #if defined(ROUND) && defined(USE_INSTANCING)
   /* Die Kanten bleiben gleich rund, egal wie dick die Hülle ist. */
   vec3 k = sign(position);
@@ -333,7 +336,9 @@ uniform sampler2D voll_spine, voll_lid, map, old;
 uniform float mirror, ground, blend;
 varying vec2 A;
 varying vec2 S;
+varying float K;
 void main() {
+  float mine = seek * smoothstep(.5, 1., K);
   /* Runde Ecken */
   vec2 e = abs(A - .5) * S - S * .5 + ROUND;
   float o = length(max(e, 0.)) - ROUND, soft = clamp(.5 - o / max(fwidth(o), 1e-4), 0., 1.);
@@ -364,7 +369,7 @@ void main() {
   float top = smoothstep(.965, .99, A.y) * (1. - .5 * smoothstep(.992, 1., A.y));
   c += (t * texture2D(voll_lid, vec2(lu(), .02)).rgb * WB * EX * 1.2 + strip(normalize(vec3(a * .12, .75, .66)), .24, ground) * 2. + .035) * top;
   /* Der Rand in der Farbe, die überall die Auswahl zeigt */
-  c = mix(c * eye() * spot(W.z), vec3(1., .15, .014) * 1.3, seek * smoothstep(.05, .1, W.z) * smoothstep(-.024, -.018, o));
+  c = mix(c * eye() * (1. + .12 * mine), vec3(1., .15, .014) * 1.3, mine * smoothstep(-.024, -.018, o));
   show(c);
   gl_FragColor.a = soft;
 }`;

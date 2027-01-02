@@ -4,13 +4,14 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 
 - `npm install && npm run build` baut nach `dist/`
 - `./deploy.sh` spielt es auf das Gerät und lädt es dort neu
+- `python3 -m unittest discover -s tests` prüft den Hintergrunddienst, `npm test` die Logik der Oberfläche, beides ohne Gerät und ohne Netz
 - `tools/fernseher.sh aus` schaltet den Fernseher aus und lässt das Gerät an, damit man in Ruhe weiterentwickeln kann; `an` macht beides rückgängig, `normal` nur die Einstellung, `stand` zeigt sie.
   Ohne das schläft das Gerät mit dem Fernseher ein. Es ist der HDMI-CEC-Schalter aus Steams Einstellungen; die Fernbedienung geht weiter
 - Neues Gerät: Ordner dorthin kopieren, `sudo bash einrichten.sh` (installiert auch Decky, falls es fehlt), dann neu starten
 - Oben steht, was es ist (Start, PC-Spiele, Konsolen, Filme & Serien, Live-TV, Radio, Mediathek), darunter die Auswahl daraus
 - Start zeigt unter „Zuletzt gespielt“ die letzten 30 Spiele von PC und Konsolen gemeinsam, daneben „Weiterschauen“ für angefangene Filme und
   Serien. Auch Favoriten mischt alle Spiele
-- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam
+- Spiele aus Laufzeit (Epic, GOG, Amazon) stehen unter PC-Spiele, neben denen aus Steam; eingerichtete kommen von selbst nach Steam (ohne einen Steam-Eintrag für Laufzeit nur Store-Spiele und solche auf einem Server)
 - Konsolenspiele aus [ES-DE](https://es-de.org) stehen im Reiter Konsolen: Heimspiel liest dessen Listen, Bilder, Videos und
   Emulator-Einstellungen nur und startet mit demselben Emulator. Favoriten und Spielzeit merkt es sich selbst
 - Kennt weder Steam noch der Store ein Spiel, kommen Beschreibung, Bilder und Trailer von derselben Fassung in ES-DE, falls es dort eine gibt
@@ -60,6 +61,10 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet. YouTube, Netflix und Prime Video zeigen ihr Logo, bis die Seite bedienbar ist
 - Das Menü der Steam-Taste (im Spiel und außerhalb), Ein/Aus, Rückfragen, Schnellmenü und Benachrichtigungen haben dasselbe Aussehen; passt nach einem Steam-Update etwas nicht mehr, erscheint Steams eigenes Menü
+- **Mehrere Geräte** halten sich über einen gemeinsamen Ordner gleich, etwa auf einem NAS. Dafür auf jedem Gerät `~/homebrew/settings/Heimspiel/abgleich.json`
+  mit `{"folder": "/pfad/zum/ordner"}` anlegen. Der Ordner muss schon da sein, ein Programm auf dem Server braucht es nicht:
+  - Favoriten, Merkliste, TV-Auswahl, zuletzt Gespieltes und wie weit eine Sendung der Mediathek gesehen ist. Die letzte Änderung gilt, auch wenn ein Gerät lange aus war
+  - Die Listen der Mediathek holt das Gerät, das zuerst merkt, dass sie zu alt sind; die anderen lesen sie fertig aus dem Ordner
 - **Updates und Sicherung** laufen nachts von allein, oder nach dem nächsten Einschalten, falls das Gerät aus war; nie während eines Spiels oder Films
   und abschaltbar unter Decky → Heimspiel. Der Reihe nach:
   - Sicherung: führt `~/.config/heimspiel/sicherung` aus, falls es die Datei gibt. Dort steht, wohin gesichert wird, etwa ein `rsync` auf ein NAS.

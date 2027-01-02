@@ -126,7 +126,7 @@ def wait_free(until: float, still: bool = False):
 class Care:
     def __init__(self):
         self.state = load(STATE, {})
-        for key in ("steps", "good", "bad", "pinned"):
+        for key in ("steps", "good", "bad", "pinned", "undo"):
             self.state.setdefault(key, {})
         self.state.setdefault("log", [])
         self.until = time.monotonic() + GIVE_UP_S
@@ -192,18 +192,34 @@ class Care:
     def flatpak(self, app: str, name: str, testable: bool):
         commit = lambda: must("flatpak", "info", "--user", "--show-commit", app, timeout=60).strip()
         version = lambda: (re.search(r"^\s*Version:\s*(\S+)", must("env", "LC_ALL=C", "flatpak", "info", "--user", app, timeout=60), re.M) or [0, "?"])[1]
-        before, old = commit(), version()
+
+        def back(to: str, old: str):
+            broken = version()
+            # Ohne Netz klappt das vielleicht erst in der nächsten Nacht; bis dahin steht hier, wohin es zurückgeht.
+            self.state["undo"][app] = {"from": commit(), "to": to, "version": old}
+            must("flatpak", "update", "--user", "-y", "--noninteractive", f"--commit={to}", app)
+            del self.state["undo"][app]
+            self.note(name, broken, old, back=True)
+
         origin = must("flatpak", "info", "--user", "--show-origin", app, timeout=60).strip()
         latest = must("flatpak", "remote-info", "--user", "--show-commit", origin, app, timeout=120).strip()
+        undo = self.state["undo"].get(app)
+        if undo and commit() == undo["from"]:
+            try:
+                back(undo["to"], undo["version"])
+            except (RuntimeError, subprocess.TimeoutExpired):
+                # Vielleicht gibt es die alte Fassung nicht mehr, dafür aber eine neuere.
+                if latest == undo["from"]:
+                    raise
+        self.state["undo"].pop(app, None)
+        before, old = commit(), version()
         if latest in (before, self.state["bad"].get(app)):
             return
         worked = testable and self.starts("flatpak", "run", "--user", app)
         must("flatpak", "update", "--user", "-y", "--noninteractive", app)
         if worked and not self.starts("flatpak", "run", "--user", app):
-            broken = version()
             self.state["bad"][app] = latest
-            must("flatpak", "update", "--user", "-y", "--noninteractive", f"--commit={before}", app)
-            self.note(name, broken, old, back=True)
+            back(before, old)
         else:
             self.note(name, old, version())
 
@@ -266,18 +282,21 @@ class Care:
             shutil.rmtree(kept, ignore_errors=True)
             os.makedirs(kept)
             install(PLUGIN, kept)
-            try:
-                install(fresh, PLUGIN)
-                problem = reload(new)
-            except Exception as e:
-                problem = str(e) or type(e).__name__
+
+            def tried(source: str, version: str) -> str | None:
+                try:
+                    install(source, PLUGIN)
+                    return reload(version)
+                except Exception as e:
+                    return str(e) or type(e).__name__
+
+            problem = tried(fresh, new)
             if not problem:
                 self.note("Heimspiel", now, new)
                 return None
             self.state["bad"]["heimspiel"] = new
-            install(kept, PLUGIN)
+            again = tried(kept, now)
             self.note("Heimspiel", new, now, back=True)
-            again = reload(now)
             return f"Fassung {new} lief nicht ({problem})" + (f", die alte auch nicht ({again})" if again else "")
         finally:
             shutil.rmtree(fresh, ignore_errors=True)

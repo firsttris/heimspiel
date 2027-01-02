@@ -1,6 +1,7 @@
 """Mediatheken (ARD, ZDF, ARTE, 3sat, ORF, SRF …) über MediathekViewWeb; gespielt wird mit film.py."""
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from ablage import read as _read, write as _write
+from gemeinsam import Gemeinsam
 from konsolen import Fehler
 
 API = "https://mediathekviewweb.de/api/query"
@@ -140,6 +142,7 @@ def _shows(items: list[dict], old: list[dict]) -> list[dict]:
 class Mediathek:
     def __init__(self, home: str, runtime: str, settings: str):
         self.home = home
+        self.shared = Gemeinsam(settings)
         self.cache_path = os.path.join(runtime, "mediathek-cache.json")
         self.known_path = os.path.join(runtime, "mediathek-bekannt.json")
         self.played_path = os.path.join(runtime, "mediathek-gesehen.json")
@@ -148,6 +151,8 @@ class Mediathek:
         self.pictures_path = os.path.join(runtime, "mediathek-bilder.json")
         self.pictures: dict[str, str] = _read(self.pictures_path, {})
         self.writing = threading.Lock()
+        # Startet, was aus den Rubriken kommt: Deren Adressen gelten nur kurz und stehen darum nicht in `known` (rubriken.py trägt sich hier ein).
+        self.launch_title = None
         # Höchstens so viele Seiten der Sender gleichzeitig.
         self.asking = threading.Semaphore(4)
 
@@ -163,7 +168,7 @@ class Mediathek:
                     found = html.unescape(hit[1] or hit[2]) if hit else ""
                 except urllib.error.HTTPError:
                     pass
-                except (OSError, ValueError):
+                except (OSError, ValueError, http.client.HTTPException):
                     # Vielleicht nur gerade kein Netz: beim nächsten Mal wieder fragen.
                     return None
             with self.writing:
@@ -204,7 +209,7 @@ class Mediathek:
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=_ssl_context()) as r:
                 data = json.load(r)
-        except (OSError, urllib.error.URLError, ValueError) as e:
+        except (OSError, ValueError, http.client.HTTPException) as e:
             print(f"mediathek query: {e}", file=sys.stderr, flush=True)
             raise Fehler("MediathekViewWeb antwortet gerade nicht.") from e
         if data.get("err"):
@@ -258,24 +263,31 @@ class Mediathek:
         """Die Reihen eines Senders, die mit der neuesten Folge zuerst, dazu Favoriten und Angefangenes."""
         cache = _read(self.cache_path, {})
         bucket = cache.get(channel) or {}
-        shows = bucket.get("shows", [])
-        now = time.time()
+        name, old = f"sender {channel}", bucket
         error: str | None = None
-        if not cached and (not shows or now - bucket.get("at", 0) > CACHE_MAX_AGE_S):
+
+        def fetch() -> dict:
+            now, shows = time.time(), bucket.get("shows", [])
             deep = not shows or now - bucket.get("deep", 0) > DEEP_MAX_AGE_S
             queries = [{"fields": ["channel"], "query": channel}] if channel else []
             shortest = KIDS_MIN_S if channel == "KiKA" else BROWSE_MIN_S
+            if deep:
+                with ThreadPoolExecutor(PAGES) as pool:
+                    raw = [x for page in pool.map(lambda n: self._query(queries, PAGE, shortest, n * PAGE), range(PAGES)) for x in page]
+            else:
+                raw = self._query(queries, FRESH, shortest)
+            return {"at": int(now), "deep": int(now) if deep else bucket["deep"], "shows": _shows(_dedup(raw), [] if deep else shows)}
+
+        bucket = self.shared.newer(name, bucket)
+        if not cached:
             try:
-                if deep:
-                    with ThreadPoolExecutor(PAGES) as pool:
-                        raw = [x for page in pool.map(lambda n: self._query(queries, PAGE, shortest, n * PAGE), range(PAGES)) for x in page]
-                else:
-                    raw = self._query(queries, FRESH, shortest)
-                shows = _shows(_dedup(raw), [] if deep else shows)
-                cache[channel] = {"at": int(now), "deep": int(now) if deep else bucket["deep"], "shows": shows}
-                _write(self.cache_path, cache)
+                bucket = self.shared.renew(name, CACHE_MAX_AGE_S, bucket if bucket.get("shows") else {}, fetch)
             except Fehler as e:
                 error = str(e)
+        if bucket is not old:
+            cache[channel] = bucket
+            _write(self.cache_path, cache)
+        shows = bucket.get("shows", [])
 
         # „ZDF“ meint auch ZDF-tivi, so sucht auch MediathekViewWeb.
         favorites = _read(self.favorites_path, [])
@@ -346,6 +358,8 @@ class Mediathek:
         item = known.get(item_id)
         if not item:
             raise Fehler("Diese Sendung gibt es nicht mehr.")
+        if item.get("rubrik") and self.launch_title:
+            return self.launch_title(item["rubrik"], again)
         os.makedirs(self.results, exist_ok=True)
         result = self._result(item_id)
         old = _read(result, {})

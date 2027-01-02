@@ -19,6 +19,8 @@ export interface Entry {
   steamId?: number | null;
   cover: string | null;
   wide: string | null;
+  /** Liegt auf einem Server. */
+  network?: boolean;
 }
 export interface Install {
   key: string;
@@ -38,6 +40,7 @@ type Picture = { data: string; type: string };
 
 const api = {
   available: callable<[], boolean>("available"),
+  launcher: callable<[], string>("launcher"),
   library: callable<[], Entry[]>("library"),
   libraryCached: callable<[], Entry[]>("library_cached"),
   artwork: callable<[key: string, gameId: string, cover: string | null, wide: string | null], Record<string, Picture>>("artwork"),
@@ -102,18 +105,23 @@ function details(appid: number): Promise<any> {
   });
 }
 
-/** Findet vorhandene Einträge an ihrem Startbefehl wieder, auch solche, die Laufzeit selbst angelegt hat. */
-async function scanShortcuts() {
+/** Findet vorhandene Einträge an ihrem Startbefehl wieder, auch solche, die Laufzeit selbst angelegt hat. Zurück kommen die Namen derer, zu denen Steam noch nichts sagt. */
+async function scanShortcuts(): Promise<Set<string>> {
+  const silent = new Set<string>();
   const all = [...appStore.allApps].filter((a: any) => a.app_type === SHORTCUT).map((a: any) => a.appid as number);
   for (const [id, appid] of appids) if (!all.includes(appid)) appids.delete(id);
   for (const appid of all) {
     if (known.has(appid)) continue;
     const d = await details(appid);
-    if (!d) continue;
+    if (!d) {
+      silent.add(appStore.GetAppOverviewByAppID(appid)?.display_name);
+      continue;
+    }
     known.add(appid);
     const id = /--run\s+([0-9a-f-]{36})/.exec(d.strShortcutLaunchOptions ?? "")?.[1];
     if (id) appids.set(id, appid);
   }
+  return silent;
 }
 
 async function addShortcut(e: Entry, exe: string, dir: string, onCreated: () => Promise<void>) {
@@ -137,21 +145,24 @@ async function addShortcut(e: Entry, exe: string, dir: string, onCreated: () => 
 
 /** Gleicht Steams Einträge mit den eingerichteten Spielen ab. Entfernt nur, was Heimspiel selbst angelegt hat. */
 async function syncShortcuts() {
-  await scanShortcuts();
+  const silent = await scanShortcuts();
   const ready = entries.filter((e) => e.gameId);
   const created = new Set(await api.getCreated());
   const laufzeit = [...appStore.allApps].find((a: any) => a.app_type === SHORTCUT && /^laufzeit$/i.test(a.display_name));
   const own = laufzeit && (await details(laufzeit.appid));
-  const exe: string | undefined = own?.strShortcutExe;
-  if (exe) {
-    for (const e of ready) {
-      if (stopped || appids.has(e.gameId!)) continue;
-      await addShortcut(e, exe, own.strShortcutStartDir ?? "", async () => {
-        created.add(e.gameId!);
-        await api.setCreated([...created]);
-      });
-      changed();
-    }
+  const path = await api.launcher();
+  const exe: string = own?.strShortcutExe || `"${path}"`;
+  const dir: string = own ? (own.strShortcutStartDir ?? "") : `"${path.slice(0, path.lastIndexOf("/") + 1)}"`;
+  // Ohne Steam-Eintrag für Laufzeit kommt nur, was auf jedem Gerät da ist, und was hier aus einem Store installiert wurde.
+  const added = own ? ready : ready.filter((e) => e.network || e.source !== "local");
+  for (const e of added) {
+    // Kurz nach dem Hochfahren antwortet Steam manchmal zu spät; ein neuer Eintrag stünde dann doppelt da. Beim nächsten Mal ist es klar.
+    if (stopped || appids.has(e.gameId!) || silent.has(e.name)) continue;
+    await addShortcut(e, exe, dir, async () => {
+      created.add(e.gameId!);
+      await api.setCreated([...created]);
+    });
+    changed();
   }
   const wanted = new Set(ready.map((e) => e.gameId!));
   for (const id of [...created]) {

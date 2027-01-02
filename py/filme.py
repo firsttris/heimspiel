@@ -1,4 +1,5 @@
 """Filme und Serien aus Namarr: Titelliste, Einzelheiten, wie weit was gesehen ist, und der Startbefehl für film.py."""
+import http.client
 import json
 import os
 import re
@@ -136,7 +137,7 @@ class Filme:
         try:
             tag = fetch(read_config(self.config), f"/api/library/{source}/theme", path, there, tags.get(str(title)))
             _write(self.tags, {**_read(self.tags, {}), str(title): tag})
-        except (OSError, KeyError) as e:
+        except (OSError, KeyError, http.client.HTTPException) as e:
             print("Musik", title, e, file=sys.stderr, flush=True)
             return path if there else None
         os.utime(path)

@@ -1,4 +1,6 @@
 // Was in der Hülle eines Spiels steckt: links zum Lesen das Heft, bei Pappschachteln die Rückseite, daneben zum Schauen wie bei Filmen und Serien Trailer, Bewertungen und Knöpfe.
+import { FaImages, FaRegStar, FaStar } from "react-icons/fa";
+
 import { mediaOf } from "./GamePage";
 import type { Inside, Knopf } from "./Regal";
 import { infoFor } from "./Side";
@@ -48,12 +50,12 @@ async function gameInside(app: App): Promise<Inside> {
         const shot = media.findIndex((m) => m.kind === "shot" && !m.back);
         const back = media.findIndex((m) => m.back);
         const mark = app.own ? app.own.setFavorite : app.store ? undefined : async () => toggleFavorite(app);
-        if (mark) buttons.push({ label: favorite ? "★  Favorit" : "☆  Favorit", run: () => mark((favorite = !favorite)) });
-        const more: Knopf[] = [];
-        if (shot >= 0) more.push({ label: "Bilder", look: shot });
-        if (back >= 0) more.push({ label: "Echte Rückseite", look: back });
+        if (mark) buttons.push({ label: "Favorit", icon: favorite ? FaStar : FaRegStar, run: () => mark((favorite = !favorite)) });
+        // Zur echten Rückseite blättert man von den Bildern aus weiter.
+        if (shot >= 0) buttons.push({ label: "Bilder", icon: FaImages, look: shot });
+        else if (back >= 0) buttons.push({ label: "Rückseite", icon: FaImages, look: back });
         const screen = film >= 0 ? { label: "Vollbild", look: film } : shot >= 0 ? { label: "Vollbild", look: shot } : undefined;
-        return { title: app.display_name, episode: "", status: statusText(app), text: info?.text || app.own?.text || "", pictures: pictures(), ratings: [], info, media, screen, buttons, more };
+        return { title: app.display_name, episode: "", status: statusText(app), text: info?.text || app.own?.text || "", pictures: pictures(), ratings: [], info, media, screen, buttons };
       },
       open: () => openDetails(app),
     }],
