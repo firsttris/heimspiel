@@ -287,7 +287,14 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rside .hs-title { margin-top: 2.2vh; font-size: 4.2vh; text-wrap: balance; }
 .hs-rside .hs-episode { margin: 1vh 0 0; }
 .hs-rside .hs-meta { margin: 0.9vh 0 0; white-space: pre-wrap; }
-.hs-rside .hs-text { margin-top: 1.8vh; font-size: 2vh; -webkit-line-clamp: 5; max-width: none; flex: none; }
+/* Der Trailer bleibt immer groß, und die Knöpfe stehen immer da; die Beschreibung nimmt sich den Rest (Kasten.tsx). */
+.hs-rside > * { flex: none; } .hs-rtext { margin-top: 1.8vh; font-size: 2vh; line-height: 1.5; color: #e9e4df; text-shadow: 0 1px 8px #000; overflow: hidden; }
+.hs-rtext.hs-runs { -webkit-mask-image: linear-gradient(transparent, #000 0.5em, #000 calc(100% - 0.5em), transparent); } .hs-rtext.hs-runs > div { animation: hs-runs var(--hs-long) linear 1s infinite alternate; }
+@keyframes hs-runs { from, 12% { transform: none; } 88%, to { transform: translateY(var(--hs-far)); } }
+.hs-low .hs-title { margin-top: 1.5vh; font-size: 3.3vh; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .hs-low .hs-episode, .hs-low .hs-meta { margin-top: 0.5vh; }
+.hs-low .hs-critics { margin-top: 1.1vh; gap: 0.5vh 2vh; } .hs-low .hs-critics div { flex-direction: row; align-items: center; gap: 0.8vh; } .hs-rside.hs-low .hs-critics b { font-size: 2.1vh; } .hs-low .hs-critics small { font-size: 1.4vh; } .hs-low .hs-critics em { display: none; }
+.hs-low .hs-ratings { margin-top: 1vh; } .hs-low .hs-rbuttons { margin-top: 1.5vh; }
+.hs-over { position: absolute !important; inset: 0; background: none; }
 /* Alte Spiele haben ein fast quadratisches Bild; beschnitten fehlten oben und unten die Anzeigen. */
 .hs-rpic.hs-square { aspect-ratio: 4 / 3; } .hs-rpic.hs-square .hs-screen img, .hs-rpic.hs-square .hs-screen video { object-fit: contain; }
 .hs-rpic.hs-focused { box-shadow: 0 0 0 0.4vh #fff, 0 1.5vh 5vh #000c; }
@@ -295,7 +302,7 @@ div.DefaultTheme.DefaultTheme { --background-color: #0b0b0d; --key-background-co
 .hs-rside .hs-critics { margin-top: 1.8vh; flex-wrap: wrap; gap: 1.2vh 2.6vh; } .hs-rside .hs-critics div { padding: 0; border: 0; }
 .hs-rside .hs-critics b { font-size: 2.9vh; } .hs-rside .hs-critics span, .hs-rside .hs-critics em { font-size: 1.55vh; white-space: nowrap; }
 /* Schmale Bildschirme wie das Steam Deck: lieber ein ordentliches Bild als viel Text. */
-@media (max-aspect-ratio: 17/10) { .hs-rside .hs-text { -webkit-line-clamp: 3; } .hs-rside .hs-critics em { display: none; } .hs-rside .hs-critics { gap: 1vh 2.2vh; } }
+@media (max-aspect-ratio: 17/10) { .hs-rside .hs-critics em { display: none; } .hs-rside .hs-critics { gap: 1vh 2.2vh; } }
 .hs-rbuttons { display: flex; gap: 1.2vh; margin-top: 2.4vh; text-shadow: none; }
 .hs-rbuttons .hs-btn { white-space: pre; padding: 1.1vh 2.4vh; font-size: 2vh; flex: none; display: flex; align-items: center; gap: 1vh; }
 .hs-rbuttons svg { flex: none; }

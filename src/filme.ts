@@ -377,8 +377,11 @@ function filmShelf(t: Title) {
 export const seasonName = (n: number) => (n === 0 ? "Extras" : `Staffel ${n}`);
 /** Extras stehen hinten. */
 const inOrder = (d: Details) => [...(d.seasons ?? [])].sort((a, b) => (a.season || Infinity) - (b.season || Infinity));
+/** Der Trailer läuft im Kasten und groß gleich an Ort und Stelle; klappt das nicht, öffnet `run` ihn im Player. */
+export const trailerOf = (url: string | null | undefined, thumb: string | undefined, running: boolean, run: () => Promise<unknown>): Pick<About, "screen" | "trailer" | "media"> =>
+  url ? { trailer: url, media: [{ kind: "film", url, thumb: thumb ?? "" }], screen: running ? { label: "Trailer fortsetzen", run } : { label: "Trailer", run, look: 0 } } : {};
 /** Abspielen, von vorn, Trailer und andere Fassungen; für einen Film oder eine Folge. */
-function buttonsFor(t: Title, d: Details, files: File[], stand: Stand | undefined, name: string, short = ""): Pick<About, "screen" | "buttons" | "more"> {
+function buttonsFor(t: Title, d: Details, files: File[], stand: Stand | undefined, name: string, short = ""): Pick<About, "screen" | "buttons" | "more" | "trailer" | "media"> {
   const file = fileOf(files, stand);
   const from = resumeAt(file, stand);
   const run = (f: File, start: number) => () => playFilm(t, f, name, start);
@@ -388,9 +391,8 @@ function buttonsFor(t: Title, d: Details, files: File[], stand: Stand | undefine
     buttons.push({ label: `${isFilmRunning(file.id) ? "Fortsetzen" : from ? "Weiterschauen" : "Abspielen"}  ${short}`.trim(), starts: true, run: run(file, from) });
     if (from) buttons.push({ label: "Von vorn", icon: FaUndo, starts: true, run: run(file, 0) });
   }
-  const screen = d.trailer ? { label: isTrailerRunning(t) ? "Trailer fortsetzen" : "Trailer", run: () => playTrailer(t, d.trailer!) } : undefined;
   for (const f of file ? files : []) if (f !== file) more.push({ label: fileLabel(f) || "Andere Fassung", starts: true, run: run(f, 0) });
-  return { screen, buttons, more };
+  return { ...trailerOf(d.trailer, backdrops(t)[0], isTrailerRunning(t), () => playTrailer(t, d.trailer!)), buttons, more };
 }
 /** Ein Film hat nur eine Hülle, sie klappt gleich auf. */
 const filmInside = (t: Title, d: Details, open: () => void): Inside => ({
@@ -470,7 +472,7 @@ const seasonsInside = (t: Title, d: Details, open: (season: number) => void): In
           .filter(Boolean)
           .join("  ·  "),
         text: e.overview || d.overview || "",
-        pictures: e.still ? stills(e) : backdrops(t),
+        pictures: [...stills(e), ...backdrops(t)],
         ratings: ratingsOf(d.ratings),
       };
     },

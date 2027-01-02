@@ -10,7 +10,7 @@ const TRAILER_DELAY_MS = 500;
 /** So viel Text steht höchstens in einem anwählbaren Stück der Beschreibung. */
 const TEXT_CHARS = 700;
 
-export function TrailerVideo({ url, direct, muted }: { url: string; direct: boolean; muted?: boolean }) {
+export function TrailerVideo({ url, direct, muted, onFail, onEnd }: { url: string; direct: boolean; muted?: boolean; onFail?: () => void; onEnd?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -27,7 +27,7 @@ export function TrailerVideo({ url, direct, muted }: { url: string; direct: bool
       ref.current?.pause();
     };
   }, [url]);
-  return <video ref={ref} className={`hs-video ${playing ? "hs-playing" : ""}`} onPlaying={() => setPlaying(true)} onEnded={() => setPlaying(false)} />;
+  return <video ref={ref} className={`hs-video ${playing ? "hs-playing" : ""}`} onPlaying={() => setPlaying(true)} onError={onFail} onEnded={() => (setPlaying(false), onEnd?.())} />;
 }
 
 /** Lädt die Angaben zum Spiel; bis dahin und wenn es keine gibt, bleibt die Seite ohne sie. */
@@ -211,7 +211,8 @@ interface Props {
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
 export interface Media {
-  kind: "video" | "trailer" | "shot";
+  /** `film`: ein Trailer von YouTube. */
+  kind: "video" | "trailer" | "shot" | "film";
   url: string;
   thumb: string;
   /** Die echte Rückseite der Verpackung. */

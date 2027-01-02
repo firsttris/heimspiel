@@ -1,4 +1,4 @@
-import { Focusable, GamepadButton, GamepadEvent } from "@decky/ui";
+import { Focusable, GamepadButton, GamepadEvent, Router } from "@decky/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import { FaEllipsisH, FaInfoCircle } from "react-icons/fa";
@@ -6,16 +6,16 @@ import { FaEllipsisH, FaInfoCircle } from "react-icons/fa";
 import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
 import { type Media, Ratings, TrailerVideo } from "./GamePage";
+import { FilmTrailer, Kasten, fetchTrailer } from "./Kasten";
 import type { Info } from "./info";
 import type { Jump } from "./Items";
 import { type Rating, useFilme } from "./filme";
-import { Knoepfe } from "./Knoepfe";
 import { insideOf } from "./innen";
 import { mediaBase, useKonsolen } from "./konsolen";
 import { useMusic } from "./musik";
 import { DOCK_MS, playerOf } from "./regal/shape";
 import type { Held, Item, Line, Regal as Engine, Setup } from "./regal/types";
-import { Screen, infoFor } from "./Side";
+import { infoFor } from "./Side";
 import { App, coverUrls, heroUrls, isPlayable, openDetails, play, shelfOf, statusText } from "./steam";
 
 /** So lange bleibt das Regal nach dem Verlassen geladen; danach gehört der Speicher der Grafikkarte wieder dem Spiel. */
@@ -57,6 +57,8 @@ export interface About {
   ratings: Rating[];
   info?: Info;
   media?: Media[];
+  /** Adresse bei YouTube; spielt von selbst, ohne Ton. */
+  trailer?: string;
   screen?: Knopf;
   buttons: Knopf[];
   more?: Knopf[];
@@ -77,6 +79,8 @@ export interface Inner {
 
 /** So lange klappt die Hülle auf; danach fällt ein kurzer Haken nicht auf. */
 const BEHIND_MS = 1500;
+/** So lange liegt eine Hülle in der Hand, bis ihr Trailer geladen wird. */
+const SETTLED_MS = 400;
 /** Das Bild über den Knöpfen ist gewählt. */
 const SCREEN = -1;
 /** Die Knöpfe in einer Reihe. Steckte hinter „Mehr“ nur einer, steht er gleich da. Der letzte führt zur Detailseite, denn mit der Fernbedienung geht es nur so. */
@@ -199,6 +203,10 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   /** Aus der Vitrine geht es ohne Pause weiter. */
   const [arriving] = useState(() => !home && way.moving && !isStopped());
   const [hidden, setHidden] = useState(!arriving);
+  /** Wer durch die Folgen blättert, will deren Bild sehen, nicht weiter den Trailer. */
+  const [paged, setPaged] = useState(false);
+  /** Nach dem Trailer mit Ton bleibt es still. */
+  const [heard, setHeard] = useState(false);
   /** `in`: alle Hüllen stecken, die gewählte ist nur angekippt. `taken`: mit A herausgeholt. */
   const [grip, setGrip] = useState<"in" | "taken">("in");
   const [held, setHeld] = useState<Held>();
@@ -319,8 +327,10 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
   const show = (i?: number) => {
     now.current.big = i;
     setBig(i);
+    if (i !== undefined) setHeard(true);
   };
   const turnTo = (i?: number) => {
+    setPaged(i !== undefined && now.current.episode !== undefined);
     now.current.episode = place.episode = i;
     setEpisode(i);
     press(undefined);
@@ -388,6 +398,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     void inside.loading?.then(() => setFresh((n) => n + 1));
   };
   const leave = () => {
+    setHeard(false);
     place.appid = undefined;
     turnTo();
     setInner(undefined);
@@ -422,6 +433,18 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     } else if (regal?.pull()) setGrip("taken");
     else if (app) void look(app);
   };
+  // Der Trailer braucht ein paar Sekunden; bis die Hülle offen ist, ist er oft schon da.
+  const film = grip === "taken" && !inner ? apps[at.current]?.own?.inside : undefined;
+  useEffect(() => {
+    if (!film || Router.MainRunningApp) return;
+    const timer = window.setTimeout(() => {
+      film()
+        .then((x) => x.list[0]?.about(x.list[0].first()).trailer)
+        .then((url) => (url ? fetchTrailer(url) : undefined))
+        .catch((e) => console.error("[heimspiel] Trailer", e));
+    }, SETTLED_MS);
+    return () => window.clearTimeout(timer);
+  }, [!!film, held?.id]);
   const back = () => {
     regal?.push();
     setGrip("in");
@@ -495,7 +518,7 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     info: text?.appid === app.appid ? text.info : undefined,
   };
   const width = stage.current?.clientWidth ?? 0;
-  useMusic(open ? inner.music : undefined, playing);
+  useMusic(inner?.music, playing || heard);
   const about = open ? inner.list[place.at].about(episode) : undefined;
   const solo = open && !inner.list[place.at].lines().length;
   const chosen = button ?? (solo ? 0 : undefined);
@@ -540,53 +563,33 @@ export function Regal({ apps, start, jump, groupOf, onPick, onSort, sortLabel, o
     >
       <div ref={stage} className={`hs-stage3d ${hidden ? "hs-gone" : ""}`} />
       {about && held && held.right > 0 && (
-        <div className={`hs-rside ${inner!.list[place.at].item.case.card ? "hs-late" : ""}`} style={{ left: `calc(${held.right}px + 3vh)`, right: `max(3vh, ${held.left}px)` }}>
-          <div className={`hs-rpic ${about.info?.square ? "hs-square" : ""} ${chosen === SCREEN ? FOCUSED : ""}`} onClick={() => void launch(about.screen)} key={about.info ? "info" : about.pictures[0]}>
-            {about.info && (about.info.trailers.length || about.info.shots.length) && !seen && !playing ? <Screen info={about.info} /> : <Art urls={about.pictures} />}
-            {about.screen?.run && (
-              <b className="hs-rplay">
-                {"▶  "}
-                {about.screen.label}
-              </b>
-            )}
-          </div>
-          <div className="hs-title">{about.title}</div>
-          {about.episode && <div className="hs-episode">{about.episode}</div>}
-          <div className="hs-meta">{about.status}</div>
-          {about.ratings.length > 0 && (
-            <div className="hs-critics">
-              {about.ratings.map((r) => (
-                <div key={r.source}>
-                  <b>
-                    {r.value} <small>{r.of}</small>
-                  </b>
-                  <span>
-                    <i style={{ background: r.color }} />
-                    {r.source}
-                  </span>
-                  <em>{r.by}</em>
-                </div>
-              ))}
-            </div>
-          )}
-          {about.info && <Ratings info={about.info} />}
-          {!!about.info?.devices.length && (
-            <div className="hs-ratings">
-              {about.info.devices.map((d) => (
-                <span key={d.name} className={`hs-${d.grade}`}>
-                  <b>{d.verdict}</b>
-                  {d.name}
-                </span>
-              ))}
-            </div>
-          )}
-          {!solo && about.text && <div className="hs-text">{about.text}</div>}
-          <Knoepfe row={row} chosen={chosen} main={!more} playing={playing} onPick={(b) => void launch(b)} />
-        </div>
+        <Kasten
+          about={about}
+          left={`calc(${held.right}px + 3vh)`}
+          right={`max(3vh, ${held.left}px)`}
+          late={!!inner!.list[place.at].item.case.card}
+          row={row}
+          chosen={chosen}
+          onScreen={chosen === SCREEN}
+          silent={!!solo}
+          main={!more}
+          playing={playing}
+          rolls={!seen && !playing && !paged}
+          onPick={(b) => void launch(b)}
+        />
       )}
       {seen && (
         <div className={`hs-rbig ${seen.back ? "hs-whole" : ""}`} key={seen.url}>
-          {seen.kind === "shot" ? <Art urls={[seen.url, seen.thumb]} /> : <TrailerVideo url={seen.url} direct={seen.kind === "video"} />}
+          {seen.kind === "film" ? (
+            <>
+              <Art urls={[seen.thumb]} />
+              <FilmTrailer youtube={seen.url} onEnd={() => show(undefined)} onFail={() => (show(undefined), void about?.screen?.run?.())} />
+            </>
+          ) : seen.kind === "shot" ? (
+            <Art urls={[seen.url, seen.thumb]} />
+          ) : (
+            <TrailerVideo url={seen.url} direct={seen.kind === "video"} />
+          )}
         </div>
       )}
       {card && held && (

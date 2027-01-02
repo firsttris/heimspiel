@@ -4,9 +4,9 @@ import { callable, toaster } from "@decky/api";
 import { Navigation } from "@decky/ui";
 import { useEffect, useState } from "react";
 
-import type { Inside, Knopf } from "./Regal";
+import type { About, Inside, Knopf } from "./Regal";
 import { filmCase, seasonCase, seriesCase } from "./cases";
-import { FILM_ROUTE, Lookup, clock, filmPlace, lookupTitle, minutes, ownedFilm, playName, ratingsOf, seasonName, themeOf, watchingFilms } from "./filme";
+import { FILM_ROUTE, Lookup, clock, filmPlace, lookupTitle, minutes, ownedFilm, playName, ratingsOf, seasonName, themeOf, trailerOf, watchingFilms } from "./filme";
 import type { Info } from "./info";
 import { type Own, pseudo } from "./konsolen";
 import type { Folge, Quelle } from "./quelle";
@@ -234,7 +234,7 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
     stremioPlace.title = t;
     return startJob("stremio", `stremio:${videoId}`, name, () => api.launch(t.kind, t.id, videoId, null, name, again));
   };
-  const actions = (videoId: string, name: string, short = ""): { screen?: Knopf; buttons: Knopf[] } => {
+  const actions = (videoId: string, name: string, short = ""): Pick<About, "screen" | "buttons" | "trailer" | "media"> => {
     const s = standOf(videoId);
     const from = s && !s.seen ? s.position : 0;
     const { trailer } = all();
@@ -243,7 +243,7 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
     const title = `${t.title}  ·  Trailer`;
     return {
       buttons,
-      screen: trailer ? { label: "Trailer", run: () => ((stremioPlace.title = t), startJob("stremio", `trailer:${t.id}`, title, () => api.trailer(t.id, title, trailer))) } : undefined,
+      ...trailerOf(trailer, pictures[0], isJobRunning(`trailer:${t.id}`), () => ((stremioPlace.title = t), startJob("stremio", `trailer:${t.id}`, title, () => api.trailer(t.id, title, trailer!)))),
     };
   };
   const mark = (videoId: string, seen: boolean) => () => void api.mark(t.kind, t.id, videoId, seen).then((a) => (a.result ? keep(a) : toaster.toast({ title: "Nicht gemerkt", body: a.error })));
@@ -319,7 +319,7 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
             .filter(Boolean)
             .join("  ·  "),
           text: e.overview || all().overview || "",
-          pictures: e.still ? [e.still] : pictures,
+          pictures: e.still ? [e.still, ...pictures] : pictures,
           ratings: ratingsOf(all().ratings),
         };
       },

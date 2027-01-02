@@ -16,6 +16,7 @@ from medien import Medien
 from radio import Radio
 from rubriken import Rubriken
 from stremio import Stremio
+from trailer import Trailer
 from tv import Tv
 
 home, runtime, settings = sys.argv[1:4]
@@ -80,7 +81,7 @@ def call(name: str, args: list) -> dict:
         return {"error": str(e)}
 
 
-media = Medien(source, os.path.join(runtime, "videos"), call, films.music, mediathek.picture)
+media = Medien(source, os.path.join(runtime, "videos"), call, films.music, mediathek.picture, Trailer(os.path.join(runtime, "trailer")).get)
 print(json.dumps(media.url), flush=True)
 abgleich.start(runtime, settings, mediathek)
 # Nach der Adresse folgt je Zeile eine Taste der Fernbedienung.
