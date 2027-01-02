@@ -5,10 +5,13 @@ import http.client
 import io
 import os
 import re
+import socket
 import ssl
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -164,6 +167,36 @@ def _download(url: str, limit: int = 40_000_000) -> bytes:
         if len(data) < min(size, limit):
             raise OSError("Die Verbindung brach ab")
         return data
+
+
+# Nackte Server oder Name und Passwort in der Adresse: So sehen weitergereichte Zugänge fremder Leute aus.
+BARE_IP = re.compile(r"[\d.]+|.*:.*")
+WITH_LOGIN = re.compile(r"(/live)?/[^/]+/[^/]+/\d+(\.(ts|m3u8))?")
+SHADY_HOSTS = ("hotiptv",)
+GONE_TIMEOUT_S = 6
+FREE_TV = "dach"
+
+
+def shady(url: str) -> bool:
+    """Ob eine Adresse nach einem weitergereichten Zugang aussieht statt nach dem Sender selbst."""
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    return bool(parts.username or BARE_IP.fullmatch(host) or WITH_LOGIN.fullmatch(parts.path) or any(h in host for h in SHADY_HOSTS))
+
+
+def gone(url: str) -> bool:
+    """Ob es einen Stream sicher nicht mehr gibt. Antwortet er nur gerade nicht, zählt das nicht."""
+    try:
+        socket.getaddrinfo(urllib.parse.urlsplit(url).hostname, None)
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        urllib.request.urlopen(request, timeout=GONE_TIMEOUT_S, context=_ssl_context()).close()
+    except socket.gaierror as e:
+        return e.errno == socket.EAI_NONAME
+    except urllib.error.HTTPError as e:
+        return e.code in (404, 410)
+    except (OSError, ValueError, http.client.HTTPException):
+        pass
+    return False
 
 
 # Eigene Listen-Adressen können Zugangsdaten enthalten.
@@ -389,6 +422,7 @@ class Tv:
         self.played_path = os.path.join(runtime, "tv-gesehen.json")
         self.last_path = os.path.join(runtime, "tv-zuletzt.json")
         self.dead_path = os.path.join(runtime, "tv-tot.json")
+        self.gone_path = os.path.join(runtime, "tv-weg.json")
         self._lock = threading.Lock()
         self._epg_loading = False
         self._epg: tuple[float, dict] = (0, {})
@@ -512,7 +546,8 @@ class Tv:
             pack, src = item
             try:
                 text = src.get("text") or _download(src["url"]).decode("utf-8", "replace")
-                return pack, parse_m3u(text, pack["id"], pack["badge"], pack["color"], src.get("filter_group"), src.get("group")), None
+                found, header_epg = parse_m3u(text, pack["id"], pack["badge"], pack["color"], src.get("filter_group"), src.get("group"))
+                return pack, ([c for c in found if pack["id"] != FREE_TV or not shady(c["url"])], header_epg), None
             except (OSError, ValueError, http.client.HTTPException) as e:
                 # Ohne Adresse: in eigenen Listen stecken oft Zugangsdaten.
                 print(f"tv list {pack['id']}: {type(e).__name__}", file=sys.stderr, flush=True)
@@ -521,6 +556,8 @@ class Tv:
         all_channels: list[dict] = []
         failed: dict[str, str] = {}
         seen_by_pack: dict[str, set[str]] = {}
+        lost = set(_read(self.gone_path, []))
+        free_tv: list[str] = []
 
         with ThreadPoolExecutor(max_workers=min(6, max(1, len(jobs)))) as pool:
             for pack, (found, header_epg), err in pool.map(load_one, jobs):
@@ -530,7 +567,11 @@ class Tv:
                 if header_epg and pack["id"] == "custom" and not cfg["customEpg"]:
                     epg_urls.append(header_epg)
                 seen = seen_by_pack.setdefault(pack["id"], set())
+                if pack["id"] == FREE_TV:
+                    free_tv += [ch["url"] for ch in found]
                 for ch in found:
+                    if ch["url"] in lost:
+                        continue
                     # Innerhalb desselben Pakets doppelte Sender (z. B. Kodinerds + Free-TV) weglassen.
                     keys = {k for k in (ch["tvgId"].lower(), "name:" + _norm_name(ch["name"])) if k not in ("", "name:")}
                     if keys & seen:
@@ -538,7 +579,17 @@ class Tv:
                     seen |= keys
                     all_channels.append(ch)
 
+        # Nur beim freien Fernsehen: Pluto und Samsung laufen über einen Verteiler, der viele Anfragen abweist.
+        threading.Thread(target=lambda: self._learn_gone(free_tv), daemon=True).start()
         return all_channels, list(dict.fromkeys(epg_urls)), failed
+
+    def _learn_gone(self, urls: list[str]):
+        """Merkt sich für das nächste Laden, welche Adressen es nicht mehr gibt. Das dauert, darum wartet niemand darauf."""
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            lost = [url for url, away in zip(urls, pool.map(gone, urls), strict=True) if away]
+        # Fehlt angeblich die Hälfte, liegt es am eigenen Netz.
+        if len(lost) * 2 <= len(urls):
+            _write(self.gone_path, lost)
 
     def _refresh_epg_async(self, epg_urls: list[str], channels: list[dict]):
         if self._epg_loading or not epg_urls:

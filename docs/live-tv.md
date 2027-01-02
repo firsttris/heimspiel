@@ -31,7 +31,8 @@ Dazu eine eigene M3U-Adresse und eine eigene XMLTV-Adresse.
 
 Eine Zeitleiste zeigt die gewählte Zeile groß mit Bildern und die Art der Sendung in Farbe, bei Filmen die IMDb-Note (über
 IMDb und Cinemeta nachgeschlagen). Y springt auf 20:15. Im laufenden Sender stehen Sendung, Restzeit, was danach und was
-nebenan läuft. Sender, die sich selbst als abgeschaltet melden, fehlen. Ein Sender, der an mehreren Abenden nicht kam,
+nebenan läuft. Sender, die sich selbst als abgeschaltet melden, fehlen. Ebenso Sender aus dem freien Fernsehen, deren
+Adresse es nicht mehr gibt oder die nach einem weitergereichten Zugang aussieht. Ein Sender, der an mehreren Abenden nicht kam,
 verschwindet für eine Weile.
 
 Die Auswahl darunter trennt nach dem, was läuft: TV-Sender, Filme, Serien, Doku, Shows, Kinder, Musik, Sport,
