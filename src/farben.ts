@@ -30,15 +30,15 @@ const swap = (css: string) =>
 const undo: (() => void)[] = [];
 let done = new WeakSet<CSSStyleSheet>();
 
-function paint(rules: CSSRuleList) {
+function paint(rules: CSSRuleList, back = undo) {
   for (const rule of Array.from(rules) as any[]) {
     const old: string | undefined = rule.style?.cssText;
     const next = old && swap(old);
     if (old && next !== old) {
       rule.style.cssText = next;
-      undo.push(() => (rule.style.cssText = old));
+      back.push(() => (rule.style.cssText = old));
     }
-    if (rule.cssRules) paint(rule.cssRules);
+    if (rule.cssRules) paint(rule.cssRules, back);
   }
 }
 
@@ -52,6 +52,19 @@ function paintAll(doc: Document) {
       // Noch nicht geladen; beim nächsten Mal.
     }
   }
+}
+
+/** Tauscht die Farben eines ganzen Fensters; zurück kommt, was es rückgängig macht. */
+export function recolorAll(doc: Document): () => void {
+  const back: (() => void)[] = [];
+  for (const sheet of Array.from(doc.styleSheets)) {
+    try {
+      paint(sheet.cssRules, back);
+    } catch {
+      // Noch nicht geladen.
+    }
+  }
+  return () => back.reverse().forEach((b) => b());
 }
 
 /** Die Fenster hängen als eigene Dokumente in Steams Baum. */

@@ -32,6 +32,7 @@ import { REIHE_STREMIO_ROUTE, STREMIO_ROUTE, setupStremio, startStremio, stopStr
 import { watchLaunchers } from "./steam";
 import { TV_ROUTE, TvConfig, loadTv, setupTv, startTv, stopTv } from "./tv";
 import { startApps, stopApps } from "./apps";
+import { anstrichOn, setAnstrichOn, startAnstrich, stopAnstrich } from "./anstrich";
 
 const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
@@ -74,10 +75,12 @@ function setActive(on: boolean) {
   if (on) {
     startMenue();
     startFarben();
+    startAnstrich();
     startFernbedienung();
   } else {
     stopMenue();
     stopFarben();
+    stopAnstrich();
     stopFernbedienung();
   }
   for (const [path, patch] of PATCHES) on ? routerHook.addPatch(path, patch) : routerHook.removePatch(path, patch);
@@ -264,6 +267,7 @@ function StremioSettings() {
 
 function Panel() {
   const [on, setOn] = useState(!localStorage.getItem(KEY));
+  const [desktop, setDesktop] = useState(anstrichOn);
   return (
     <PanelSection>
       <PanelSectionRow>
@@ -278,6 +282,9 @@ function Panel() {
             setOn(v);
           }}
         />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label="Steam-Fenster auf dem Desktop" description="In unserem Stil und ohne Community und Neuigkeiten" disabled={!on} checked={desktop} onChange={(v) => (setAnstrichOn(v), setDesktop(v))} />
       </PanelSectionRow>
     </PanelSection>
   );

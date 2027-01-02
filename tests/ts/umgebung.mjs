@@ -25,7 +25,7 @@ globalThis.__heimspiel = {
 globalThis.window = globalThis;
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
-const names = { "@decky/api": ["callable", "toaster", "fetchNoCors"], "@decky/ui": ["Router", "Navigation"], react: ["useEffect", "useState"], "react-icons/fa": ["FaUndo"] };
+const names = { "@decky/api": ["callable", "toaster", "fetchNoCors"], "@decky/ui": ["Router", "Navigation", "getReactRoot"], react: ["useEffect", "useState"], "react-icons/fa": ["FaUndo"] };
 registerHooks({
   resolve(name, context, next) {
     if (names[name]) return { url: `platzhalter:${name}`, shortCircuit: true };
