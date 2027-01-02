@@ -97,7 +97,7 @@ vor jedem Konsolenspiel.
     <td><a href="docs/bilder/konsole-karussell.png?raw=true"><img src="docs/bilder/konsole-karussell.png" alt="Konsolen als Karussell, die gewählte in der Mitte"></a><br><sub><b>Karussell</b> der Konsolen</sub></td>
   </tr>
   <tr>
-    <td><a href="docs/bilder/konsole-spiel.png?raw=true"><img src="docs/bilder/konsole-spiel.png" alt="Seite eines Konsolenspiels mit Bild, Angaben und Favoriten-Knopf"></a><br><sub><b>Konsolenspiel</b></sub></td>
+    <td><a href="docs/bilder/konsole-spiel.png?raw=true"><img src="docs/bilder/konsole-spiel.png" alt="Modul wird beim Start in die Konsole eingelegt, daneben Titel und Knöpfe"></a><br><sub><b>Konsolenspiel</b>: Einlegen beim Start</sub></td>
     <td><a href="docs/bilder/filme.png?raw=true"><img src="docs/bilder/filme.png" alt="Filme und Serien mit den angefangenen Titeln"></a><br><sub><b>Filme und Serien</b></sub></td>
   </tr>
   <tr>
