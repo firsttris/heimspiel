@@ -1,6 +1,6 @@
 {
   "name": "heimspiel",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Startseite für den SteamOS Game Mode: die Bibliothek direkt als Raster, ohne News",
   "type": "module",
   "private": true,
