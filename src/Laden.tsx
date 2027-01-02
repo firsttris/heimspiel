@@ -16,7 +16,13 @@ const DISCS = /^(3do|dreamcast|gc|ps[2345x]|psp|saturn|segacd|megacd|wii|wiiu|pc
 const HALLS = /^(mame|arcade|consolearcade|fbneo|fba|neogeo$|cps|naomi|atomiswave|model[23])/;
 const PCS = /^(dos|pc|windows|scummvm|amiga|c64)$/;
 
-interface Start { kind: Kind; title: string; sub?: string; cover?: string; channel?: number }
+interface Start {
+  kind: Kind;
+  title: string;
+  sub?: string;
+  cover?: string;
+  channel?: number;
+}
 
 /** Ganz am Anfang kennt Steam das Laufende noch nicht; dann gilt, was wir zuletzt gestartet haben. */
 const running = () => Router.MainRunningApp ?? launched.app;
@@ -84,10 +90,11 @@ const dither = (x: number, y: number) => BAYER[(y % 4) * 4 + (x % 4)] / 16;
 /** Sterne, Abendrot und ein Gitter bis zum Horizont. */
 function night(g: CanvasRenderingContext2D, pen: Pen) {
   const sky = ["#0a0a24", "#12103a", "#1e1450", "#34185e", "#561c5c", "#86264a"];
-  for (let y = 0; y < 92; y++) for (let x = 0; x < WIDTH; x++) {
-    const step = (y / 92) * 5;
-    pen(sky[Math.floor(step) + (step % 1 > dither(x, y) ? 1 : 0)], x, y, 1, 1);
-  }
+  for (let y = 0; y < 92; y++)
+    for (let x = 0; x < WIDTH; x++) {
+      const step = (y / 92) * 5;
+      pen(sky[Math.floor(step) + (step % 1 > dither(x, y) ? 1 : 0)], x, y, 1, 1);
+    }
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 55; i++) pen(random() > 0.6 ? "#fff" : "#8d8ad0", Math.floor(random() * WIDTH), Math.floor(random() * 70), 1, 1);
@@ -111,12 +118,13 @@ function cartridge(pen: Pen) {
 
 function handheld(pen: Pen) {
   pen("#9bbc0f", 0, 0, WIDTH, HEIGHT);
-  for (let x = 0; x < WIDTH; x += 16) for (const y of [0, 128]) {
-    pen("#306230", x, y, 16, 16);
-    pen("#8bac0f", x + 1, y + 1, 14, 6);
-    pen("#8bac0f", x + 1, y + 9, 6, 6);
-    pen("#8bac0f", x + 9, y + 9, 6, 6);
-  }
+  for (let x = 0; x < WIDTH; x += 16)
+    for (const y of [0, 128]) {
+      pen("#306230", x, y, 16, 16);
+      pen("#8bac0f", x + 1, y + 1, 14, 6);
+      pen("#8bac0f", x + 1, y + 9, 6, 6);
+      pen("#8bac0f", x + 9, y + 9, 6, 6);
+    }
   pen("#0f380f", 102, 20, 52, 58);
   pen("#8bac0f", 104, 22, 48, 54);
   pen("#306230", 104, 22, 48, 7);
@@ -125,7 +133,12 @@ function handheld(pen: Pen) {
   for (let i = 0; i < 4; i++) pen("#0f380f", 125 + i, 70 + i, 7 - i * 2, 1);
 }
 
-const GREENS = [[15, 56, 15], [48, 98, 48], [139, 172, 15], [155, 188, 15]];
+const GREENS = [
+  [15, 56, 15],
+  [48, 98, 48],
+  [139, 172, 15],
+  [155, 188, 15],
+];
 /** Das Cover grob gerastert: in wenigen Farben, auf dem Game Boy in seinen vier Grüntönen. */
 function sticker(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, green: boolean) {
   const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
@@ -180,9 +193,17 @@ function Picture({ kind, cover }: { kind: "modul" | "gameboy" | "halle"; cover?:
 
 const BLOCKS = 16;
 /** Wie weit es ist, weiß Steam nicht: Die Klötzchen werden langsamer, das letzte blinkt. */
-const Bar = () => <div className="hsl-bar">{Array.from({ length: BLOCKS }, (_, i) => <i key={i} style={{ animationDelay: `${0.7 + i ** 1.7 * 0.21}s` }} />)}</div>;
+const Bar = () => (
+  <div className="hsl-bar">
+    {Array.from({ length: BLOCKS }, (_, i) => (
+      <i key={i} style={{ animationDelay: `${0.7 + i ** 1.7 * 0.21}s` }} />
+    ))}
+  </div>
+);
 const Title = ({ children, style }: { children: string; style: object }) => (
-  <div className={`hsl-mid hsl-px ${children.length > 44 ? "hsl-long" : ""}`} style={style}>{children}</div>
+  <div className={`hsl-mid hsl-px ${children.length > 44 ? "hsl-long" : ""}`} style={style}>
+    {children}
+  </div>
 );
 
 function Snow() {
@@ -199,7 +220,12 @@ function Snow() {
     }
     g.putImageData(data, 0, 0);
   }, []);
-  return <><canvas ref={ref} className="hsl-snow" width={375} height={422} /><div className="hsl-roll" /></>;
+  return (
+    <>
+      <canvas ref={ref} className="hsl-snow" width={375} height={422} />
+      <div className="hsl-roll" />
+    </>
+  );
 }
 
 const MEMORY = 65536;
@@ -215,7 +241,14 @@ function Memory() {
 
 /** Dateinamen hatten damals acht Zeichen. */
 function exe(title: string) {
-  const plain = title.toUpperCase().replace(/Ä/g, "AE").replace(/Ö/g, "OE").replace(/Ü/g, "UE").normalize("NFD").replace(/[^A-Z0-9]/g, "") || "SPIEL";
+  const plain =
+    title
+      .toUpperCase()
+      .replace(/Ä/g, "AE")
+      .replace(/Ö/g, "OE")
+      .replace(/Ü/g, "UE")
+      .normalize("NFD")
+      .replace(/[^A-Z0-9]/g, "") || "SPIEL";
   return `${plain.length > 8 ? `${plain.slice(0, 6)}~1` : plain}.EXE`;
 }
 
@@ -231,15 +264,34 @@ function Typed({ text, delay }: { text: string; delay: number }) {
 
 function Pc({ title }: { title: string }) {
   const lines: [number, ReactNode][] = [
-    [0.5, <span style={{ color: "#ff8a3a" }}>HEIMSPIEL BIOS v1.0</span>], [0.5, `Copyright (C) 1996-${new Date().getFullYear()}`], [0.5, " "],
-    [0.7, "HAUPTPROZESSOR : 486DX2-66"], [0.8, <Memory />], [0.8, " "],
-    [1.9, "Laufwerk A: ... 1.44 MB"], [2.3, "Laufwerk D: ... CD-ROM gefunden"], [2.3, " "],
-    [2.8, <span style={{ color: "#fff" }}>Heimspiel-DOS wird gestartet ...</span>], [2.8, " "],
-    [3.2, <>{"C:\\>D:"}</>], [3.4, <>{"D:\\>"}<Typed text={exe(title)} delay={3600} /><span className="hsl-blink">_</span></>],
+    [0.5, <span style={{ color: "#ff8a3a" }}>HEIMSPIEL BIOS v1.0</span>],
+    [0.5, `Copyright (C) 1996-${new Date().getFullYear()}`],
+    [0.5, " "],
+    [0.7, "HAUPTPROZESSOR : 486DX2-66"],
+    [0.8, <Memory />],
+    [0.8, " "],
+    [1.9, "Laufwerk A: ... 1.44 MB"],
+    [2.3, "Laufwerk D: ... CD-ROM gefunden"],
+    [2.3, " "],
+    [2.8, <span style={{ color: "#fff" }}>Heimspiel-DOS wird gestartet ...</span>],
+    [2.8, " "],
+    [3.2, <>{"C:\\>D:"}</>],
+    [
+      3.4,
+      <>
+        {"D:\\>"}
+        <Typed text={exe(title)} delay={3600} />
+        <span className="hsl-blink">_</span>
+      </>,
+    ],
   ];
   return (
     <div className="hsl-dos" style={{ position: "absolute", inset: 0, padding: "8vh 9vh", fontSize: "5.2vh", color: "#cfcfcf", background: "#050505" }}>
-      {lines.map(([at, line], i) => <div key={i} className="hsl-line" style={{ animationDelay: `${at}s` }}>{line}</div>)}
+      {lines.map(([at, line], i) => (
+        <div key={i} className="hsl-line" style={{ animationDelay: `${at}s` }}>
+          {line}
+        </div>
+      ))}
     </div>
   );
 }
@@ -248,7 +300,9 @@ const at = (style: object) => ({ position: "absolute", ...style }) as const;
 function Video({ title, sub }: Start) {
   return (
     <div className="hsl-dos" style={{ position: "absolute", inset: 0, background: "linear-gradient(#1226c4, #0a17a0)", fontSize: "8vh" }}>
-      <div style={at({ left: "11vh", top: "9vh" })}>PLAY <i className="hsl-play" /></div>
+      <div style={at({ left: "11vh", top: "9vh" })}>
+        PLAY <i className="hsl-play" />
+      </div>
       <div style={at({ right: "11vh", top: "9vh" })}>DVD</div>
       <div className="hsl-mid" style={{ top: "24%", bottom: "24%", gap: "2vh" }}>
         <div style={{ fontSize: title.length > 26 ? "9vh" : "12vh", lineHeight: 1, textTransform: "uppercase" }}>{title}</div>
@@ -279,9 +333,15 @@ function Screen(s: Start) {
     case "disc":
       return (
         <div style={{ position: "absolute", inset: 0, background: "radial-gradient(circle at 50% 42%, #1b1d3a, #05060f 65%)" }}>
-          <div className="hsl-mid" style={{ top: "14%" }}><div className="hsl-disc" /></div>
+          <div className="hsl-mid" style={{ top: "14%" }}>
+            <div className="hsl-disc" />
+          </div>
           <Title style={{ top: "66%", height: "14%", fontSize: "4.6vh" }}>{s.title}</Title>
-          <div className="hsl-mid hsl-px" style={{ top: "83%", fontSize: "2.6vh", color: "#8f9bd8" }}><span>Disc wird gelesen <span className="hsl-blink">...</span></span></div>
+          <div className="hsl-mid hsl-px" style={{ top: "83%", fontSize: "2.6vh", color: "#8f9bd8" }}>
+            <span>
+              Disc wird gelesen <span className="hsl-blink">...</span>
+            </span>
+          </div>
         </div>
       );
     default:
@@ -298,17 +358,30 @@ function Screen(s: Start) {
 }
 
 let fonts = "";
-const Logo = ({ brand }: { brand: Brand }) => <div className="hsl-brand" style={{ color: BRANDS[brand].color }}>{BRANDS[brand].logo}</div>;
+const Logo = ({ brand }: { brand: Brand }) => (
+  <div className="hsl-brand" style={{ color: BRANDS[brand].color }}>
+    {BRANDS[brand].logo}
+  </div>
+);
 
 function Laden() {
   const brand = brandOf(running()?.display_name ?? "");
-  if (brand) return <div className="hsl"><style>{css(fonts)}</style><Logo brand={brand} /></div>;
+  if (brand)
+    return (
+      <div className="hsl">
+        <style>{css(fonts)}</style>
+        <Logo brand={brand} />
+      </div>
+    );
   const start = current();
   return (
     <div className="hsl">
       <style>{css(fonts)}</style>
       <div className="hsl-tube">
-        <div className="hsl-pic"><Screen {...start} /><div className="hsl-beam" /></div>
+        <div className="hsl-pic">
+          <Screen {...start} />
+          <div className="hsl-beam" />
+        </div>
         <div className="hsl-lines" />
         <div className="hsl-glass" />
       </div>
@@ -333,7 +406,15 @@ function rewrap(el: El, change: (out: El) => ReactNode): El {
 }
 
 const throbber = (out: El) =>
-  isValidElement(out.props.children) ? cloneElement(out, {}, <Fallback fallback={out.props.children}><Laden /></Fallback>) : out;
+  isValidElement(out.props.children)
+    ? cloneElement(
+        out,
+        {},
+        <Fallback fallback={out.props.children}>
+          <Laden />
+        </Fallback>,
+      )
+    : out;
 /** Dieselbe Seite zeigt auch anderes; nur Steams Ladebild kennt `bDoneLoading`. */
 const loading = (out: El) => ("bDoneLoading" in out.props ? rewrap(out, throbber) : out);
 
@@ -347,7 +428,12 @@ export const loadingScreen = (original: ReactNode): ReactNode => {
 export async function startLaden() {
   try {
     const base = `${await mediaBase()}/regal/schriften`;
-    fonts = [["hsl-px", "press-start-2p"], ["hsl-dos", "vt323"]].map(([name, file]) => `@font-face { font-family: ${name}; src: url(${base}/${file}.woff2); font-display: block; }`).join("\n");
+    fonts = [
+      ["hsl-px", "press-start-2p"],
+      ["hsl-dos", "vt323"],
+    ]
+      .map(([name, file]) => `@font-face { font-family: ${name}; src: url(${base}/${file}.woff2); font-display: block; }`)
+      .join("\n");
   } catch (e) {
     console.error("[heimspiel] Schriften des Ladebilds", e);
   }

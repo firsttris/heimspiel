@@ -15,7 +15,13 @@ beforeEach(() => {
   angelegt = [];
   antwortet = false;
   Object.assign(dienst, {
-    available: () => true, launcher: () => "/opt/laufzeit", get_created: () => [], set_created() {}, install_status: () => null, artwork: () => ({}), library_cached: () => [],
+    available: () => true,
+    launcher: () => "/opt/laufzeit",
+    get_created: () => [],
+    set_created() {},
+    install_status: () => null,
+    artwork: () => ({}),
+    library_cached: () => [],
     library: () => [{ key: "local:1", name: "Mein Spiel", source: "local", gameId: ID, steamId: 1, cover: null, wide: null, network: true }],
   });
   globalThis.appStore = { allApps: [{ appid: 7, app_type: SHORTCUT, display_name: "Mein Spiel" }], GetAppOverviewByAppID: (id) => appStore.allApps.find((a) => a.appid === id) };
@@ -26,7 +32,10 @@ beforeEach(() => {
         return { unregister() {} };
       },
       AddShortcut: async (name) => (angelegt.push(name), 100 + angelegt.length),
-      SetShortcutName() {}, SetShortcutLaunchOptions() {}, SetCustomArtworkForApp: async () => {}, RemoveShortcut() {},
+      SetShortcutName() {},
+      SetShortcutLaunchOptions() {},
+      SetCustomArtworkForApp: async () => {},
+      RemoveShortcut() {},
     },
   };
 });

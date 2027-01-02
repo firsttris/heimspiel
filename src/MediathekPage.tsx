@@ -3,21 +3,7 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 
 import { Art, Btn, FOCUSED, Lines } from "./common";
 import { clock, minutes } from "./filme";
-import {
-  MediathekDetails,
-  dateText,
-  isMediathekRunning,
-  loadMediathek,
-  markMediathek,
-  mediathekDetails,
-  mediathekItemOf,
-  mediathekMeta,
-  mediathekPlace,
-  mediathekStandOf,
-  pictureOf,
-  playMediathek,
-  useMediathek,
-} from "./mediathek";
+import { MediathekDetails, dateText, isMediathekRunning, loadMediathek, markMediathek, mediathekDetails, mediathekItemOf, mediathekMeta, mediathekPlace, mediathekStandOf, pictureOf, playMediathek, useMediathek } from "./mediathek";
 import { CSS } from "./styles";
 
 function MediathekDetail({ id, onPick }: { id: string; onPick: (next: string) => void }) {
@@ -32,7 +18,10 @@ function MediathekDetail({ id, onPick }: { id: string; onPick: (next: string) =>
     let alive = true;
     setDetails(undefined);
     setError(undefined);
-    mediathekDetails(id).then((d) => alive && setDetails(d), (e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    mediathekDetails(id).then(
+      (d) => alive && setDetails(d),
+      (e) => alive && setError(e instanceof Error ? e.message : String(e)),
+    );
     void loadMediathek(false);
     return () => {
       alive = false;
@@ -44,7 +33,13 @@ function MediathekDetail({ id, onPick }: { id: string; onPick: (next: string) =>
     return () => window.clearTimeout(timer);
   }, [!details, id]);
 
-  if (!item) return <div className="hs-root"><style>{CSS}</style><div className="hs-empty">{error ?? ""}</div></div>;
+  if (!item)
+    return (
+      <div className="hs-root">
+        <style>{CSS}</style>
+        <div className="hs-empty">{error ?? ""}</div>
+      </div>
+    );
 
   const stand = mediathekStandOf(item.id);
   const resume = stand && !stand.seen;
@@ -65,7 +60,9 @@ function MediathekDetail({ id, onPick }: { id: string; onPick: (next: string) =>
       <style>{CSS}</style>
       <div className="hs-back">
         <div className="hs-full hs-tvbg" />
-        <div className="hs-full"><Art urls={pictureOf(item)} /></div>
+        <div className="hs-full">
+          <Art urls={pictureOf(item)} />
+        </div>
         <div className="hs-dshade" />
       </div>
       <Focusable className="hs-scroll" flow-children="column" onSecondaryButton={() => void markMediathek(item.id, !stand?.seen)} onSecondaryActionDescription={stand?.seen ? "Nicht gesehen" : "Gesehen"}>
@@ -112,7 +109,10 @@ function MediathekDetail({ id, onPick }: { id: string; onPick: (next: string) =>
                       {r.timestamp ? <small>{dateText(r.timestamp)}</small> : null}
                     </span>
                     <div>
-                      <b>{rs?.seen ? "✓  " : ""}{r.title}</b>
+                      <b>
+                        {rs?.seen ? "✓  " : ""}
+                        {r.title}
+                      </b>
                       {rs && !rs.seen && <small className="hs-mstand">bei {clock(rs.position)}</small>}
                       {r.description && <p>{r.description}</p>}
                     </div>

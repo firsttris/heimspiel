@@ -9,7 +9,10 @@ export const SMALL_PX = 300;
 const MAX_PICTURES = 500;
 
 /** Was noch lädt. */
-interface Ticket { stop: boolean; image?: HTMLImageElement }
+interface Ticket {
+  stop: boolean;
+  image?: HTMLImageElement;
+}
 export type Pictures = ReturnType<typeof createPictures>;
 
 /** `scratch`: eine kleine Fläche, auf der die Farben gezählt werden. */
@@ -96,7 +99,12 @@ export function createPictures(view: Window & typeof globalThis, scratch: Ctx) {
     return p;
   }
   return {
-    picture, small, load, cancel, study, colorsFor,
+    picture,
+    small,
+    load,
+    cancel,
+    study,
+    colorsFor,
     /** Ob noch etwas unterwegs ist. */
     busy: () => pending.size > 0,
     dispose() {

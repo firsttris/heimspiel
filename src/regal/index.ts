@@ -85,12 +85,36 @@ const STRIDE_MS = 230;
 /** So lange wiegt sich die Hülle in der Hand; danach steht alles still und kostet nichts mehr. */
 const SWAY_S = 14;
 
-interface Sheet { g: Ctx; texture: T.CanvasTexture }
+interface Sheet {
+  g: Ctx;
+  texture: T.CanvasTexture;
+}
 /** Das kleine Bild eines Bretts; `done` Rücken sind schon gezeichnet. */
-interface Sketch extends Sheet { list: Case3d[]; at: number[]; done: number }
+interface Sketch extends Sheet {
+  list: Case3d[];
+  at: number[];
+  done: number;
+}
 /** Ein Brett, das gerade steht. `sheet`: sein scharfes Bild, `work`: das nächste, noch in Arbeit, `back`: das vorige, solange es verblasst. */
-interface Slot { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>; row: number; list: Case3d[]; detailed: boolean; sheet?: Sheet; work?: Sheet; back?: Sheet; blend: number; loading?: number; full?: boolean; flush?: () => void }
-interface Flank { mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>; map?: T.Texture; ready?: boolean }
+interface Slot {
+  mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+  glass: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+  row: number;
+  list: Case3d[];
+  detailed: boolean;
+  sheet?: Sheet;
+  work?: Sheet;
+  back?: Sheet;
+  blend: number;
+  loading?: number;
+  full?: boolean;
+  flush?: () => void;
+}
+interface Flank {
+  mesh: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>;
+  map?: T.Texture;
+  ready?: boolean;
+}
 interface Held {
   i: number;
   group: T.Group;
@@ -234,7 +258,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
 
   /* ---------- Aufstellen ---------- */
   const place4 = new T.Matrix4();
-  const corners = (it: Case3d) => ([[0, it.tall], [it.case.width, it.tall], [0, 0], [it.case.width, 0]] as const).map(([x, y]) => new T.Vector3(x, y, 0.001).applyMatrix4(it.base));
+  const corners = (it: Case3d) =>
+    (
+      [
+        [0, it.tall],
+        [it.case.width, it.tall],
+        [0, 0],
+        [it.case.width, 0],
+      ] as const
+    ).map(([x, y]) => new T.Vector3(x, y, 0.001).applyMatrix4(it.base));
   const moved = new T.Object3D();
   const size4 = new T.Matrix4();
   /** Stellt eine Hülle ins Regal, auf Wunsch ein Stück vorgezogen oder genau dahin, wo `like` ist, oder nimmt sie heraus. */
@@ -247,7 +279,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       moved.updateMatrix();
       place4.copy(moved.matrix).multiply(size4.makeScale(w, it.tall, d));
     } else if (there) {
-      place4.makeScale(w, it.tall, d).setPosition(w / 2, it.tall / 2, -d / 2 - 0.004).premultiply(it.base);
+      place4
+        .makeScale(w, it.tall, d)
+        .setPosition(w / 2, it.tall / 2, -d / 2 - 0.004)
+        .premultiply(it.base);
       place4.elements[13] += rows[it.row].y;
     } else place4.makeScale(0, 0, 0);
     bodies.setMatrixAt(i, place4);
@@ -256,13 +291,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (!slot) return;
     const position = slot.mesh.geometry.attributes.position;
     const at = (i - rows[it.row].from) * 4;
-    const places = n || like
-      ? [0, 1, 2, 3].map((k) => {
-          const v = new T.Vector3(k % 2 ? w / 2 : -w / 2, k < 2 ? it.tall / 2 : -it.tall / 2, d / 2 + (like ? 0.0006 : 0.003)).applyMatrix4(moved.matrix);
-          v.y -= rows[it.row].y;
-          return v;
-        })
-      : corners(it);
+    const places =
+      n || like
+        ? [0, 1, 2, 3].map((k) => {
+            const v = new T.Vector3(k % 2 ? w / 2 : -w / 2, k < 2 ? it.tall / 2 : -it.tall / 2, d / 2 + (like ? 0.0006 : 0.003)).applyMatrix4(moved.matrix);
+            v.y -= rows[it.row].y;
+            return v;
+          })
+        : corners(it);
     places.forEach((v, k) => (there ? position.setXYZ(at + k, v.x, v.y, v.z) : position.setXYZ(at + k, 0, 0, 0)));
     position.needsUpdate = true;
     const chosen = slot.mesh.geometry.attributes.chosen;
@@ -539,7 +575,10 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       }
     };
     // Zuerst alle Bretter klein vorzeichnen, die nächsten zuerst; das dauert nur Sekunden.
-    const blank = rows.map((_, r) => r).sort((a, b) => Math.abs(a - all[selected].row) - Math.abs(b - all[selected].row)).slice(0, MOST_SKETCHES);
+    const blank = rows
+      .map((_, r) => r)
+      .sort((a, b) => Math.abs(a - all[selected].row) - Math.abs(b - all[selected].row))
+      .slice(0, MOST_SKETCHES);
     const outline = () => {
       if (closed || items !== all || !canvas.isConnected) return;
       while (blank.length && sketch(blank[0], 0).done === sketch(blank[0], 0).list.length) blank.shift();
@@ -612,7 +651,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     s.blend = 1;
     if (s.back) spare.push(s.back);
     s.back = undefined;
-    for (const { material: { uniforms: u } } of [s.mesh, s.glass]) {
+    for (const {
+      material: { uniforms: u },
+    } of [s.mesh, s.glass]) {
       if (map) u.map.value = u.old.value = map;
       u.blend.value = 1;
     }
@@ -699,11 +740,12 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const name = nameOf(list, w, h);
     const complete = () => list.every((it, j) => shots[j] || !it.small.length);
     /** Gespeichert wird, wenn gerade nichts mehr gezeichnet wird und niemand es merkt. */
-    const store = () => void view.setTimeout(() => {
-      if (gone() || !s.sheet || !complete()) return;
-      if (running) return store();
-      void shelves.keep(name, s.sheet.g.canvas);
-    }, KEEP_MS);
+    const store = () =>
+      void view.setTimeout(() => {
+        if (gone() || !s.sheet || !complete()) return;
+        if (running) return store();
+        void shelves.keep(name, s.sheet.g.canvas);
+      }, KEEP_MS);
     let missing = list.length;
     /** Zeichnet auf ein zweites Bild, das danach weich über das erste blendet. */
     const renew = (which: number[], at_once = false) => {
@@ -715,15 +757,19 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         },
       ];
       for (let a = 0; a < which.length; a += SPINES_PER_FRAME)
-        steps.push(() => which.slice(a, a + SPINES_PER_FRAME).forEach((j) => {
-          printed[j] = wants(j);
-          print(work.g, list[j], at[j], shots[j]);
-        }));
+        steps.push(() =>
+          which.slice(a, a + SPINES_PER_FRAME).forEach((j) => {
+            printed[j] = wants(j);
+            print(work.g, list[j], at[j], shots[j]);
+          }),
+        );
       steps.push(() => {
         work.texture.needsUpdate = true;
         [s.back, s.sheet, s.work] = [s.sheet, work, undefined];
         s.blend = 0;
-        for (const { material: { uniforms: u } } of [s.mesh, s.glass]) {
+        for (const {
+          material: { uniforms: u },
+        } of [s.mesh, s.glass]) {
           u.map.value = work.texture;
           u.blend.value = 0;
         }
@@ -780,7 +826,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const unseen = dark();
       [s.back, s.sheet] = [s.sheet, ready];
       s.blend = 0;
-      for (const { material: { uniforms: u } } of [s.mesh, s.glass]) {
+      for (const {
+        material: { uniforms: u },
+      } of [s.mesh, s.glass]) {
         u.map.value = ready.texture;
         u.blend.value = 0;
       }
@@ -828,7 +876,9 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     // In voller Fahrt und zwischen zwei schnellen Sprüngen genügt das kleine Bild.
     if (goal !== aim.row) aim = { row: goal, since: performance.now() };
     const slow = Math.abs(cam.vy) < FAST && performance.now() - aim.since > REST_MS;
-    const rough = around(goal, ROWS_AHEAD).map((r) => slots.find((s) => s.row === r)).find((s) => s && !s.detailed);
+    const rough = around(goal, ROWS_AHEAD)
+      .map((r) => slots.find((s) => s.row === r))
+      .find((s) => s && !s.detailed);
     const waiting = slots.some((s) => s.loading && performance.now() - s.loading < ROW_WAIT_MS);
     if (slow && rough && !waiting && jobs.length < 2 * Math.ceil(60 / SPINES_PER_FRAME)) detail(rough);
     if (slow) jobs.shift()?.();
@@ -836,8 +886,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
 
   /* ---------- Eine herausgezogene Hülle ---------- */
-  const plastic = (o: T.MeshPhysicalMaterialParameters) =>
-    new T.MeshPhysicalMaterial({ envMap: light.studio, roughness: 0.5, specularIntensity: 0.3, clearcoat: 1, clearcoatRoughness: 1, clearcoatRoughnessMap: light.film, ...o });
+  const plastic = (o: T.MeshPhysicalMaterialParameters) => new T.MeshPhysicalMaterial({ envMap: light.studio, roughness: 0.5, specularIntensity: 0.3, clearcoat: 1, clearcoatRoughness: 1, clearcoatRoughnessMap: light.film, ...o });
   const shadow = (() => {
     const g = context(128, 128);
     const f = g.createRadialGradient(64, 64, 8, 64, 64, 64);
@@ -1019,8 +1068,15 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   function frameOf(w: number, h: number) {
     const edge = (o: T.Shape | T.Path, by: number) => {
       const [x, y, r] = [w / 2 - by, h / 2 - by, 0.028 - by / 2];
-      o.moveTo(-x + r, -y).lineTo(x - r, -y).quadraticCurveTo(x, -y, x, -y + r).lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y);
-      o.lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r).lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
+      o.moveTo(-x + r, -y)
+        .lineTo(x - r, -y)
+        .quadraticCurveTo(x, -y, x, -y + r)
+        .lineTo(x, y - r)
+        .quadraticCurveTo(x, y, x - r, y);
+      o.lineTo(-x + r, y)
+        .quadraticCurveTo(-x, y, -x, y - r)
+        .lineTo(-x, -y + r)
+        .quadraticCurveTo(-x, -y, -x + r, -y);
       return o;
     };
     const shape = edge(new T.Shape(), 0) as T.Shape;
@@ -1049,7 +1105,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   }
   function unfolded(x: Item, tall: number, parts: Parts, cover: () => Picture | undefined) {
     const kit = {
-      plane, context, colored, inside, module, wake, fibers: fibers.canvas,
+      plane,
+      context,
+      colored,
+      inside,
+      module,
+      wake,
+      fibers: fibers.canvas,
       picture: (url: string) => picture([url], COVER_PX),
       rear: (g: Ctx, it: Item, page: Page, shots: Picture[]) => rear(g, look({ ...it, n: hash(it.name) } as Case3d), page, shots, fibers.canvas),
     };
@@ -1066,7 +1128,14 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     if (sparkle) return sparkle;
     const g = context(128, 128);
     const f = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    for (const [at, a] of [[0, 1], [0.07, 0.95], [0.16, 0.4], [0.45, 0.09], [1, 0]]) f.addColorStop(at, `rgba(255,255,255,${a})`);
+    for (const [at, a] of [
+      [0, 1],
+      [0.07, 0.95],
+      [0.16, 0.4],
+      [0.45, 0.09],
+      [1, 0],
+    ])
+      f.addColorStop(at, `rgba(255,255,255,${a})`);
     g.fillStyle = f;
     g.fillRect(0, 0, 128, 128);
     return (sparkle = new T.CanvasTexture(g.canvas));
@@ -1118,7 +1187,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
         if (p && !closed && shelf === mine) stage?.refresh();
       });
       return {
-        group: parts.group, tall, lit, depth: x.case.depth, wide: x.case.width, card: x.case.card, across: x.case.card ? unpacked(x.case) : 2 * x.case.depth,
+        group: parts.group,
+        tall,
+        lit,
+        depth: x.case.depth,
+        wide: x.case.width,
+        card: x.case.card,
+        across: x.case.card ? unpacked(x.case) : 2 * x.case.depth,
         unfold: () => unfolded(x, tall, parts, () => whole),
         dispose: () => scrapCase(parts),
       };
@@ -1188,11 +1263,7 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     const x = s.x + (aim - s.x) * across;
     const y = s.y + (rows[it.row].y + frame().lift - s.y) * out + (board ? 0 : 0.1 * Math.sin(Math.PI * out));
     o.position.set(x, y + rise + Math.sin(rest * 1.1) * 0.012 * sway, from + (pullOf(it) - from) * out + lead);
-    o.rotation.set(
-      tip - 0.025 * out + Math.sin(rest * 0.8) * 0.012 * sway,
-      it.yaw * (1 - out) + TURN * turn + Math.sin(rest * 0.62) * 0.05 * sway,
-      it.lean * (1 - out) - 0.045 * Math.sin(Math.PI * turn),
-    );
+    o.rotation.set(tip - 0.025 * out + Math.sin(rest * 0.8) * 0.012 * sway, it.yaw * (1 - out) + TURN * turn + Math.sin(rest * 0.62) * 0.05 * sway, it.lean * (1 - out) - 0.045 * Math.sin(Math.PI * turn));
     return { x, out, turn };
   }
   function pose(h: Held) {
@@ -1434,7 +1505,35 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
    */
   function grab() {
     const { dim, focus, ends, rowsN, HW } = uniforms;
-    return { list, items, rows, selected, stage, cabinet, exhibits, lens: `${canvas.width}x${canvas.height}`, backdrop, board, apart, seasons, murals, still, width, shelf, bodies, slots, sketches, free, held, peeks, flanks, jobs, finger: { ...finger }, cam: { ...cam }, light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const };
+    return {
+      list,
+      items,
+      rows,
+      selected,
+      stage,
+      cabinet,
+      exhibits,
+      lens: `${canvas.width}x${canvas.height}`,
+      backdrop,
+      board,
+      apart,
+      seasons,
+      murals,
+      still,
+      width,
+      shelf,
+      bodies,
+      slots,
+      sketches,
+      free,
+      held,
+      peeks,
+      flanks,
+      jobs,
+      finger: { ...finger },
+      cam: { ...cam },
+      light: [dim.value, focus.value, ends.value, rowsN.value, HW.value] as const,
+    };
   }
   type World = ReturnType<typeof grab>;
   let parked: World | undefined;
@@ -1489,7 +1588,16 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   };
 
   /** `home`: Lage, aus der die Hüllen kommen oder in die sie zurückgehen; `sleeve`: Schuber, aus dem die Staffeln gleiten. */
-  interface Flight { kind: "in" | "gather" | "out"; t: number; pos: T.Vector3; quat: T.Quaternion; grow: number; groups: T.Object3D[]; sleeve?: T.Object3D; zoom?: number }
+  interface Flight {
+    kind: "in" | "gather" | "out";
+    t: number;
+    pos: T.Vector3;
+    quat: T.Quaternion;
+    grow: number;
+    groups: T.Object3D[];
+    sleeve?: T.Object3D;
+    zoom?: number;
+  }
   let flight: Flight | undefined;
   /** Der Schuber zeigt seine Öffnung, dann gleitet jede Staffel heraus und geht an ihren Platz; zurück etwas schneller. */
   const [SHOW_S, OUT_FROM, SLIDE_S, PLACE_S, BACK_SPEED] = [0.45, 0.36, 0.48, 0.48, 1.35];
@@ -1502,12 +1610,18 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   const ahead = new T.Scene();
   const sky = sun.clone();
   ahead.add(sky, sky.target, new T.AmbientLight("#ffffff", 1.75));
-  const veil = new T.Mesh(plane, new T.ShaderMaterial({
-    uniforms: { map: { value: null as T.Texture | null }, k: { value: 0 }, zoom: { value: 1 } },
-    vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy * 2., .9999, 1.); }",
-    fragmentShader: "uniform sampler2D map; uniform float k, zoom; varying vec2 at; void main() { vec2 p = .5 + (at - .5) / zoom, e = zoom < 1. ? smoothstep(0., .08, .5 - abs(p - .5)) : vec2(1.); gl_FragColor = vec4(texture2D(map, p).rgb, k * e.x * e.y); }",
-    transparent: true, depthWrite: false, toneMapped: false,
-  }));
+  const veil = new T.Mesh(
+    plane,
+    new T.ShaderMaterial({
+      uniforms: { map: { value: null as T.Texture | null }, k: { value: 0 }, zoom: { value: 1 } },
+      vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy * 2., .9999, 1.); }",
+      fragmentShader:
+        "uniform sampler2D map; uniform float k, zoom; varying vec2 at; void main() { vec2 p = .5 + (at - .5) / zoom, e = zoom < 1. ? smoothstep(0., .08, .5 - abs(p - .5)) : vec2(1.); gl_FragColor = vec4(texture2D(map, p).rgb, k * e.x * e.y); }",
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
   veil.frustumCulled = false;
   veil.renderOrder = -1;
   veil.visible = false;
@@ -1673,7 +1787,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
   /** Der Schuber ist auf einer Seite offen: fünf Pappen und innen dunkel, zur Öffnung hin heller. */
   function hollow({ group, shell, body }: Pick<Held, "group" | "shell" | "body">, { width: w, depth: d }: Item["case"], tall: number): () => void {
     const made = new T.Group();
-    for (const [wide, high, deep, x, y, z] of [[w, WALL_OF_BOX, d, 0, 1, 0], [w, WALL_OF_BOX, d, 0, -1, 0], [WALL_OF_BOX, tall, d, 1, 0, 0], [WALL_OF_BOX, tall, d, -1, 0, 0], [w, tall, WALL_OF_BOX, 0, 0, 1]]) {
+    for (const [wide, high, deep, x, y, z] of [
+      [w, WALL_OF_BOX, d, 0, 1, 0],
+      [w, WALL_OF_BOX, d, 0, -1, 0],
+      [WALL_OF_BOX, tall, d, 1, 0, 0],
+      [WALL_OF_BOX, tall, d, -1, 0, 0],
+      [w, tall, WALL_OF_BOX, 0, 0, 1],
+    ]) {
       const o = new T.Mesh(new RoundedBoxGeometry(wide, high, deep, 2, 0.006), body);
       o.position.set((x * (w - wide)) / 2, (y * (tall - high)) / 2, (z * (d - deep)) / 2);
       o.renderOrder = 6;
@@ -1681,7 +1801,13 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
     }
     const inner = new T.BoxGeometry(w - 2 * WALL_OF_BOX - 0.004, tall - 2 * WALL_OF_BOX - 0.004, d - WALL_OF_BOX - 0.004, 1, 1, 12);
     const at = inner.attributes.position;
-    inner.setAttribute("color", new T.Float32BufferAttribute(Array.from({ length: at.count * 3 }, (_, i) => [0.075, 0.066, 0.058][i % 3] * Math.exp(-4.5 * (at.getZ(Math.floor(i / 3)) / d + 0.5))), 3));
+    inner.setAttribute(
+      "color",
+      new T.Float32BufferAttribute(
+        Array.from({ length: at.count * 3 }, (_, i) => [0.075, 0.066, 0.058][i % 3] * Math.exp(-4.5 * (at.getZ(Math.floor(i / 3)) / d + 0.5))),
+        3,
+      ),
+    );
     const lining = new T.Mesh(inner, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }));
     lining.position.z = -WALL_OF_BOX / 2;
     lining.renderOrder = 6;
@@ -1725,7 +1851,11 @@ export async function createRegal({ view, base, onHeld }: Setup): Promise<Regal>
       const from = OUT_FROM + rank * gapOf(n);
       const out = smoother(from, from + SLIDE_S, t);
       const placed = smoother(from + SLIDE_S * 0.8, from + SLIDE_S + PLACE_S, t);
-      slot.set(w / 2 - WALL_OF_BOX - thick * (rank + 0.5), 0, 0).applyQuaternion(boxTurn).add(boxAt).addScaledVector(axis, out * d * 1.1);
+      slot
+        .set(w / 2 - WALL_OF_BOX - thick * (rank + 0.5), 0, 0)
+        .applyQuaternion(boxTurn)
+        .add(boxAt)
+        .addScaledVector(axis, out * d * 1.1);
       g.position.lerp(slot, 1 - placed);
       g.quaternion.slerp(boxTurn, 1 - placed);
       // Im Schuber sind sie so dünn, dass alle hineinpassen.

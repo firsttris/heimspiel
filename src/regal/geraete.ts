@@ -77,7 +77,8 @@ export function createThings({ view, base, light, context, colored, picture, wak
     });
     ready.catch((e: unknown) => console.error("[heimspiel] Gerät", e));
     return {
-      group, ready,
+      group,
+      ready,
       lit: (k) => void (glow.value = k),
       open: (k) => void (drawer && (drawer.position.z = slide * k)),
       dispose() {
@@ -90,14 +91,21 @@ export function createThings({ view, base, light, context, colored, picture, wak
   const device = (name: string, logo?: string): Device => {
     if (PHOTOS.has(name)) return photo(name);
     let picked: Picture | undefined;
-    const made = solid(`konsole-${name}`, 0.5, 512, (p, g) => () => {
-      const ink = drawing(name, p);
-      if (ink && (!ink.needs || picked)) ink.draw(g, g.canvas.width, g.canvas.height, picked);
-    }, SHOTS.has(name) ? name : undefined);
-    if (logo) void picture([logo]).then((p) => {
-      picked = p;
-      made.refresh();
-    });
+    const made = solid(
+      `konsole-${name}`,
+      0.5,
+      512,
+      (p, g) => () => {
+        const ink = drawing(name, p);
+        if (ink && (!ink.needs || picked)) ink.draw(g, g.canvas.width, g.canvas.height, picked);
+      },
+      SHOTS.has(name) ? name : undefined,
+    );
+    if (logo)
+      void picture([logo]).then((p) => {
+        picked = p;
+        made.refresh();
+      });
     return made;
   };
   function solid(file: string, bumps: number, px: number, painter: (p: Model["prints"][number], g: Ctx) => () => void, shot?: string): Cartridge {
@@ -152,7 +160,12 @@ export function createThings({ view, base, light, context, colored, picture, wak
         inks.push(ink);
         owned.push(map, ink);
         const draw = painter(p, g);
-        return [() => { draw(); map.needsUpdate = true; }];
+        return [
+          () => {
+            draw();
+            map.needsUpdate = true;
+          },
+        ];
       });
       paint = () => jobs.forEach((f) => f());
       paint();
@@ -161,7 +174,8 @@ export function createThings({ view, base, light, context, colored, picture, wak
     });
     ready.catch((e: unknown) => console.error("[heimspiel] Modul", e));
     return {
-      group, ready,
+      group,
+      ready,
       lit(k) {
         glow.value = k * CLOSE_UP;
         plain.value = k;
@@ -177,10 +191,17 @@ export function createThings({ view, base, light, context, colored, picture, wak
     };
   }
   return {
-    inside, model, module, device,
+    inside,
+    model,
+    module,
+    device,
     dispose() {
       grained?.dispose();
-      for (const m of models.values()) void m.then(({ body, prints }) => [body, ...prints.map((p) => p.shape)].forEach((x) => x.dispose()), () => undefined);
+      for (const m of models.values())
+        void m.then(
+          ({ body, prints }) => [body, ...prints.map((p) => p.shape)].forEach((x) => x.dispose()),
+          () => undefined,
+        );
     },
   };
 }

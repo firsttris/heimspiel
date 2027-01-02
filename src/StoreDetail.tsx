@@ -21,7 +21,10 @@ function StoreDetail({ entry }: { entry: Entry }) {
 
   useEffect(() => {
     let alive = true;
-    storeInfo(entry.key).then((x) => alive && setFree(x.free), (e) => console.error("[heimspiel]", e));
+    storeInfo(entry.key).then(
+      (x) => alive && setFree(x.free),
+      (e) => console.error("[heimspiel]", e),
+    );
     return () => {
       alive = false;
     };
@@ -43,7 +46,11 @@ function StoreDetail({ entry }: { entry: Entry }) {
       loading={loading}
       status={
         <>
-          {(running || finishing) && <div className="hs-bar hs-wide"><i style={{ width: `${mine!.percent}%` }} /></div>}
+          {(running || finishing) && (
+            <div className="hs-bar hs-wide">
+              <i style={{ width: `${mine!.percent}%` }} />
+            </div>
+          )}
           {mine?.state === "failed" && <div className="hs-error">Installation fehlgeschlagen: {mine.error}</div>}
         </>
       }
@@ -72,6 +79,11 @@ export function StorePage() {
     Navigation.NavigateBack();
     window.setTimeout(() => Navigation.Navigate(`/library/app/${appid}`), 100);
   }, [appid]);
-  if (!entry || appid) return <div className="hs-root"><style>{CSS}</style></div>;
+  if (!entry || appid)
+    return (
+      <div className="hs-root">
+        <style>{CSS}</style>
+      </div>
+    );
   return <StoreDetail key={entry.key} entry={entry} />;
 }

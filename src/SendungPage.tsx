@@ -57,7 +57,10 @@ export function SendungPage() {
   const seasons = series ? seasonsOf(series) : [];
   const listOf = () => (series ? (series.story ? series.episodes.filter((e) => e.season === memory.season) : series.episodes) : []);
   const titles = listOf();
-  const at = Math.max(0, titles.findIndex((e) => e.id === memory.id));
+  const at = Math.max(
+    0,
+    titles.findIndex((e) => e.id === memory.id),
+  );
   const episode: Title | undefined = titles[at];
 
   const ready = !!episode;
@@ -74,7 +77,13 @@ export function SendungPage() {
   if (!show) return null;
   const now = () => {
     const list = listOf();
-    return { list, i: Math.max(0, list.findIndex((e) => e.id === memory.id)) };
+    return {
+      list,
+      i: Math.max(
+        0,
+        list.findIndex((e) => e.id === memory.id),
+      ),
+    };
   };
   const go = (dir: number) => {
     const { list, i } = now();
@@ -115,13 +124,28 @@ export function SendungPage() {
           {seasons.length > 1 && (
             <div className="hs-seasons">
               <span className="hs-key">L1</span>
-              {seasons.map((s) => <span key={s} className={s === memory.season ? "hs-on" : ""}>{s ? `Staffel ${s}` : "Extras"}</span>)}
+              {seasons.map((s) => (
+                <span key={s} className={s === memory.season ? "hs-on" : ""}>
+                  {s ? `Staffel ${s}` : "Extras"}
+                </span>
+              ))}
               <span className="hs-key">R1</span>
             </div>
           )}
-          {series && seasons.length <= 1 && count > 0 && <div className="hs-seasons"><em>{count === 1 ? "1 Video" : `${count} Folgen`}{series.story ? "" : "  ·  Neueste zuerst"}</em></div>}
+          {series && seasons.length <= 1 && count > 0 && (
+            <div className="hs-seasons">
+              <em>
+                {count === 1 ? "1 Video" : `${count} Folgen`}
+                {series.story ? "" : "  ·  Neueste zuerst"}
+              </em>
+            </div>
+          )}
         </Stage>
-        {!episode && <div className={`hs-empty ${series || error ? "" : "hs-pulse"}`} style={{ top: "62vh" }}>{error ?? (series ? "Gerade gibt es hier keine Folgen." : "Wird geladen …")}</div>}
+        {!episode && (
+          <div className={`hs-empty ${series || error ? "" : "hs-pulse"}`} style={{ top: "62vh" }}>
+            {error ?? (series ? "Gerade gibt es hier keine Folgen." : "Wird geladen …")}
+          </div>
+        )}
         <Focusable
           className="hs-tstack"
           focusClassName={FOCUSED}

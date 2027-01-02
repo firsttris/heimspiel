@@ -40,7 +40,12 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
   const [front, setFront] = useState(false);
   const [round, setRound] = useState(0);
   const [held, setHeld] = useState<Held>();
-  const at = useRef(Math.max(0, apps.findIndex((a) => a.appid === start)));
+  const at = useRef(
+    Math.max(
+      0,
+      apps.findIndex((a) => a.appid === start),
+    ),
+  );
   const ids = apps.map((a) => a.appid).join();
 
   useLayoutEffect(() => {
@@ -84,10 +89,15 @@ export function Vitrine({ apps: all, start, onPick, onLayout, onFail, onButtonDo
     let alive = true;
     at.current = Math.min(at.current, apps.length - 1);
     setFront(false);
-    engine.exhibit(apps.map((a) => a.own!.exhibit!), at.current).catch((e) => {
-      console.error("[heimspiel] Vitrine", e);
-      if (alive) onFail();
-    });
+    engine
+      .exhibit(
+        apps.map((a) => a.own!.exhibit!),
+        at.current,
+      )
+      .catch((e) => {
+        console.error("[heimspiel] Vitrine", e);
+        if (alive) onFail();
+      });
     setShown(true);
     return () => void (alive = false);
   }, [engine, ids]);

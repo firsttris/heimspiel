@@ -65,11 +65,7 @@ export const VIEWS: { id: ViewId; label: string }[] = [
 ];
 
 /** Start mischt PC- und Konsolenspiele; wer Filme eingerichtet hat, macht dort auch mit Angefangenem weiter. */
-export const startSubs = (watching: { id: Sub; label: string }[]): { id: Sub; label: string }[] => [
-  { id: "recent", label: "Zuletzt gespielt" },
-  ...watching,
-  { id: "favorites", label: "Favoriten" },
-];
+export const startSubs = (watching: { id: Sub; label: string }[]): { id: Sub; label: string }[] => [{ id: "recent", label: "Zuletzt gespielt" }, ...watching, { id: "favorites", label: "Favoriten" }];
 
 export const isShortcut = (a: App) => a.app_type === SHORTCUT;
 export const isPlayable = (a: App) => a.installed || isShortcut(a);
@@ -113,14 +109,19 @@ export const byRecent = (a: App, b: App) => (b.rt_last_time_played ?? 0) - (a.rt
 export function appsFor(view: ViewId, sort: Sort, sub: Sub): App[] {
   if (view !== "start" && view !== "pc") return [];
   const order = sort === "name" ? byName : byRecent;
-  const list = collection(sub === "favorites" ? "favorite" : "type-games").filter((a) => !isLauncher(a)).sort(order);
+  const list = collection(sub === "favorites" ? "favorite" : "type-games")
+    .filter((a) => !isLauncher(a))
+    .sort(order);
   if (sub === "recent") return list.filter(isPlayed);
   if (sub === "favorites") return list;
   if (sub === "installed") return list.filter(isPlayable);
   if (sub === "steam") return list.filter((a) => !isShortcut(a));
 
   const entries = allEntries().filter((e) => sub === "all" || e.source === sub);
-  const store = entries.filter((e) => !e.gameId).map(storeApp).sort(byName);
+  const store = entries
+    .filter((e) => !e.gameId)
+    .map(storeApp)
+    .sort(byName);
   if (sub === "all") return [...list, ...store].sort(order);
   const ids = new Set(entries.map(appidOf));
   return [...list.filter((a) => ids.has(a.appid)), ...store];
@@ -142,11 +143,17 @@ export function frontFor(view: ViewId, sort: Sort, sub: Sub): ((a: App) => boole
 }
 
 /** In der Reihenfolge, in der sie oben stehen. */
-const LAUNCHERS = [["laufzeit", LAUFZEIT], ["esde", ESDE], ["youtube", YOUTUBE], ["netflix", NETFLIX], ["prime", PRIME]] as const;
+const LAUNCHERS = [
+  ["laufzeit", LAUFZEIT],
+  ["esde", ESDE],
+  ["youtube", YOUTUBE],
+  ["netflix", NETFLIX],
+  ["prime", PRIME],
+] as const;
 export type Launcher = (typeof LAUNCHERS)[number][0];
 
 /** Programme statt Spiele: A öffnet sie sofort. */
-export const isLauncher = (a: App) => !!a.own?.direct || isShortcut(a) && LAUNCHERS.some(([, name]) => name.test(a.display_name));
+export const isLauncher = (a: App) => !!a.own?.direct || (isShortcut(a) && LAUNCHERS.some(([, name]) => name.test(a.display_name)));
 
 /** Laufzeit, ES-DE und die Streaming-Seiten: Programme, die nicht zwischen den Spielen stehen, sondern oben neben den Reitern. */
 export function launchers(): { app: App; kind: Launcher }[] {
@@ -245,17 +252,19 @@ function custom(fn: string, a: App): string[] {
     return [];
   }
 }
-const asset = (a: App, file: string) =>
-  isShortcut(a) || a.store ? [] : [`/assets/${a.appid}/${file}`, `${CDN}/${a.appid}/${file}`];
+const asset = (a: App, file: string) => (isShortcut(a) || a.store ? [] : [`/assets/${a.appid}/${file}`, `${CDN}/${a.appid}/${file}`]);
 
-export const coverUrls = (a: App): string[] => a.own?.covers ?? [
-  ...(a.store?.cover ? [a.store.cover] : []),
-  ...custom("GetCustomVerticalCapsuleURLs", a),
-  ...custom("GetCachedVerticalCapsuleURL", a),
-  ...asset(a, "library_600x900.jpg"),
-];
+export const coverUrls = (a: App): string[] => a.own?.covers ?? [...(a.store?.cover ? [a.store.cover] : []), ...custom("GetCustomVerticalCapsuleURLs", a), ...custom("GetCachedVerticalCapsuleURL", a), ...asset(a, "library_600x900.jpg")];
 /** Schlagworte im Shop, nach denen sich die Schrift auf dem Rücken richtet; die genauen zuerst. */
-const TAG_GENRES: [number, string][] = [[1667, "Horror"], [3942, "Science Fiction"], [1684, "Fantasy"], [5716, "Mystery"], [1719, "Komödie"], [3987, "Historie"], [21, "Abenteuer"]];
+const TAG_GENRES: [number, string][] = [
+  [1667, "Horror"],
+  [3942, "Science Fiction"],
+  [1684, "Fantasy"],
+  [5716, "Mystery"],
+  [1719, "Komödie"],
+  [3987, "Historie"],
+  [21, "Abenteuer"],
+];
 
 /** Die Hülle im Regal; ohne sie gibt es diese Ansicht nicht. */
 export const isShelved = (a: App) => (a.own ? !!a.own.shelf : !isLauncher(a));

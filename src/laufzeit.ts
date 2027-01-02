@@ -243,13 +243,16 @@ export const cancelInstall = () => api.cancelInstall();
 export function startLaufzeit() {
   stopped = false;
   // Die Liste vom letzten Mal steht sofort da; die frische folgt, wenn Steam fertig gestartet ist.
-  api.libraryCached().then(async (last) => {
-    if (stopped || entries.length || !last.length) return;
-    entries = last;
-    waiting = false;
-    await scanShortcuts();
-    changed();
-  }).catch(fail("Gemerkte Bibliothek"));
+  api
+    .libraryCached()
+    .then(async (last) => {
+      if (stopped || entries.length || !last.length) return;
+      entries = last;
+      waiting = false;
+      await scanShortcuts();
+      changed();
+    })
+    .catch(fail("Gemerkte Bibliothek"));
   timers.push(
     window.setTimeout(() => {
       const run = () => refresh().catch(fail("Abgleich mit Laufzeit"));

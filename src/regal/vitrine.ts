@@ -78,9 +78,15 @@ interface Seat {
   tilt: number;
   row: number;
   x: number;
-  p: number; vp: number; q: number; vq: number; bright: number; vbright: number;
+  p: number;
+  vp: number;
+  q: number;
+  vq: number;
+  bright: number;
+  vbright: number;
   /** Wie sehr der Strahler auf sie zeigt. */
-  lit: number; vlit: number;
+  lit: number;
+  vlit: number;
   /** Seit wann sie vorn steht. */
   rest: number;
   yaw: number;
@@ -98,10 +104,11 @@ export function grainMap(): T.DataTexture {
     return sum / 9;
   });
   const data = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const h = (a: number, b: number) => soft[((y + b + n) % n) * n + ((x + a + n) % n)];
-    data.set([128 + (h(1, 0) - h(-1, 0)) * 250, 128 + (h(0, 1) - h(0, -1)) * 250, 128, 255], (y * n + x) * 4);
-  }
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const h = (a: number, b: number) => soft[((y + b + n) % n) * n + ((x + a + n) % n)];
+      data.set([128 + (h(1, 0) - h(-1, 0)) * 250, 128 + (h(0, 1) - h(0, -1)) * 250, 128, 255], (y * n + x) * 4);
+    }
   const t = new T.DataTexture(data, n, n);
   t.wrapS = t.wrapT = T.RepeatWrapping;
   t.minFilter = T.LinearMipmapLinearFilter;
@@ -124,24 +131,33 @@ export function plastic(light: Light, grain: T.Texture, half: number, glow: T.IU
       .replace("#include <common>", "#include <common>\nuniform sampler2D grain; uniform float glow, bumps; varying vec4 vTint; varying vec2 vSkin; varying vec3 vAt, vFace;")
       .replace("#include <color_fragment>", "diffuseColor.rgb = pow(vTint.rgb, vec3(2.2));")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vSkin.x;")
-      .replace("#include <normal_fragment_maps>", `
+      .replace(
+        "#include <normal_fragment_maps>",
+        `
         vec3 side = pow(abs(normalize(vFace)), vec3(4.)); side /= side.x + side.y + side.z;
         vec3 q = vAt / .5;
         vec2 gx = texture2D(grain, q.zy).xy - .5, gy = texture2D(grain, q.xz).xy - .5, gz = texture2D(grain, q.xy).xy - .5;
         vec3 bump = vec3(0., gx.y, gx.x) * side.x + vec3(gy.x, 0., gy.y) * side.y + vec3(gz.x, gz.y, 0.) * side.z;
-        normal = normalize(normal + mat3(viewMatrix) * bump * .55 * bumps * vSkin.y);`)
-      .replace("#include <aomap_fragment>", `
+        normal = normalize(normal + mat3(viewMatrix) * bump * .55 * bumps * vSkin.y);`,
+      )
+      .replace(
+        "#include <aomap_fragment>",
+        `
         float shut = vTint.a * vTint.a * (1.6 - .6 * vTint.a);
         reflectedLight.indirectDiffuse *= shut;
         reflectedLight.indirectSpecular *= shut * vTint.a;
         reflectedLight.directDiffuse *= mix(.35, 1., smoothstep(.0, .6, vTint.a));
-        reflectedLight.directSpecular *= smoothstep(.1, .8, vTint.a);`)
-      .replace("#include <opaque_fragment>", `
+        reflectedLight.directSpecular *= smoothstep(.1, .8, vTint.a);`,
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `
         // Die Lichtleisten an den Seiten zeichnen die Umrisse nach, sonst verschwinden schwarze Konsolen vor dem Holz.
         float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.5);
         outgoingLight += vec3(1., .72, .45) * edge * .24 * vTint.a * (.35 + .65 * abs(normal.x));
         outgoingLight *= glow;
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>`,
+      );
   };
   // Für alle dasselbe Programm: Je Konsole eines zu übersetzen hielte das Bild beim Öffnen an.
   m.customProgramCacheKey = () => "konsole";
@@ -160,10 +176,7 @@ export async function createCabinet(root: T.Group, list: Exhibit[], width: numbe
   // Mega Drive, Mega-CD und 32X teilen sich einen Controller.
   const files = new Map<string, Promise<Model>>();
   const load = (name: string) => files.get(name) ?? files.set(name, loadModel(view, `${base}/${name}.bin`)).get(name)!;
-  const [models, pads] = await Promise.all([
-    Promise.all(list.map((x) => (x.model ? load(`konsole-${x.model}`) : undefined))),
-    Promise.all(list.map((x) => (x.pad ? load(`controller-${x.pad}`) : undefined))),
-  ]);
+  const [models, pads] = await Promise.all([Promise.all(list.map((x) => (x.model ? load(`konsole-${x.model}`) : undefined))), Promise.all(list.map((x) => (x.pad ? load(`controller-${x.pad}`) : undefined)))]);
   const sizes = models.map((m): Model["size"] => m?.size ?? [CARD, CARD, 0.5]);
   const owned: { dispose: () => void }[] = [];
   const keep = <X extends { dispose: () => void }>(x: X) => (owned.push(x), x);

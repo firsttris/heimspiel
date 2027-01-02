@@ -17,7 +17,14 @@ function Scenes({ app }: { app: App }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     let alive = true;
-    const timer = window.setTimeout(() => app.own?.scenes?.().then((x) => alive && setUrls(x), (e) => console.error("[heimspiel]", e)), SETTLE_MS);
+    const timer = window.setTimeout(
+      () =>
+        app.own?.scenes?.().then(
+          (x) => alive && setUrls(x),
+          (e) => console.error("[heimspiel]", e),
+        ),
+      SETTLE_MS,
+    );
     return () => {
       alive = false;
       window.clearTimeout(timer);
@@ -32,7 +39,9 @@ function Scenes({ app }: { app: App }) {
   const last = (i + urls.length - 1) % (urls.length || 1);
   return (
     <>
-      {(urls.length > 1 ? [last, i] : urls.length ? [0] : []).map((n) => <Scene key={urls[n]} url={urls[n]} />)}
+      {(urls.length > 1 ? [last, i] : urls.length ? [0] : []).map((n) => (
+        <Scene key={urls[n]} url={urls[n]} />
+      ))}
     </>
   );
 }
@@ -55,7 +64,10 @@ interface Props {
 export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loading }: Props) {
   const [picked, setPicked] = useState(start);
   const nav = useRef<any>(null);
-  const at = Math.max(0, apps.findIndex((a) => a.appid === picked));
+  const at = Math.max(
+    0,
+    apps.findIndex((a) => a.appid === picked),
+  );
   const app = apps[at];
   const ready = !!app;
   useEffect(() => {
@@ -71,7 +83,10 @@ export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loadi
   now.current = app?.appid;
   const turn = (by: number) => {
     if (!apps.length) return;
-    const from = Math.max(0, apps.findIndex((a) => a.appid === now.current));
+    const from = Math.max(
+      0,
+      apps.findIndex((a) => a.appid === now.current),
+    );
     const next = apps[(from + by + apps.length) % apps.length].appid;
     now.current = next;
     setPicked(next);
@@ -139,7 +154,9 @@ export function Wheel({ apps, start, onPick, onLayout, onButtonDown, tabs, loadi
         )}
         <div className="hs-dots">
           <span className="hs-key">L2</span>
-          {apps.map((a, i) => <i key={a.appid} className={i === at ? "hs-on" : ""} />)}
+          {apps.map((a, i) => (
+            <i key={a.appid} className={i === at ? "hs-on" : ""} />
+          ))}
           <span className="hs-key">R2</span>
         </div>
       </Focusable>

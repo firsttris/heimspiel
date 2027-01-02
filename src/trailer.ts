@@ -1,6 +1,15 @@
 // Spielt Steams Trailer (DASH mit AV1 und AAC) stückweise in ein <video>.
-interface Track { type: string; height: number; init: string; segments: string[] }
-interface Manifest { duration: number; length: number; tracks: Track[] }
+interface Track {
+  type: string;
+  height: number;
+  init: string;
+  segments: string[];
+}
+interface Manifest {
+  duration: number;
+  length: number;
+  tracks: Track[];
+}
 
 const AHEAD_S = 20;
 
@@ -15,7 +24,10 @@ function parseManifest(xml: string, url: string, maxHeight: number): Manifest {
       const at = (name: string) => t.getAttribute(name) ?? "";
       length = Number(at("duration")) / Number(at("timescale") || 1);
       const address = (template: string, n = 0) =>
-        new URL(template.replace(/\$RepresentationID\$/g, r.id).replace(/\$Number(?:%0(\d+)d)?\$/g, (_, w) => String(n).padStart(Number(w ?? 1), "0")), url).href;
+        new URL(
+          template.replace(/\$RepresentationID\$/g, r.id).replace(/\$Number(?:%0(\d+)d)?\$/g, (_, w) => String(n).padStart(Number(w ?? 1), "0")),
+          url,
+        ).href;
       return {
         type: `${r.getAttribute("mimeType")}; codecs="${r.getAttribute("codecs")}"`,
         height: Number(r.getAttribute("height") ?? 0),
@@ -42,12 +54,16 @@ export async function playTrailer(video: HTMLVideoElement, url: string, signal: 
   const manifest = parseManifest(await (await load(url, signal)).text(), url, Math.max(720, win.innerHeight * win.devicePixelRatio));
   const source: MediaSource = new win.MediaSource();
   const address: string = win.URL.createObjectURL(source);
-  signal.addEventListener("abort", () => {
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-    win.URL.revokeObjectURL(address);
-  }, { once: true });
+  signal.addEventListener(
+    "abort",
+    () => {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      win.URL.revokeObjectURL(address);
+    },
+    { once: true },
+  );
   const opened = new Promise((r) => source.addEventListener("sourceopen", r, { once: true }));
   video.src = address;
   await opened;

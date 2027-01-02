@@ -2,7 +2,8 @@
 var heimspielSeite = (() => {
   // Dunkel über YouTubes eigene Einstellung. Nur die Seite umzufärben hielte YouTube bei jedem Wechsel für
   // ein neues Design und lüde alles neu.
-  const DARK = 0x400, LIGHT = 0x80000;
+  const DARK = 0x400,
+    LIGHT = 0x80000;
   const wish = new URLSearchParams(document.cookie.match(/(?:^|; )PREF=([^;]*)/)?.[1]);
   const flags = parseInt(wish.get("f6") || "0", 16);
   if (!(flags & DARK) || flags & LIGHT) {
@@ -17,7 +18,9 @@ var heimspielSeite = (() => {
   /** Wo es keine Videos gibt: Playlists und Kanäle. */
   const CONTENT = '#content a[href*="/playlist?"], #content a[href^="/@"]';
   /** Das zuletzt gesehene Video und wann die jetzige Seite kam. */
-  let watched, here, arrived = Date.now();
+  let watched,
+    here,
+    arrived = Date.now();
   const playing = () => location.pathname === "/watch" || location.pathname.startsWith("/shorts/");
   const dress = () => {
     arrived = Date.now();
@@ -55,7 +58,7 @@ var heimspielSeite = (() => {
     /** Ein Video wird mit Bild und Titel umrahmt. */
     card: (e) => e.closest(`${CARD}, .ytSearchboxComponentInputBox`),
     // Auf jeder Karte zählt nur das Video, nicht Kanal und Menü. Gesucht wird gleich nach dem Tippen.
-    needless: (e) => e.matches('#logo, .ytSearchboxComponentSearchButton, .ytSearchboxComponentHost button') || (e.closest(CARD) && !e.matches('a[href*="/watch"], a[href*="/shorts/"], a[href*="/playlist"]')),
+    needless: (e) => e.matches("#logo, .ytSearchboxComponentSearchButton, .ytSearchboxComponentHost button") || (e.closest(CARD) && !e.matches('a[href*="/watch"], a[href*="/shorts/"], a[href*="/playlist"]')),
     controls: () => undefined,
   };
 })();

@@ -56,7 +56,11 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onLayout, layoutLa
   const fits = Math.max(1, Math.floor((ratio * (100 - 2 * PAD_VW) + GAP) / STEP));
 
   // Tasten kommen schneller, als gezeichnet wird: immer frisch aus `place`.
-  const rowAt = () => Math.max(0, rows.findIndex((r) => r.id === place.row));
+  const rowAt = () =>
+    Math.max(
+      0,
+      rows.findIndex((r) => r.id === place.row),
+    );
   /** Gibt es mehr, als in die Reihe passt, steht am Ende noch „Alle“. */
   const sizeOf = (r: Row) => r.apps.length + ((r.total ?? 0) > r.apps.length ? 1 : 0);
   const colAt = (r: Row) => clamp(place.cols[r.id] ?? 0, sizeOf(r) - 1);
@@ -121,7 +125,11 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onLayout, layoutLa
     <div className="hs-root hs-shelves" ref={root}>
       <style>{CSS}</style>
       <div className="hs-back">
-        {hero && <div className="hs-hero" key={hero.appid}><Art urls={heroUrls(hero)} /></div>}
+        {hero && (
+          <div className="hs-hero" key={hero.appid}>
+            <Art urls={heroUrls(hero)} />
+          </div>
+        )}
         <div className="hs-shade" />
       </div>
       <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={{ ...hints, [GamepadButton.TRIGGER_RIGHT]: "Blättern" }}>
@@ -129,7 +137,11 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onLayout, layoutLa
         {onKinds && (
           <div className="hs-kinds">
             <span className="hs-key">Y</span>
-            {(Object.keys(KIND_NAMES) as Kinds[]).map((k) => <span key={k} className={k === kinds ? "hs-on" : ""}>{KIND_NAMES[k]}</span>)}
+            {(Object.keys(KIND_NAMES) as Kinds[]).map((k) => (
+              <span key={k} className={k === kinds ? "hs-on" : ""}>
+                {KIND_NAMES[k]}
+              </span>
+            ))}
           </div>
         )}
         {!row && <div className={`hs-empty ${loading ? "hs-pulse" : ""}`}>{loading ? "Wird geladen …" : empty}</div>}
@@ -167,23 +179,28 @@ export function Shelves({ area, rows, kinds, onKinds, onOpen, onLayout, layoutLa
               const near = Math.abs(i - at) <= 2;
               return (
                 <div key={r.id} className={`hs-shelf ${i === at ? "hs-on" : ""}`}>
-                  <h3>{r.title}{r.total ? <small>{r.total} Titel</small> : null}</h3>
+                  <h3>
+                    {r.title}
+                    {r.total ? <small>{r.total} Titel</small> : null}
+                  </h3>
                   <div className="hs-track" style={{ transform: `translateX(-${shift * STEP}vh)` }}>
-                    {near && Array.from({ length: size }, (_, n) => n).slice(Math.max(0, shift - 3), shift + fits + 4).map((n) => {
-                      const a = r.apps[n];
-                      return (
-                        <div
-                          key={a ? a.appid : "alle"}
-                          className={`hs-card ${i === at && n === col ? "hs-chosen" : ""}`}
-                          style={{ left: `${n * STEP}vh` }}
-                          onClick={(e) => (e.stopPropagation(), goCol(r, n), activate())}
-                        >
-                          {a ? <Art urls={coverUrls(a)} wait={<div className="hs-noart hs-wait">{a.display_name}</div>} fallback={<div className="hs-noart">{a.display_name}</div>} /> : <div className="hs-noart">Alle {r.total}</div>}
-                          {a && (a.own?.seen || badge(a)) && <div className="hs-badge">{[a.own?.seen && "✓", badge(a)].filter(Boolean).join("  ")}</div>}
-                          {a?.own?.progress !== undefined && <div className="hs-bar hs-stand"><i style={{ width: `${100 * a.own.progress}%` }} /></div>}
-                        </div>
-                      );
-                    })}
+                    {near &&
+                      Array.from({ length: size }, (_, n) => n)
+                        .slice(Math.max(0, shift - 3), shift + fits + 4)
+                        .map((n) => {
+                          const a = r.apps[n];
+                          return (
+                            <div key={a ? a.appid : "alle"} className={`hs-card ${i === at && n === col ? "hs-chosen" : ""}`} style={{ left: `${n * STEP}vh` }} onClick={(e) => (e.stopPropagation(), goCol(r, n), activate())}>
+                              {a ? <Art urls={coverUrls(a)} wait={<div className="hs-noart hs-wait">{a.display_name}</div>} fallback={<div className="hs-noart">{a.display_name}</div>} /> : <div className="hs-noart">Alle {r.total}</div>}
+                              {a && (a.own?.seen || badge(a)) && <div className="hs-badge">{[a.own?.seen && "✓", badge(a)].filter(Boolean).join("  ")}</div>}
+                              {a?.own?.progress !== undefined && (
+                                <div className="hs-bar hs-stand">
+                                  <i style={{ width: `${100 * a.own.progress}%` }} />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                   </div>
                 </div>
               );

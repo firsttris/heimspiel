@@ -44,10 +44,16 @@ export function Side({ app }: { app: App }) {
   const [loading, setLoading] = useState(!isLauncher(app));
   useEffect(() => {
     let alive = true;
-    const timer = window.setTimeout(() => 
-      infoFor(app)
-        .then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e))
-        .finally(() => alive && setLoading(false)), SETTLE_MS);
+    const timer = window.setTimeout(
+      () =>
+        infoFor(app)
+          .then(
+            (x) => alive && setInfo(x),
+            (e) => console.error("[heimspiel]", e),
+          )
+          .finally(() => alive && setLoading(false)),
+      SETTLE_MS,
+    );
     return () => {
       alive = false;
       window.clearTimeout(timer);
@@ -67,8 +73,22 @@ export function Side({ app }: { app: App }) {
       <div className="hs-meta">{statusText(app)}</div>
       {info && <Ratings info={info} />}
       {facts && <div className="hs-meta">{facts}</div>}
-      {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
-      {loading && !app.own?.text ? <Lines /> : <div className="hs-about">{text.map((t, i) => <p key={i}>{t}</p>)}</div>}
+      {!!info?.tags.length && (
+        <div className="hs-chips">
+          {info.tags.map((t) => (
+            <span key={t}>{t}</span>
+          ))}
+        </div>
+      )}
+      {loading && !app.own?.text ? (
+        <Lines />
+      ) : (
+        <div className="hs-about">
+          {text.map((t, i) => (
+            <p key={i}>{t}</p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

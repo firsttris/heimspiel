@@ -9,8 +9,7 @@ const MOST = 400;
 const QUALITY = 0.94;
 
 /** Alles, was auf den Rücken eines Bretts zu sehen ist. Nur die Prüfsumme wird gespeichert, denn Adressen können Schlüssel tragen. */
-export const nameOf = (list: Item[], w: number, h: number) =>
-  sum(JSON.stringify([DRUCK, w, h, list.map(({ name, label, small, large, case: box, ...x }) => [name, label, small, large, box, (x as { tall?: number }).tall])]));
+export const nameOf = (list: Item[], w: number, h: number) => sum(JSON.stringify([DRUCK, w, h, list.map(({ name, label, small, large, case: box, ...x }) => [name, label, small, large, box, (x as { tall?: number }).tall])]));
 
 export function createShelves(view: Window & typeof globalThis) {
   const at = (name: string) => `${view.location.origin}/heimspiel-brett/${name}`;

@@ -1,9 +1,21 @@
 // Woher die Seite eines Films oder einer Serie ihre Angaben nimmt: aus Namarr (filme.ts) oder aus Stremio (stremio.ts).
 import type { Ratings } from "./filme";
 
-export interface Folge { season: number; episode: number; title: string | null; airDate: string | null; runtime: number | null; overview: string | null; still: string | null }
+export interface Folge {
+  season: number;
+  episode: number;
+  title: string | null;
+  airDate: string | null;
+  runtime: number | null;
+  overview: string | null;
+  still: string | null;
+}
 /** Wie weit es ist, in Sekunden; ohne Stelle gesehen oder noch nicht angefangen. */
-export interface Fortschritt { position: number | null; duration: number | null; watched: boolean }
+export interface Fortschritt {
+  position: number | null;
+  duration: number | null;
+  watched: boolean;
+}
 export interface Angaben {
   overview: string | null;
   seasons?: { season: number; episodes: Folge[] }[];
@@ -14,7 +26,11 @@ export interface Angaben {
   theme?: boolean;
 }
 /** Eine Quelle zum Aussuchen, etwa ein Stream. */
-export interface Auswahl { id: string; label: string; detail: string }
+export interface Auswahl {
+  id: string;
+  label: string;
+  detail: string;
+}
 
 /** Ohne Folge ist jeweils der Film gemeint, oder was der große Knopf einer Serie startet. */
 export interface Quelle<F extends Folge = Folge> {

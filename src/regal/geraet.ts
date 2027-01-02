@@ -4,9 +4,22 @@ import * as T from "three";
 
 type Three = [number, number, number];
 /** Wohin ein Punkt des Geräts im Bild fällt, und wo die Kamera dabei stand. */
-export interface View { eye: Three; seen: number[] }
-interface Head extends View { parts: [number, number][]; size: Three; slide: number }
-export interface Photo { size: Three; slide: number; body: T.Mesh; drawer: T.Mesh; dispose: () => void }
+export interface View {
+  eye: Three;
+  seen: number[];
+}
+interface Head extends View {
+  parts: [number, number][];
+  size: Three;
+  slide: number;
+}
+export interface Photo {
+  size: Three;
+  slide: number;
+  body: T.Mesh;
+  drawer: T.Mesh;
+  dispose: () => void;
+}
 
 const VERTEX = `
   uniform mat4 seen;
@@ -67,20 +80,29 @@ async function picture(view: Window & typeof globalThis, url: string) {
 }
 /** `scale`: Maß der Eckpunkte, `out`: so weit war das Teil beim Rechnen vorgezogen. */
 function projector(map: T.Texture, { seen, eye }: View, lit: { value: number }, scale = 1, out = 0) {
-  const to = new T.Matrix4().fromArray(seen).multiply(new T.Matrix4().makeTranslation(0, 0, out)).scale(new T.Vector3(scale, scale, scale));
+  const to = new T.Matrix4()
+    .fromArray(seen)
+    .multiply(new T.Matrix4().makeTranslation(0, 0, out))
+    .scale(new T.Vector3(scale, scale, scale));
   const from = new T.Vector3(eye[0], eye[1], eye[2] - out).divideScalar(scale);
   return new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { map: { value: map }, seen: { value: to }, eye: { value: from }, lit }, toneMapped: false });
 }
 
-export interface Shot { still: T.ShaderMaterial; flap?: T.ShaderMaterial;
+export interface Shot {
+  still: T.ShaderMaterial;
+  flap?: T.ShaderMaterial;
   /** Wie weit die Klappe offen ist. */
-  open: (k: number) => void; dispose: () => void }
+  open: (k: number) => void;
+  dispose: () => void;
+}
 /** Das Foto einer Konsole aus tools/regal/konsolenfoto.py für ihr Modell aus der Vitrine. */
 export async function loadShot(view: Window & typeof globalThis, base: string, name: string, lit: { value: number }, scale: number, hatch?: { pivot: Three; turn: number; slide: number }): Promise<Shot> {
   const url = `${base}/foto-${name}`;
   const [at, map, open, shut] = await Promise.all([
-    view.fetch(`${url}.json`).then((r) => r.json() as Promise<View>), picture(view, `${url}.webp`),
-    hatch && picture(view, `${url}-offen.webp`), hatch?.turn ? picture(view, `${url}-zu.webp`) : undefined,
+    view.fetch(`${url}.json`).then((r) => r.json() as Promise<View>),
+    picture(view, `${url}.webp`),
+    hatch && picture(view, `${url}-offen.webp`),
+    hatch?.turn ? picture(view, `${url}-zu.webp`) : undefined,
   ]);
   const still = projector(map, at, lit, scale);
   let flap: T.ShaderMaterial | undefined;
@@ -88,8 +110,14 @@ export async function loadShot(view: Window & typeof globalThis, base: string, n
   if (hatch && open) {
     const [x, y, z] = hatch.pivot;
     // Vom geschlossenen Zustand, in dem das Modell steht, in den offenen
-    const swing = new T.Matrix4().makeTranslation(x, y, z + hatch.slide).multiply(new T.Matrix4().makeRotationX(hatch.turn)).multiply(new T.Matrix4().makeTranslation(-x, -y, -z));
-    const seenOpen = new T.Matrix4().fromArray(at.seen).multiply(swing).scale(new T.Vector3(scale, scale, scale));
+    const swing = new T.Matrix4()
+      .makeTranslation(x, y, z + hatch.slide)
+      .multiply(new T.Matrix4().makeRotationX(hatch.turn))
+      .multiply(new T.Matrix4().makeTranslation(-x, -y, -z));
+    const seenOpen = new T.Matrix4()
+      .fromArray(at.seen)
+      .multiply(swing)
+      .scale(new T.Vector3(scale, scale, scale));
     const eyeOpen = new T.Vector3(...at.eye).applyMatrix4(swing.clone().invert()).divideScalar(scale);
     flap = shut ? projector(shut, at, lit, scale) : projector(open, at, lit, scale);
     if (shut) {
@@ -101,7 +129,8 @@ export async function loadShot(view: Window & typeof globalThis, base: string, n
     }
   }
   return {
-    still, flap,
+    still,
+    flap,
     open: (k) => void (wide.value = Math.min(1, k * 4)),
     dispose() {
       still.dispose();
@@ -133,7 +162,10 @@ export async function loadPhoto(view: Window & typeof globalThis, base: string, 
     return mesh;
   });
   return {
-    size: head.size, slide: head.slide, body, drawer,
+    size: head.size,
+    slide: head.slide,
+    body,
+    drawer,
     dispose() {
       for (const m of [body, drawer]) {
         m.geometry.dispose();

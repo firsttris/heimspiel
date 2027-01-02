@@ -175,17 +175,10 @@ export async function mediathekDetails(id: string): Promise<MediathekDetails> {
   return result;
 }
 
-export const dateText = (ts: number) =>
-  ts ? new Date(ts * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" }) : "";
+export const dateText = (ts: number) => (ts ? new Date(ts * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" }) : "");
 
 export const mediathekMeta = (item: MediathekItem, stand?: MediathekStand | null) =>
-  [
-    item.sender,
-    item.duration ? minutes(Math.max(1, Math.round(item.duration / 60))) : "",
-    dateText(item.timestamp),
-    item.hd ? "HD" : "",
-    stand?.seen ? "Gesehen" : stand ? `bei ${clock(stand.position)}` : "",
-  ].filter(Boolean).join("  ·  ");
+  [item.sender, item.duration ? minutes(Math.max(1, Math.round(item.duration / 60))) : "", dateText(item.timestamp), item.hd ? "HD" : "", stand?.seen ? "Gesehen" : stand ? `bei ${clock(stand.position)}` : ""].filter(Boolean).join("  ·  ");
 
 const EMPTY: Info = { text: "", about: [], tags: [], developer: "", publisher: "", release: "", languages: "", shots: [], trailers: [], features: [], notes: [], devices: [], minimum: [], recommended: [] };
 

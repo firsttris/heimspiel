@@ -101,8 +101,17 @@ type TvKind = keyof typeof KINDS;
 export const BANDS = { favoriten: "Favoriten", pop: "Pop", rock: "Rock", dance: "Dance", oldies: "80er", schlager: "Schlager", klassik: "Klassik", news: "News", kinder: "Kinder", regional: "Regional" } as const;
 export type Band = keyof typeof BANDS;
 /** Was ein Radiosender gerade spielt. */
-export interface Song { artist: string; title: string; cover?: string }
-export interface OnAir { id?: string; ready?: boolean; error?: boolean; song?: Song | null }
+export interface Song {
+  artist: string;
+  title: string;
+  cover?: string;
+}
+export interface OnAir {
+  id?: string;
+  ready?: boolean;
+  error?: boolean;
+  song?: Song | null;
+}
 export type TvSub = "all" | "favorites" | "custom" | TvKind;
 
 const api = {
@@ -331,8 +340,7 @@ export function tvApps(sub: TvSub, sort: Sort): App[] {
 }
 
 /** Die Sender unter einer Taste des Radios. */
-export const radioStations = (band: Band): Channel[] =>
-  channels.filter((c) => c.radio && (band === "favoriten" ? c.favorite : c.band === band)).sort(band === "favoriten" ? byFavOrder : byName);
+export const radioStations = (band: Band): Channel[] => channels.filter((c) => c.radio && (band === "favoriten" ? c.favorite : c.band === band)).sort(band === "favoriten" ? byFavOrder : byName);
 export async function playRadio(id: string): Promise<OnAir> {
   const { result, error: problem } = await api.radioPlay(id);
   if (!result) throw new Error(problem);

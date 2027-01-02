@@ -22,7 +22,12 @@ function nextEpisode<F extends Folge>(all: F[], last: Quelle["last"]): F | undef
   return last!.watched ? (all[at + 1] ?? all[at]) : all[at];
 }
 
-const Bar = ({ stand }: { stand?: Fortschritt }) => (stand?.position && stand.duration ? <div className="hs-bar hs-stand"><i style={{ width: `${(100 * stand.position) / stand.duration}%` }} /></div> : null);
+const Bar = ({ stand }: { stand?: Fortschritt }) =>
+  stand?.position && stand.duration ? (
+    <div className="hs-bar hs-stand">
+      <i style={{ width: `${(100 * stand.position) / stand.duration}%` }} />
+    </div>
+  ) : null;
 
 /** Die Seite eines Films oder einer Serie, gleich woher. */
 function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
@@ -79,7 +84,13 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
 
   useMusic(q.music, starting);
 
-  if (!head) return <div className="hs-root"><style>{CSS}</style><div className="hs-empty">{error ?? ""}</div></div>;
+  if (!head)
+    return (
+      <div className="hs-root">
+        <style>{CSS}</style>
+        <div className="hs-empty">{error ?? ""}</div>
+      </div>
+    );
 
   const run = async (play: (name: string) => Promise<unknown>, e?: F) => {
     if (starting) return;
@@ -96,7 +107,10 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
     if (!q.choices || !q.playable(folge)) return;
     setChoosing({ folge });
     const answer = (found: { list?: Auswahl[]; error?: string }) => setChoosing((now) => (now && now.folge === folge ? { folge, ...found } : now));
-    q.choices(folge).then((list) => answer({ list }), (e) => answer({ error: e instanceof Error ? e.message : String(e) }));
+    q.choices(folge).then(
+      (list) => answer({ list }),
+      (e) => answer({ error: e instanceof Error ? e.message : String(e) }),
+    );
   };
 
   const stand = q.standOf(next);
@@ -108,7 +122,14 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
   const text = about ? about.overview : details?.overview;
   const aboutStand = about && q.standOf(about);
   const meta = about
-    ? [seasonName(about.season), about.airDate && new Date(`${about.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), about.runtime && minutes(about.runtime), aboutStand?.watched ? "Gesehen" : aboutStand?.position && `bei ${clock(aboutStand.position)}`].filter(Boolean).join("  ·  ")
+    ? [
+        seasonName(about.season),
+        about.airDate && new Date(`${about.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }),
+        about.runtime && minutes(about.runtime),
+        aboutStand?.watched ? "Gesehen" : aboutStand?.position && `bei ${clock(aboutStand.position)}`,
+      ]
+        .filter(Boolean)
+        .join("  ·  ")
     : [q.status, resume && !next ? `bei ${clock(resume)}${stand?.duration ? ` von ${clock(stand.duration)}` : ""}` : stand?.watched && !next ? "Gesehen" : ""].filter(Boolean).join("  ·  ");
   // X: auf einer Folge diese, sonst der Film oder die Folge, die der große Knopf startet.
   const target = about ?? next;
@@ -129,13 +150,24 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
     <div className="hs-root hs-detail" ref={root}>
       <style>{CSS}</style>
       <div className="hs-back">
-        <div className="hs-full"><Art urls={head.backdrops} fallback={backdrop} /></div>
-        {about && stills(about).length > 0 && <div className="hs-full" key={about.still}><Art urls={backdropOf(about)} /></div>}
+        <div className="hs-full">
+          <Art urls={head.backdrops} fallback={backdrop} />
+        </div>
+        {about && stills(about).length > 0 && (
+          <div className="hs-full" key={about.still}>
+            <Art urls={backdropOf(about)} />
+          </div>
+        )}
         <div className="hs-dshade" />
       </div>
-      <Focusable className="hs-scroll" flow-children="column" onButtonDown={onButtonDown}
-        onSecondaryButton={toggleSeen} onSecondaryActionDescription={targetStand?.watched ? "Nicht gesehen" : "Gesehen"}
-        {...(choosing ? { onCancelButton: close } : {})}>
+      <Focusable
+        className="hs-scroll"
+        flow-children="column"
+        onButtonDown={onButtonDown}
+        onSecondaryButton={toggleSeen}
+        onSecondaryActionDescription={targetStand?.watched ? "Nicht gesehen" : "Gesehen"}
+        {...(choosing ? { onCancelButton: close } : {})}
+      >
         <Focusable className="hs-fold" flow-children="column">
           <div className="hs-dhead">
             <div className="hs-title">{head.title}</div>
@@ -143,7 +175,18 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
             <div className="hs-meta">{meta}</div>
             {!about && ratings.length > 0 && (
               <div className="hs-critics">
-                {ratings.map((r) => <div key={r.source}><b>{r.value} <small>{r.of}</small></b><span><i style={{ background: r.color }} />{r.source}</span><em>{r.by}</em></div>)}
+                {ratings.map((r) => (
+                  <div key={r.source}>
+                    <b>
+                      {r.value} <small>{r.of}</small>
+                    </b>
+                    <span>
+                      <i style={{ background: r.color }} />
+                      {r.source}
+                    </span>
+                    <em>{r.by}</em>
+                  </div>
+                ))}
               </div>
             )}
             {!details && !error && <Lines />}
@@ -151,10 +194,16 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
             {text && <div className="hs-text">{text}</div>}
           </div>
           <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>
-            <Btn main first onActivate={() => play(next)}><span className={starting ? "hs-pulse" : ""}>{label}</span></Btn>
+            <Btn main first onActivate={() => play(next)}>
+              <span className={starting ? "hs-pulse" : ""}>{label}</span>
+            </Btn>
             {resume > 0 && <Btn onActivate={() => play(next, true)}>Von vorn</Btn>}
             {details?.trailer && <Btn onActivate={() => q.playTrailer(details.trailer!)}>{q.trailerRunning() ? "Trailer fortsetzen" : "Trailer"}</Btn>}
-            {q.versions?.(next).map((v) => <Btn key={v.key} onActivate={() => void run(v.play, next)}>{v.label}</Btn>)}
+            {q.versions?.(next).map((v) => (
+              <Btn key={v.key} onActivate={() => void run(v.play, next)}>
+                {v.label}
+              </Btn>
+            ))}
             {q.choices && <Btn onActivate={() => (choosing ? close() : choose(next))}>Quellen</Btn>}
             {q.star && <Btn onActivate={q.star.toggle}>{q.star.on ? "★  Bibliothek" : "☆  Bibliothek"}</Btn>}
             {q.collection && <Btn onActivate={q.collection}>In deiner Sammlung</Btn>}
@@ -179,8 +228,16 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
                 {!choosing.list && <span className={choosing.error ? "hs-error" : "hs-hint"}>{choosing.error ?? "Quellen werden gesucht …"}</span>}
                 {choosing.list?.length === 0 && <span className="hs-hint">Keine direkten Real-Debrid-/HTTP-Quellen gefunden.</span>}
                 {choosing.list?.map((s, i) => (
-                  <Focusable key={s.id} className="hs-panel hs-stream" focusClassName={FOCUSED} noFocusRing preferredFocus={i === 0} {...((i === 0 ? { navRef: first } : {}) as any)}
-                    onActivate={() => play(choosing.folge, false, s.id)} onOKActionDescription="Abspielen">
+                  <Focusable
+                    key={s.id}
+                    className="hs-panel hs-stream"
+                    focusClassName={FOCUSED}
+                    noFocusRing
+                    preferredFocus={i === 0}
+                    {...((i === 0 ? { navRef: first } : {}) as any)}
+                    onActivate={() => play(choosing.folge, false, s.id)}
+                    onOKActionDescription="Abspielen"
+                  >
                     <b>{s.label}</b>
                     <span>{s.detail}</span>
                     {i === 0 && <span>Beste Wahl</span>}
@@ -188,20 +245,40 @@ function Page<F extends Folge>({ q }: { q: Quelle<F> }) {
                 ))}
               </Focusable>
             )}
-            {!choosing && !shown && facts.length > 0 && <div className="hs-panel hs-tech"><dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></div>}
+            {!choosing && !shown && facts.length > 0 && (
+              <div className="hs-panel hs-tech">
+                <dl>
+                  {facts.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
             {!choosing && shown && (
               <Focusable className="hs-shots" flow-children="row" key={shown.id}>
                 {shown.episodes.map((e, i) => {
                   const s = q.standOf(e);
                   return (
-                  <Focusable key={`${e.season}-${e.episode}`} className="hs-shot hs-ep" focusClassName={FOCUSED} noFocusRing onActivate={() => play(e)}
-                    onOKActionDescription={q.resume(e) ? "Weiterschauen" : "Abspielen"}
-                    {...(q.choices ? { onOptionsButton: () => choose(e), onOptionsActionDescription: "Quellen" } : {})}
-                    {...({ "data-episode": i } as any)}>
-                    <Art urls={stills(e)} />
-                    <span>{s?.watched && "✓  "}{episodeName(e)}</span>
-                    <Bar stand={s} />
-                  </Focusable>
+                    <Focusable
+                      key={`${e.season}-${e.episode}`}
+                      className="hs-shot hs-ep"
+                      focusClassName={FOCUSED}
+                      noFocusRing
+                      onActivate={() => play(e)}
+                      onOKActionDescription={q.resume(e) ? "Weiterschauen" : "Abspielen"}
+                      {...(q.choices ? { onOptionsButton: () => choose(e), onOptionsActionDescription: "Quellen" } : {})}
+                      {...({ "data-episode": i } as any)}
+                    >
+                      <Art urls={stills(e)} />
+                      <span>
+                        {s?.watched && "✓  "}
+                        {episodeName(e)}
+                      </span>
+                      <Bar stand={s} />
+                    </Focusable>
                   );
                 })}
               </Focusable>

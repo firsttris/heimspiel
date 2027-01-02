@@ -8,7 +8,10 @@
   const CONTROLS_MS = 5000;
   /** Im Player, und kein Hinweis der Seite liegt darüber. */
   const watching = () => page.playing() && !page.notice?.();
-  let chosen, frame, question, controlsUntil = 0;
+  let chosen,
+    frame,
+    question,
+    controlsUntil = 0;
   /** Worauf die Auswahl stand, bevor sich etwas über die Seite legte. */
   let below;
 
@@ -31,7 +34,10 @@
   }
   function targets() {
     const root = (watching() ? page.controls() : page.layer()) ?? document;
-    const all = [...root.querySelectorAll(CAN)].filter((e) => !page.needless(e)).map((e) => ({ e, r: visible(e) })).filter((t) => t.r);
+    const all = [...root.querySelectorAll(CAN)]
+      .filter((e) => !page.needless(e))
+      .map((e) => ({ e, r: visible(e) }))
+      .filter((t) => t.r);
     // Bild, Titel und Kasten einer Karte führen oft zum selben Ziel: Das größte davon reicht.
     const biggest = new Map();
     for (const t of all) {
@@ -53,13 +59,21 @@
   function first(list) {
     const shown = list.filter((t) => t.r.top >= 0 && t.r.bottom <= innerHeight);
     // Auf einer Filmseite steht man gleich auf „Abspielen“, sonst in einem Textfeld oder auf dem ersten Bild.
-    return shown.find((t) => /^(Jetzt ansehen|Abspielen|Fortsetzen|Weiterschauen|Folge \d+ (ansehen|fortsetzen))/i.test((t.e.innerText || t.e.ariaLabel || "").trim()) && t.r.top > 90) ?? shown.find((t) => t.e.matches("input") && t.r.top > 90) ?? page.start?.(shown, list) ?? shown.find((t) => t.r.top > 90) ?? shown[0] ?? list[0];
+    return (
+      shown.find((t) => /^(Jetzt ansehen|Abspielen|Fortsetzen|Weiterschauen|Folge \d+ (ansehen|fortsetzen))/i.test((t.e.innerText || t.e.ariaLabel || "").trim()) && t.r.top > 90) ??
+      shown.find((t) => t.e.matches("input") && t.r.top > 90) ??
+      page.start?.(shown, list) ??
+      shown.find((t) => t.r.top > 90) ??
+      shown[0] ??
+      list[0]
+    );
   }
   function neighbour(list, from, way) {
     const side = way === "links" || way === "rechts";
     const sign = way === "links" || way === "hoch" ? -1 : 1;
     const [near, far, a, b] = side ? ["left", "right", "top", "bottom"] : ["top", "bottom", "left", "right"];
-    let best, least = Infinity;
+    let best,
+      least = Infinity;
     for (const t of list) {
       if (t.e === chosen) continue;
       const ahead = sign > 0 ? t.r[near] - from[far] : from[near] - t.r[far];
@@ -142,8 +156,7 @@
   /** Blendet die Steuerleiste der Seite ein. Ein einzelner Ruck genügt manchen Playern nicht. */
   const wake = () => {
     const target = document.elementFromPoint(innerWidth / 2, innerHeight / 2) ?? document.body;
-    for (let i = 0; i < 4; i++)
-      setTimeout(() => target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: innerWidth / 2 + i * 15, clientY: innerHeight / 2, movementX: 15 })), i * 40);
+    for (let i = 0; i < 4; i++) setTimeout(() => target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: innerWidth / 2 + i * 15, clientY: innerHeight / 2, movementX: 15 })), i * 40);
   };
   const seek = (seconds) => {
     wake();
@@ -205,13 +218,17 @@
   // Die Controller kommen als Tasten an, siehe py/fernbedienung.py.
   const KEYS = { ArrowLeft: "links", ArrowRight: "rechts", ArrowUp: "hoch", ArrowDown: "runter", Enter: "A", Escape: "B", F13: "X", F14: "Y", F15: "L1", F16: "R1", F17: "start", F18: "L2", F19: "R2", F20: "play" };
   for (const kind of ["keydown", "keyup"])
-    addEventListener(kind, (e) => {
-      const what = KEYS[e.code];
-      if (!e.isTrusted || !what) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (kind === "keydown") on(what);
-    }, true);
+    addEventListener(
+      kind,
+      (e) => {
+        const what = KEYS[e.code];
+        if (!e.isTrusted || !what) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (kind === "keydown") on(what);
+      },
+      true,
+    );
 
   function draw(now) {
     const layer = !watching() && page.layer();
@@ -243,7 +260,8 @@
     requestAnimationFrame(draw);
   }
   /** Zuletzt gesehener Rahmen und wann wieder nach einem Platz dafür gesucht wird. */
-  let settled = 0, look = 0;
+  let settled = 0,
+    look = 0;
   addEventListener("DOMContentLoaded", () => {
     frame = Object.assign(document.createElement("div"), { className: "heimspiel-rahmen" });
     document.documentElement.append(frame);

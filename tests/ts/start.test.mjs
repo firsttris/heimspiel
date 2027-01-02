@@ -16,7 +16,10 @@ beforeEach(() => {
   };
 });
 const { startJob, started } = await import("../../src/start.ts");
-const gleich = (ms, job = { script: "starten.py" }) => () => new Promise((fertig) => setTimeout(() => fertig(job), ms));
+const gleich =
+  (ms, job = { script: "starten.py" }) =>
+  () =>
+    new Promise((fertig) => setTimeout(() => fertig(job), ms));
 
 test("zweimal A startet nur einmal", async () => {
   await Promise.all([startJob("stremio", "film:1", "Film", gleich(20)), startJob("stremio", "film:1", "Film", gleich(20))]);

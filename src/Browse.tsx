@@ -65,7 +65,31 @@ interface Props {
 }
 
 /** Raster oder Liste mit großem Bild dazu: die Startseite und die Spiele einer Konsole. */
-export function Browse({ apps, gridKey, start, letters, front, layout: wanted = "grid", onLayout, layoutLabel, onPick, onSort, sortLabel, onButtonDown, hints, tabs, empty, loading, ratio = 2 / 3, stars = true, mixed, typing, home, board, onBoard }: Props) {
+export function Browse({
+  apps,
+  gridKey,
+  start,
+  letters,
+  front,
+  layout: wanted = "grid",
+  onLayout,
+  layoutLabel,
+  onPick,
+  onSort,
+  sortLabel,
+  onButtonDown,
+  hints,
+  tabs,
+  empty,
+  loading,
+  ratio = 2 / 3,
+  stars = true,
+  mixed,
+  typing,
+  home,
+  board,
+  onBoard,
+}: Props) {
   const [picked, setPicked] = useState(start);
   const [hero, setHero] = useState<App | undefined>();
   /** Ohne 3D-Grafik bleibt es beim Raster. */
@@ -84,11 +108,14 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
     at.current = start;
     setPicked(start);
   }, [gridKey]);
-  const pick = useCallback((appid: number) => {
-    at.current = appid;
-    setPicked(appid);
-    onPick(appid);
-  }, [onPick]);
+  const pick = useCallback(
+    (appid: number) => {
+      at.current = appid;
+      setPicked(appid);
+      onPick(appid);
+    },
+    [onPick],
+  );
 
   const [jump, setJump] = useState<Jump>();
   const groupOf = (a: App) => (front?.(a) ? FRONT : (a.own?.group ?? letterOf(a.display_name)));
@@ -119,26 +146,34 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
   return (
     <div className={`hs-root ${shelved ? "hs-asregal" : ""} ${list ? "hs-aslist" : ""} ${typing ? "hs-typing" : ""}`}>
       <style>{CSS}</style>
-      {!shelved && <div className="hs-back">
-        {hero && (
-          <div className={`hs-hero ${hero.own?.color ? "hs-glow" : ""}`} key={hero.appid} style={{ "--hs-tile": hero.own?.color } as CSSProperties}>
-            {hero.own?.color ? <Art urls={coverUrls(hero)} /> : <Art urls={heroUrls(hero)} />}
-          </div>
-        )}
-        <div className="hs-shade" />
-      </div>}
+      {!shelved && (
+        <div className="hs-back">
+          {hero && (
+            <div className={`hs-hero ${hero.own?.color ? "hs-glow" : ""}`} key={hero.appid} style={{ "--hs-tile": hero.own?.color } as CSSProperties}>
+              {hero.own?.color ? <Art urls={coverUrls(hero)} /> : <Art urls={heroUrls(hero)} />}
+            </div>
+          )}
+          <div className="hs-shade" />
+        </div>
+      )}
       <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={hints}>
         {tabs}
         {groups.length > 1 && (
           <div className={`hs-abc ${groups.some((g) => g.id.length > 1) ? "hs-years" : ""}`}>
             <span className="hs-key">L2</span>
             {groups.map((g) => (
-              <span key={g.id} className={g.id === here ? "hs-on" : ""}>{g.id}</span>
+              <span key={g.id} className={g.id === here ? "hs-on" : ""}>
+                {g.id}
+              </span>
             ))}
             <span className="hs-key">R2</span>
           </div>
         )}
-        {jump && <div className={`hs-letter ${(here?.length ?? 0) > 1 ? "hs-years" : ""}`} key={jump.n}>{here}</div>}
+        {jump && (
+          <div className={`hs-letter ${(here?.length ?? 0) > 1 ? "hs-years" : ""}`} key={jump.n}>
+            {here}
+          </div>
+        )}
         {/* In der Liste liegt alles auf A und X; Knöpfe daneben wären nur ein Umweg. */}
         {list && hero && <Side key={hero.appid} app={hero} />}
         {!list && !shelved && app && (
@@ -147,7 +182,9 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
             <div className="hs-meta">{statusText(app)}</div>
             {text && <div className="hs-text">{text}</div>}
             <Focusable className="hs-buttons" flow-children="row" {...(home ? { ...upward, onGamepadDirection: onUp } : {})}>
-              <Btn main onActivate={() => play(app)}>{actionLabel(app)}</Btn>
+              <Btn main onActivate={() => play(app)}>
+                {actionLabel(app)}
+              </Btn>
               {!app.own?.direct && <Btn onActivate={() => openDetails(app)}>Details</Btn>}
             </Focusable>
           </div>
@@ -155,7 +192,13 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
         {shelved ? (
           <Regal key={gridKey} {...{ apps, jump, groupOf, onSort, sortLabel, onLayout, layoutLabel, home, board, onBoard }} passive={typing} start={app?.appid ?? start} onPick={pick} onFail={() => setFlat(true)} />
         ) : apps.length === 0 ? (
-          loading ? <div {...frame(layout, ratio)}><Ghosts layout={layout} /></div> : <div className="hs-empty">{empty}</div>
+          loading ? (
+            <div {...frame(layout, ratio)}>
+              <Ghosts layout={layout} />
+            </div>
+          ) : (
+            <div className="hs-empty">{empty}</div>
+          )
         ) : (
           <Items key={`${gridKey}-${layout}`} {...{ apps, layout, jump, ratio, loading, onSort, sortLabel, onLayout, layoutLabel, stars, mixed, home }} passive={typing} start={app?.appid ?? start} onPick={pick} />
         )}
@@ -166,4 +209,12 @@ export function Browse({ apps, gridKey, start, letters, front, layout: wanted = 
 
 /** Nächster oder voriger Eintrag einer Liste, am Ende wieder von vorn. */
 export const step = <T,>(list: { id: T }[], now: T, dir: number): T =>
-  list[(Math.max(0, list.findIndex((x) => x.id === now)) + dir + list.length) % list.length].id;
+  list[
+    (Math.max(
+      0,
+      list.findIndex((x) => x.id === now),
+    ) +
+      dir +
+      list.length) %
+      list.length
+  ].id;

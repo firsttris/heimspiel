@@ -3,8 +3,7 @@ const LOGIN = /^(SID|HSID|SSID|APISID|SAPISID|SIDCC|LOGIN_INFO|__Secure-.*(SID|S
 
 /** „Ohne Konto“: YouTube vergisst die Anmeldung, Google nicht. So geht es später ohne Passwort zurück. */
 async function signOut() {
-  for (const cookie of await chrome.cookies.getAll({ domain: "youtube.com" }))
-    if (LOGIN.test(cookie.name)) await chrome.cookies.remove({ url: `https://${cookie.domain.replace(/^\./, "")}${cookie.path}`, name: cookie.name });
+  for (const cookie of await chrome.cookies.getAll({ domain: "youtube.com" })) if (LOGIN.test(cookie.name)) await chrome.cookies.remove({ url: `https://${cookie.domain.replace(/^\./, "")}${cookie.path}`, name: cookie.name });
 }
 
 async function quit() {
@@ -21,7 +20,10 @@ async function sponsorblock(videoId) {
   if (sbCache.has(videoId)) return sbCache.get(videoId);
   try {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(videoId));
-    const prefix = [...new Uint8Array(digest)].slice(0, 2).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const prefix = [...new Uint8Array(digest)]
+      .slice(0, 2)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
     const query = SB_CATEGORIES.map((c) => `category=${encodeURIComponent(c)}`).join("&");
     const res = await fetch(`https://sponsor.ajay.app/api/skipSegments/${prefix}?${query}`, { signal: AbortSignal.timeout(8000) });
     const list = res.ok ? await res.json() : [];

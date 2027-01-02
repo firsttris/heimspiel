@@ -43,7 +43,9 @@ export interface StremioTitle {
   /** Nummer in Namarr, falls schon einmal nachgeschlagen. */
   titleId?: number;
 }
-export interface StremioEpisode extends Folge { videoId: string }
+export interface StremioEpisode extends Folge {
+  videoId: string;
+}
 export interface StremioDetails extends StremioTitle {
   trailer: string | null;
   seasons?: { season: number; episodes: StremioEpisode[] }[];
@@ -66,9 +68,18 @@ export interface StremioStand {
   duration: number;
   seen: boolean;
 }
-interface Shelf { set: boolean; library: StremioTitle[]; fresh: StremioTitle[]; stands: StremioStand[]; error?: string }
+interface Shelf {
+  set: boolean;
+  library: StremioTitle[];
+  fresh: StremioTitle[];
+  stands: StremioStand[];
+  error?: string;
+}
 /** Je Reihe die Nummern ihrer Titel, die beliebtesten zuerst. */
-interface Lists { rows: { id: string; title: string; movie: number[]; series: number[] }[]; titles: StremioTitle[] }
+interface Lists {
+  rows: { id: string; title: string; movie: number[]; series: number[] }[];
+  titles: StremioTitle[];
+}
 type Answer<T> = Promise<{ result?: T; error?: string }>;
 
 const api = {
@@ -242,20 +253,32 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
   if (t.kind === "movie") {
     return {
       ...shared,
-      list: [{
-        item: { ...base, case: filmCase(t.title, t.year) },
-        title: t.title,
-        label: [t.year, all().runtime && minutes(all().runtime!)].filter(Boolean).join("  ·  "),
-        lines: () => [],
-        text: () => all().overview ?? "",
-        facts: () => (all().genres.length ? [["Genre", all().genres.slice(0, 3).join(", ")]] : []),
-        first: () => 0,
-        about: () => {
-          const s = standOf(t.id);
-          return { ...actions(t.id, t.title), title: t.title, episode: "", seen: s?.seen, toggleSeen: mark(t.id, !s?.seen), status: [status(all()), seenText(s)].filter(Boolean).join("  ·  "), text: all().overview ?? "", pictures, ratings: ratingsOf(all().ratings) };
+      list: [
+        {
+          item: { ...base, case: filmCase(t.title, t.year) },
+          title: t.title,
+          label: [t.year, all().runtime && minutes(all().runtime!)].filter(Boolean).join("  ·  "),
+          lines: () => [],
+          text: () => all().overview ?? "",
+          facts: () => (all().genres.length ? [["Genre", all().genres.slice(0, 3).join(", ")]] : []),
+          first: () => 0,
+          about: () => {
+            const s = standOf(t.id);
+            return {
+              ...actions(t.id, t.title),
+              title: t.title,
+              episode: "",
+              seen: s?.seen,
+              toggleSeen: mark(t.id, !s?.seen),
+              status: [status(all()), seenText(s)].filter(Boolean).join("  ·  "),
+              text: all().overview ?? "",
+              pictures,
+              ratings: ratingsOf(all().ratings),
+            };
+          },
+          open: () => open(t),
         },
-        open: () => open(t),
-      }],
+      ],
     };
   }
   // Extras stehen hinten.
@@ -264,15 +287,19 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
   const last = standsOf(t.id)[0];
   return {
     ...shared,
-    at: Math.max(0, seasons.findIndex((s) => s.episodes.some((e) => e.videoId === last?.videoId))),
+    at: Math.max(
+      0,
+      seasons.findIndex((s) => s.episodes.some((e) => e.videoId === last?.videoId)),
+    ),
     list: seasons.map(({ season, episodes }) => ({
       item: { ...base, label: seasonName(season), case: seasonCase(t.title, t.year) },
       title: t.title,
       label: seasonName(season),
-      lines: () => episodes.map((e) => {
-        const s = standOf(e.videoId);
-        return { n: String(e.episode), text: e.title ?? `Folge ${e.episode}`, seen: s?.seen, part: s && !s.seen && s.position && s.duration ? s.position / s.duration : undefined };
-      }),
+      lines: () =>
+        episodes.map((e) => {
+          const s = standOf(e.videoId);
+          return { n: String(e.episode), text: e.title ?? `Folge ${e.episode}`, seen: s?.seen, part: s && !s.seen && s.position && s.duration ? s.position / s.duration : undefined };
+        }),
       // Die angefangene Folge, sonst die erste, die noch fehlt.
       first: () => {
         const stands = episodes.map((e) => standOf(e.videoId));
@@ -288,7 +315,9 @@ async function stremioInside(t: StremioTitle, covers: { small: string[]; large: 
           episode: `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`,
           seen: s?.seen,
           toggleSeen: mark(e.videoId, !s?.seen),
-          status: [seasonName(season), e.airDate && new Date(`${e.airDate.slice(0, 10)}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), e.runtime && minutes(e.runtime), seenText(s)].filter(Boolean).join("  ·  "),
+          status: [seasonName(season), e.airDate && new Date(`${e.airDate.slice(0, 10)}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), e.runtime && minutes(e.runtime), seenText(s)]
+            .filter(Boolean)
+            .join("  ·  "),
           text: e.overview || all().overview || "",
           pictures: e.still ? [e.still] : pictures,
           ratings: ratingsOf(all().ratings),
@@ -507,10 +536,17 @@ export function useStremioQuelle(t: StremioTitle): Quelle<StremioEpisode> {
 
   useEffect(() => {
     let alive = true;
-    stremioDetails(kind, id).then((d) => alive && setDetails(d), (e) => alive && fail(e));
+    stremioDetails(kind, id).then(
+      (d) => alive && setDetails(d),
+      (e) => alive && fail(e),
+    );
     // Die Seite wartet nie auf Namarr, seine Angaben kommen nach.
     if (/^tt\d+$/.test(id)) void lookupTitle(kind, id, (l) => alive && setMore(l)).catch((e) => console.error("[heimspiel] Namarr", e));
-    if (kind === "movie") streams(kind, id).then((s) => alive && setBest(s[0] ?? null), () => alive && setBest(null));
+    if (kind === "movie")
+      streams(kind, id).then(
+        (s) => alive && setBest(s[0] ?? null),
+        () => alive && setBest(null),
+      );
     void loadStremio(false);
     return () => void (alive = false);
   }, [kind, id]);
@@ -540,7 +576,10 @@ export function useStremioQuelle(t: StremioTitle): Quelle<StremioEpisode> {
     details: full,
     error,
     version,
-    status: status(title, full?.seasons?.filter((s) => s.season).reduce((n, s) => n + s.episodes.length, 0)),
+    status: status(
+      title,
+      full?.seasons?.filter((s) => s.season).reduce((n, s) => n + s.episodes.length, 0),
+    ),
     last: at && { season: at.season, episode: at.episode, watched: newest.seen },
     standOf: (e) => {
       const s = standOf(videoId(e));
@@ -557,7 +596,14 @@ export function useStremioQuelle(t: StremioTitle): Quelle<StremioEpisode> {
     facts: () => {
       if (kind !== "movie" || best === undefined) return [];
       if (!best) return [["Quelle", "Keine direkte gefunden"]];
-      return ([["Bild", [best.resolution, best.hdr].filter(Boolean).join("  ·  ")], ["Ton", best.german ? "Deutsch" : ""], ["Größe", best.size], ["Quelle", best.addon]] as [string, string][]).filter(([, v]) => v);
+      return (
+        [
+          ["Bild", [best.resolution, best.hdr].filter(Boolean).join("  ·  ")],
+          ["Ton", best.german ? "Deutsch" : ""],
+          ["Größe", best.size],
+          ["Quelle", best.addon],
+        ] as [string, string][]
+      ).filter(([, v]) => v);
     },
     choices: (e) => streams(kind, videoId(e)),
     // Erst mit den Einzelheiten weiß Heimspiel, was in den Eintrag gehört.

@@ -1,8 +1,14 @@
 // Bildschirmtastatur für Textfelder. Was man tippt, geht nur in das Feld der Seite.
 var heimspielTastatur = (() => {
   const LETTERS = ["1234567890", "qwertzuiopü", "asdfghjklöä", "yxcvbnmß.-_"];
-  const SIGNS = ["1234567890", "!\"§$%&/()=?", "+*#'~<>|{}[]", "€,;:\\^°`´.-_"];
-  let box, field, at = { r: 1, c: 0 }, signs = false, big = false, rows = [], done;
+  const SIGNS = ["1234567890", '!"§$%&/()=?', "+*#'~<>|{}[]", "€,;:\\^°`´.-_"];
+  let box,
+    field,
+    at = { r: 1, c: 0 },
+    signs = false,
+    big = false,
+    rows = [],
+    done;
 
   const type = (value) => {
     // React merkt sich den Wert selbst; nur über den echten Setter bekommt es die Änderung mit.
@@ -18,29 +24,39 @@ var heimspielTastatur = (() => {
     end?.();
   };
   function draw() {
-    const keys = (signs ? SIGNS : LETTERS).map((line) => [...line].map((k) => {
-      const text = big && !signs && k !== "ß" ? k.toUpperCase() : k;
-      return { text, run: () => put(text) };
-    }));
-    rows = [...keys, [
-      { text: big ? "⇧ groß" : "⇧ klein", run: () => (big = !big) },
-      { text: signs ? "abc" : "#+=", run: () => (signs = !signs) },
-      { text: "@", run: () => put("@") },
-      { text: "Leerzeichen", wide: true, run: space },
-      { text: "⌫", run: erase },
-      { text: "Fertig", run: finish },
-    ]];
+    const keys = (signs ? SIGNS : LETTERS).map((line) =>
+      [...line].map((k) => {
+        const text = big && !signs && k !== "ß" ? k.toUpperCase() : k;
+        return { text, run: () => put(text) };
+      }),
+    );
+    rows = [
+      ...keys,
+      [
+        { text: big ? "⇧ groß" : "⇧ klein", run: () => (big = !big) },
+        { text: signs ? "abc" : "#+=", run: () => (signs = !signs) },
+        { text: "@", run: () => put("@") },
+        { text: "Leerzeichen", wide: true, run: space },
+        { text: "⌫", run: erase },
+        { text: "Fertig", run: finish },
+      ],
+    ];
     at.c = Math.min(at.c, rows[at.r].length - 1);
-    box.replaceChildren(...rows.map((row, r) => {
-      const line = document.createElement("div");
-      line.append(...row.map((key, c) => {
-        const b = document.createElement("b");
-        b.textContent = key.text;
-        b.className = (r === at.r && c === at.c ? "da " : "") + (key.wide ? "weit" : "");
-        return b;
-      }));
-      return line;
-    }), Object.assign(document.createElement("small"), { textContent: "X löscht · Y Leerzeichen · ☰ fertig · B schließt" }));
+    box.replaceChildren(
+      ...rows.map((row, r) => {
+        const line = document.createElement("div");
+        line.append(
+          ...row.map((key, c) => {
+            const b = document.createElement("b");
+            b.textContent = key.text;
+            b.className = (r === at.r && c === at.c ? "da " : "") + (key.wide ? "weit" : "");
+            return b;
+          }),
+        );
+        return line;
+      }),
+      Object.assign(document.createElement("small"), { textContent: "X löscht · Y Leerzeichen · ☰ fertig · B schließt" }),
+    );
   }
   function open(input, end) {
     close();
@@ -70,5 +86,12 @@ var heimspielTastatur = (() => {
     else if (what === "start") finish();
     if (box) draw();
   }
-  return { open, close, press, get isOpen() { return !!box; } };
+  return {
+    open,
+    close,
+    press,
+    get isOpen() {
+      return !!box;
+    },
+  };
 })();

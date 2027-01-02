@@ -54,7 +54,11 @@ const JEWEL = { height: 1.52, width: 0.15, band: 0.025, foot: 0.025 };
 const CARD = { plastic: "#191715", card: true, holds: "module" as const, band: 0, foot: 0, side: 0.004 };
 const ARCADE = { ...KEEP, plastic: "#1a1a1d", mark: "ARCADE", word: "ARCADE", height: 1.84, width: 0.19 };
 const CONSOLES: Record<string, Omit<Case, "depth">> = {
-  arcade: ARCADE, consolearcade: ARCADE, fba: ARCADE, fbneo: ARCADE, mame: ARCADE,
+  arcade: ARCADE,
+  consolearcade: ARCADE,
+  fba: ARCADE,
+  fbneo: ARCADE,
+  mame: ARCADE,
   ps3: { ...KEEP, plastic: "#aab1b9", mark: "PS3", word: "PLAYSTATION 3", height: 1.72, width: 0.17 },
   psx: { ...JEWEL, plastic: "#1b1b1e", mark: "PS1" },
   ps2: { ...KEEP, band: 0.035, plastic: "#121a3a", mark: "PS2", height: 1.9, width: 0.17 },

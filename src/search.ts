@@ -15,7 +15,13 @@ const PAST_MAX = 8;
 
 /** Nur Buchstaben und Ziffern, ohne Akzente. Wie `words` in konsolen.py. */
 const words = (name: string) =>
-  name.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}|['’]/gu, "").match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+  name
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/\p{M}|['’]/gu, "")
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.join(" ") ?? "";
 
 /** 0: Name beginnt so, 1: alle Wörter kommen als Wortanfang vor, 2: steht mittendrin. Wie `rank` in konsolen.py. */
 function rank(name: string, wanted: string): number | undefined {
@@ -43,11 +49,7 @@ export async function search(text: string): Promise<Hits> {
   for (const a of [...appsFor("pc", "name", "all"), ...searchableFilms(), ...searchableChannels()]) own.set(a.appid, a);
   const found = [...own.values()].filter((a) => rank(words(a.display_name), wanted) !== undefined);
   const none = (e: unknown) => ({ apps: [] as App[], error: e instanceof Error ? e.message : String(e) });
-  const [roms, mediathek, stremio] = await Promise.all([
-    searchRoms(text).catch((e) => ({ ...none(e), count: 0 })),
-    searchMediathek(text).catch(() => [] as App[]),
-    searchStremio(text, ownedFilm).catch(none),
-  ]);
+  const [roms, mediathek, stremio] = await Promise.all([searchRoms(text).catch((e) => ({ ...none(e), count: 0 })), searchMediathek(text).catch(() => [] as App[]), searchStremio(text, ownedFilm).catch(none)]);
   // Ein Titel aus Namarr steht nur einmal da, auch wenn nur Stremios Name zur Suche passt.
   const shown = new Set(found.map((a) => a.appid));
   const films = stremio.apps.filter((a) => !shown.has(a.appid) && !!shown.add(a.appid));

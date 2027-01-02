@@ -94,7 +94,10 @@ function EverySearch() {
     // Kommt die Filmliste erst während der Suche, gehört sie noch dazu.
     if (memory.hits.text === text && memory.films === films) return;
     let alive = true;
-    search(text).then((next) => alive && ((memory.films = films), setHits((memory.hits = next))), (e) => console.error("[heimspiel] Suche", e));
+    search(text).then(
+      (next) => alive && ((memory.films = films), setHits((memory.hits = next))),
+      (e) => console.error("[heimspiel] Suche", e),
+    );
     return () => {
       alive = false;
     };

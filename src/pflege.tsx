@@ -11,7 +11,13 @@ declare global {
   }
 }
 
-interface Change { at: number; name: string; from: string; to: string; back: boolean }
+interface Change {
+  at: number;
+  name: string;
+  from: string;
+  to: string;
+  back: boolean;
+}
 interface Care {
   on: boolean;
   at?: number;
@@ -31,8 +37,7 @@ const SEEN = "heimspiel-pflege-gemeldet";
 const CHECK_MS = 30 * 60_000;
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const when = (at?: number) =>
-  at ? new Date(at * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "noch nie";
+const when = (at?: number) => (at ? new Date(at * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "noch nie");
 
 /** Meldet sich nur, wenn etwas nicht klappt, und dann jedes Problem einmal. */
 async function report() {
@@ -75,7 +80,11 @@ export function Pflege() {
       <PanelSectionRow>
         <Field label={`Gesichert ${when(state.backedUp)}`} description={state.backup === false ? "Keine Sicherung eingerichtet, siehe README" : undefined} />
       </PanelSectionRow>
-      {state.problems.map((p) => <PanelSectionRow key={p}><Field label="Problem" description={p} /></PanelSectionRow>)}
+      {state.problems.map((p) => (
+        <PanelSectionRow key={p}>
+          <Field label="Problem" description={p} />
+        </PanelSectionRow>
+      ))}
       <PanelSectionRow>
         <ButtonItem layout="below" disabled={state.running} description={`Heimspiel ${state.version}`} onClick={() => void careNow().then((s) => setState({ ...s, running: true }))}>
           Jetzt ausführen

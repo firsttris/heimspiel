@@ -2,10 +2,23 @@
 var heimspielLeiste = (() => {
   // Die Trend-Seite hat YouTube abgeschafft. Ersatz: deutsche Videos dieser Woche, die meistgesehenen zuerst.
   const TRENDS = "/results?search_query=deutsch&sp=CAMSBAgDEAE%253D";
-  const TABS = [["Start", "/"], ["Abos", "/feed/subscriptions"], ["Live", "/channel/UC4R8DWoMoI7CAwX8_LjQHig"], ["Nachrichten", "/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"], ["Trends", TRENDS], ["Verlauf", "/feed/history"], ["Später ansehen", "/playlist?list=WL"], ["Playlists", "/feed/playlists"]];
+  const TABS = [
+    ["Start", "/"],
+    ["Abos", "/feed/subscriptions"],
+    ["Live", "/channel/UC4R8DWoMoI7CAwX8_LjQHig"],
+    ["Nachrichten", "/channel/UCYfdidRxbB8Qhf0Nx7ioOYw"],
+    ["Trends", TRENDS],
+    ["Verlauf", "/feed/history"],
+    ["Später ansehen", "/playlist?list=WL"],
+    ["Playlists", "/feed/playlists"],
+  ];
   const STORE = "heimspiel-personen";
   const GOAL = "heimspiel-ziel";
-  let bar, button, people = [], dialog, note;
+  let bar,
+    button,
+    people = [],
+    dialog,
+    note;
 
   const make = (tag, props = {}, ...children) => {
     const e = Object.assign(document.createElement(tag), props);
@@ -14,7 +27,10 @@ var heimspielLeiste = (() => {
   };
   const isAt = (url) => {
     const [path, query] = url.split("?");
-    return location.pathname === path && (!query || new URLSearchParams(location.search).get(path === "/results" ? "sp" : "list") === decodeURIComponent(new URLSearchParams(query).get(path === "/results" ? "sp" : "list")) || location.search.includes(query));
+    return (
+      location.pathname === path &&
+      (!query || new URLSearchParams(location.search).get(path === "/results" ? "sp" : "list") === decodeURIComponent(new URLSearchParams(query).get(path === "/results" ? "sp" : "list")) || location.search.includes(query))
+    );
   };
   const go = (url) => dispatchEvent(new CustomEvent("heimspiel-geh", { detail: url }));
   const entry = ([text, url]) => make("button", { textContent: text, onclick: () => go(url) });
@@ -79,11 +95,18 @@ var heimspielLeiste = (() => {
   function choosePerson() {
     const now = people.find(isOn);
     const card = (picture, name, run, on) => make("button", { className: on ? "da" : "", onclick: () => (close(), on || run()) }, picture, make("span", { textContent: name }));
-    dialog = make("div", { className: "heimspiel-personen" }, make("h1", { textContent: "Wer schaut gerade?" }), make("div", {},
-      ...people.map((p) => card(face(p), p.name, () => become(p), isOn(p))),
-      card(make("i", { textContent: "–" }), "Ohne Konto", () => chrome.runtime.sendMessage("ohne-konto", () => leave("/")), !now),
-      card(make("i", { textContent: "+" }), "Hinzufügen", () => leave(`https://accounts.google.com/AddSession?service=youtube&continue=${encodeURIComponent("https://www.youtube.com/signin?action_handle_signin=true&next=%2F")}`)),
-    ));
+    dialog = make(
+      "div",
+      { className: "heimspiel-personen" },
+      make("h1", { textContent: "Wer schaut gerade?" }),
+      make(
+        "div",
+        {},
+        ...people.map((p) => card(face(p), p.name, () => become(p), isOn(p))),
+        card(make("i", { textContent: "–" }), "Ohne Konto", () => chrome.runtime.sendMessage("ohne-konto", () => leave("/")), !now),
+        card(make("i", { textContent: "+" }), "Hinzufügen", () => leave(`https://accounts.google.com/AddSession?service=youtube&continue=${encodeURIComponent("https://www.youtube.com/signin?action_handle_signin=true&next=%2F")}`)),
+      ),
+    );
     document.documentElement.append(dialog);
   }
   const close = () => {
@@ -127,7 +150,10 @@ var heimspielLeiste = (() => {
   });
 
   return {
-    build, draw, close, make,
+    build,
+    draw,
+    close,
+    make,
     remember: (id) => (people.some(isOn) ? dispatchEvent(new CustomEvent("heimspiel-merken", { detail: id })) : say("Zum Merken bitte erst anmelden")),
     dialog: () => dialog,
     active: () => bar?.querySelector("nav button.da"),

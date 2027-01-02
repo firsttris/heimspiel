@@ -38,7 +38,11 @@ const Y = new T.Vector3(0, 1, 0);
 const HALF = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI);
 /** Die Wii steht gekippt und gedreht in ihrem Ständer, siehe `world` in tools/regal/konsolen/wii.py. */
 const WII = new T.Quaternion().setFromAxisAngle(Y, (-32 * Math.PI) / 180).multiply(new T.Quaternion().setFromAxisAngle(X, (-7 * Math.PI) / 180));
-const wii = (x: number, y: number, z: number): Three => new T.Vector3(x, y, z).applyQuaternion(WII).add(new T.Vector3(0, 0.3, 0)).toArray();
+const wii = (x: number, y: number, z: number): Three =>
+  new T.Vector3(x, y, z)
+    .applyQuaternion(WII)
+    .add(new T.Vector3(0, 0.3, 0))
+    .toArray();
 /** Hinter dem Bildschirm von DS und 3DS. */
 const BEHIND: Pick<Slot, "at" | "wide" | "deep" | "lean" | "small"> = { small: 0.8, at: [0, 0.8, -0.75], wide: 0.42, deep: 1.05, lean: (22 * Math.PI) / 180 };
 const SLOTS: Record<string, Slot> = {
@@ -65,7 +69,16 @@ const SLOTS: Record<string, Slot> = {
   dvd: { at: [0, 0.59, 0.48], wide: 1.18, deep: 1, laid: true, slide: 1.22, lamp: [-1.52, 0.55, 1.16], color: RED },
   bluray: { at: [-0.62, 0.365, 0.38], wide: 1.18, deep: 1, laid: true, slide: 1.22, lift: 0.09, lamp: [1.69, 0.375, 1.06], color: BLUE },
   uhd: { at: [0, 0.59, 0.53], wide: 1.18, deep: 1, laid: true, slide: 1.22, lamp: [-1.42, 0.6, 1.24], color: AMBER },
-  wii: { at: wii(0.082, 0.8, 0.98), small: 0.9, wide: 1.08, deep: 1.05, pose: WII.clone().multiply(new T.Quaternion().setFromAxisAngle(Y, Math.PI / 2)), way: new T.Vector3(0, 0, 1).applyQuaternion(WII), lamp: wii(-0.185, 1.385, 1.03), color: GREEN },
+  wii: {
+    at: wii(0.082, 0.8, 0.98),
+    small: 0.9,
+    wide: 1.08,
+    deep: 1.05,
+    pose: WII.clone().multiply(new T.Quaternion().setFromAxisAngle(Y, Math.PI / 2)),
+    way: new T.Vector3(0, 0, 1).applyQuaternion(WII),
+    lamp: wii(-0.185, 1.385, 1.03),
+    color: GREEN,
+  },
   wiiu: { at: [1.13, 0.355, 0.45], wide: 0.82, deep: 1.05, flat: true, lamp: [0.7, 0.2, 0.45], color: BLUE },
   ps3: { at: [1.02, 0.468, 1.31], wide: 0.98, deep: 1.05, flat: true, lamp: [1.48, 0.345, 1.29], color: BLUE },
   psp: { at: spot(0.74, 0, 0.36, -0.03), wide: 0.62, deep: 1.05, lean: LEAN, lamp: spot(0.74, 0.8, 0.02, 0.1), color: GREEN },
@@ -75,17 +88,29 @@ const SLOTS: Record<string, Slot> = {
   n3ds: { ...BEHIND, lamp: [0.6, 0.13, 0.31], color: BLUE },
 };
 
-export interface Device { group: T.Group; ready: Promise<Three>; lit: (k: number) => void; open?: (k: number) => void; dispose: () => void }
-export interface Dock { /** `t`: Sekunden seit dem Start. */ step: (t: number) => void;
+export interface Device {
+  group: T.Group;
+  ready: Promise<Three>;
+  lit: (k: number) => void;
+  open?: (k: number) => void;
+  dispose: () => void;
+}
+export interface Dock {
+  /** `t`: Sekunden seit dem Start. */ step: (t: number) => void;
   /** Bis alles steht, in Sekunden. */
-  long: number; dispose: () => void }
+  long: number;
+  dispose: () => void;
+}
 
 /** `middle`: wo die Konsole steht, `room`: wie breit es dort ist; `mediaOf` wird aus seiner jetzigen Lage geholt. */
 export function createDock(root: T.Group, player: string, device: Device, mediaOf: () => Media | undefined, tall: number, middle: number, room: number, spark: T.Texture, shadow: T.Texture): Dock {
   const slot = SLOTS[player];
   const { group } = device;
   let size: Three | undefined;
-  void device.ready.then((s) => void (size = s), () => undefined);
+  void device.ready.then(
+    (s) => void (size = s),
+    () => undefined,
+  );
   group.visible = false;
   const lamp = new T.Sprite(new T.SpriteMaterial({ map: spark, color: slot.color ?? "#fff", transparent: true, depthWrite: false, depthTest: false, blending: T.AdditiveBlending, opacity: 0, toneMapped: false }));
   lamp.renderOrder = 12;
@@ -147,8 +172,15 @@ export function createDock(root: T.Group, player: string, device: Device, mediaO
       if (slot.way) way.copy(slot.way);
       // Der Weg führt von Anfang an dorthin, wo die Lade offen stehen wird.
       along.set(0, 0, slide).add(over.set(...slot.at));
-      over.copy(along).setZ(along.z + front).addScaledVector(way, front ? 0.8 : slot.laid ? 0.5 : high * 0.5 + (slot.lean ? 0.12 : 0.28)).applyMatrix4(group.matrix);
-      into.copy(along.setZ(slot.at[2] + slide * out)).addScaledVector(way, slot.laid ? 0 : high * (0.5 - slot.deep)).applyMatrix4(group.matrix);
+      over
+        .copy(along)
+        .setZ(along.z + front)
+        .addScaledVector(way, front ? 0.8 : slot.laid ? 0.5 : high * 0.5 + (slot.lean ? 0.12 : 0.28))
+        .applyMatrix4(group.matrix);
+      into
+        .copy(along.setZ(slot.at[2] + slide * out))
+        .addScaledVector(way, slot.laid ? 0 : high * (0.5 - slot.deep))
+        .applyMatrix4(group.matrix);
       if (slot.pose) tip.copy(slot.pose);
       else tip.setFromAxisAngle(X, slot.flat || slot.laid ? -Math.PI / 2 : -(slot.lean ?? 0));
       // Die Kontakte gehen voran.
