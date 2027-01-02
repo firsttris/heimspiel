@@ -29,6 +29,7 @@ STATE = os.path.join(DATA, "pflege.json")
 VERSIONS = os.path.join(DATA, "fassungen")
 LADEN = os.path.join(HOME, ".local/bin/laden")
 HOOK = os.path.join(HOME, ".config/heimspiel/sicherung")
+COMPARE = os.path.join(HOME, ".config/heimspiel/vergleich")
 RELEASE = "https://api.github.com/repos/firsttris/heimspiel/releases/latest"
 ARCHIVE = "heimspiel.tar.gz"
 DEVTOOLS = "127.0.0.1", 8080
@@ -165,6 +166,18 @@ class Care:
             return
         self.state["backup"] = True
         must(HOOK, timeout=3 * 3600)
+
+    def compare(self) -> str | None:
+        """Ob das Gerät noch so eingerichtet ist wie die anderen. Das Skript nennt jede Abweichung in einer Zeile und endet dann mit 3; 1 wäre auch ein Absturz."""
+        if not os.access(COMPARE, os.X_OK):
+            return None
+        done = run(COMPARE, timeout=600)
+        if not done.returncode:
+            return None
+        found = [line.strip() for line in done.stdout.splitlines() if line.strip()]
+        if done.returncode != 3 or not found:
+            return f"Der Vergleich ging nicht ({found[-1][:200] if found else done.returncode})"
+        return ", ".join(found[:5]) + (f" und {len(found) - 5} weitere" if len(found) > 5 else "")
 
     @staticmethod
     def starts(*argv: str) -> bool:
@@ -418,6 +431,8 @@ def main():
         care.step("sicherung", care.backup)
         care.step("programme", care.flatpaks)
         care.step("emulatoren", care.appimages)
+        # Vor Heimspiel: Das wartet unter Umständen stundenlang, bis niemand mehr etwas benutzt.
+        care.step("vergleich", care.compare)
         care.step("heimspiel", care.heimspiel)
         care.state["at"] = int(time.time())
     except TimeoutError as e:
