@@ -291,6 +291,44 @@ def artwork(key: str, game_id: str, cover: str | None, wide: str | None) -> dict
     return out
 
 
+IMAGE_TYPES = ((b"\x89PNG", "image/png"), (b"\xff\xd8", "image/jpeg"), (b"\0\0\1\0", "image/x-icon"), (b"RIFF", "image/webp"))
+
+
+def icon_source(game_id: str, cover: str | None) -> dict | None:
+    """Woraus das Symbol eines Spiels entsteht: das in Laufzeit gewählte, sonst das Cover. Auf jedem Gerät dasselbe."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", game_id):
+        return None
+    game = next((g for g in read_json(CONFIG, {}).get("games", []) if g.get("id") == game_id), {})
+    for source in (game.get("steamgriddb_icon_url"), *glob.glob(f"{DATA}/artwork/{game_id}.*"), cover):
+        if not source:
+            continue
+        try:
+            if source.startswith("https://"):
+                data = download(source)
+            else:
+                with open(source, "rb") as f:
+                    data = f.read()
+        except NOT_FETCHED as e:
+            decky.logger.warning(f"Symbol für {game_id}: {e}")
+            continue
+        kind = next((kind for start, kind in IMAGE_TYPES if data.startswith(start)), None)
+        if kind:
+            return {"data": base64.b64encode(data).decode(), "type": kind}
+    return None
+
+
+def save_icon(name: str, png: str) -> str:
+    """Steam merkt sich nur den Ort; die Datei muss liegen bleiben."""
+    data = base64.b64decode(png, validate=True)
+    if not re.fullmatch(r"[0-9a-z-]{1,36}", name) or not data.startswith(b"\x89PNG"):
+        raise ValueError("Kein Symbol")
+    path = os.path.join(RUNTIME, "symbole", f"{name}.png")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
 def plain(text: str | None) -> str:
     text = re.sub(r"<!--.*?-->|<[^>]+>", " ", text or "", flags=re.S)
     return re.sub(r"[\s\\]+", " ", html.unescape(text)).strip()
@@ -689,6 +727,12 @@ class Plugin:
 
     async def artwork(self, key: str, game_id: str, cover: str | None, wide: str | None) -> dict:
         return await self._call(artwork, key, game_id, cover, wide)
+
+    async def icon_source(self, game_id: str, cover: str | None) -> dict | None:
+        return await self._call(icon_source, game_id, cover)
+
+    async def save_icon(self, name: str, png: str) -> str:
+        return await self._call(save_icon, name, png)
 
     async def store_info(self, key: str) -> dict:
         return await self._call(store_info, key)

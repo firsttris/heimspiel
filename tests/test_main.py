@@ -1,4 +1,5 @@
 """main.py ohne Decky: was die Oberfläche bekommt, wenn Bilder nicht kommen oder zwei Dinge zugleich geschehen."""
+import base64
 import importlib.util
 import logging
 import os
@@ -53,6 +54,27 @@ class Main(Fall):
         for t in threads:
             t.join()
         self.assertEqual(problems, [])
+
+
+    def test_symbol_kommt_sonst_vom_cover(self):
+        """Nicht jedes Spiel hat bei SteamGridDB ein Symbol, und ohne Netz kommt auch das vorhandene nicht an."""
+        game = "11111111-2222-3333-4444-555555555555"
+        self.main.write_json(self.main.CONFIG, {"games": [{"id": game, "steamgriddb_icon_url": "https://beispiel.invalid/a.ico"}]})
+        os.makedirs(f"{self.main.DATA}/artwork")
+        with open(f"{self.main.DATA}/artwork/{game}.jpg", "wb") as f:
+            f.write(b"\xff\xd8cover")
+        with mock.patch.object(self.main, "download", return_value=b"\0\0\1\0symbol"):
+            self.assertEqual(self.main.icon_source(game, None)["type"], "image/x-icon")
+        with mock.patch.object(self.main, "download", side_effect=OSError):
+            self.assertEqual(self.main.icon_source(game, None)["type"], "image/jpeg")
+        self.assertIsNone(self.main.icon_source("../../etc", None))
+
+    def test_symbol_bleibt_im_eigenen_ordner(self):
+        png = base64.b64encode(b"\x89PNG...").decode()
+        self.assertTrue(os.path.isfile(self.main.save_icon("youtube", png)))
+        for name, data in (("../x", png), ("youtube", base64.b64encode(b"#!/bin/sh").decode())):
+            with self.subTest(name), self.assertRaises(ValueError):
+                self.main.save_icon(name, data)
 
 
 if __name__ == "__main__":

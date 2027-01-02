@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ownShortcuts } from "./eintraege";
 import { learnPrints } from "./noten";
+import { giveIcons } from "./symbole";
 
 declare const SteamClient: any;
 declare const appStore: any;
@@ -190,6 +191,8 @@ export async function refresh() {
       }
       await syncShortcuts();
       changed();
+      const games = new Map(entries.flatMap((e) => (appidOf(e) ? [[appidOf(e)!, { id: e.gameId!, cover: e.cover }] as const] : [])));
+      void giveIcons(games, () => stopped).catch(fail("Symbole"));
       void learnPrints(entries, () => stopped);
     }
   } finally {

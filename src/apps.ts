@@ -4,6 +4,7 @@ import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
 
 import { ownShortcuts } from "./eintraege";
+import { giveIcons } from "./symbole";
 import { type App, NETFLIX, PRIME, YOUTUBE, play } from "./steam";
 
 declare const SteamClient: any;
@@ -48,10 +49,12 @@ async function sync() {
     // Spiele rechnet Steam von sich aus auf 1080p hoch; Videos sollen jeden Bildpunkt nutzen.
     SteamClient.Apps.SetAppResolutionOverride(appid, "Native");
   }
-  if (complete) return;
-  // Steam führt neue Einträge erst einen Moment später in der Bibliothek.
-  await new Promise((done) => window.setTimeout(done, SHOWN_MS));
-  listeners.forEach((l) => l());
+  if (!complete) {
+    // Steam führt neue Einträge erst einen Moment später in der Bibliothek.
+    await new Promise((done) => window.setTimeout(done, SHOWN_MS));
+    listeners.forEach((l) => l());
+  }
+  await giveIcons(new Map());
 }
 
 /** Der neue Steam Controller hat keine eigenen Vorlagen, für ihn gelten die des Steam Decks. */
