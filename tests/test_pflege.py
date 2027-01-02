@@ -85,6 +85,24 @@ class Pflege(Fall):
 
     # Heimspiel selbst
 
+    def compared(self, script: str | None) -> str | None:
+        path = self.at("vergleich")
+        if script:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"#!/bin/sh\n{script}\n")
+            os.chmod(path, 0o755)
+        with mock.patch.object(pflege, "COMPARE", path):
+            care = pflege.Care()
+            care.step("vergleich", care.compare)
+        return care.state["steps"]["vergleich"]["problem"]
+
+    def test_vergleich(self):
+        self.assertIsNone(self.compared(None))
+        self.assertIsNone(self.compared("echo Alles gleich"))
+        self.assertEqual(self.compared("echo Cemu; echo Eden; exit 3"), "Cemu, Eden")
+        self.assertEqual(self.compared("seq 7; exit 3"), "1, 2, 3, 4, 5 und 2 weitere")
+        self.assertIn("ging nicht (weg)", self.compared("echo weg; exit 1"))
+
     def version(self, folder: str, number: str):
         for name, text in {"dist/index.js": f"js {number}", "dist/pflege.py": "", f"dist/nur-{number}.py": "", "main.py": f"py {number}", "package.json": json.dumps({"version": number})}.items():
             path = os.path.join(folder, name)

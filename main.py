@@ -153,6 +153,8 @@ def care_state() -> dict:
         problems.append(f"Heimspiel: {steps['heimspiel']['problem']}")
     if steps.get("emulatoren", {}).get("problem"):
         problems.append(steps["emulatoren"]["problem"])
+    if steps.get("vergleich", {}).get("problem"):
+        problems.append(f"Anders als die anderen Geräte: {steps['vergleich']['problem']}")
     return {"on": read_json(CARE_SETTINGS, {}).get("on", True), "at": state.get("at"), "running": active,
             "backup": state.get("backup"), "backedUp": backup.get("good"), "log": state.get("log", [])[:8], "problems": problems,
             "version": read_json(os.path.join(decky.DECKY_PLUGIN_DIR, "package.json"), {}).get("version", "")}

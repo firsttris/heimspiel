@@ -74,6 +74,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
   - mpv, Brave, RetroArch, Azahar, PPSSPP und Dolphin als Flatpak des Benutzers. Startet eine neue Fassung nicht mehr, kommt die alte zurück
     und die neue wird übersprungen (Dolphin lässt sich so nicht prüfen)
   - RPCS3, Cemu und Lichii aktualisiert [Imageladen](https://github.com/firsttris/imageladen); hier wird nur geprüft und notfalls zurückgestellt
+  - Vergleich: führt `~/.config/heimspiel/vergleich` aus, falls es die Datei gibt. Sie prüft, ob das Gerät noch so eingerichtet ist wie gewünscht,
+    schreibt jede Abweichung in eine Zeile und endet dann mit 3. Geändert wird dabei nichts
   - Heimspiel selbst aus den [Veröffentlichungen](https://github.com/firsttris/heimspiel/releases), sobald drei Minuten niemand eine Taste drückt.
     Lädt danach Oberfläche, Hintergrunddienst oder Startseite nicht, kommt die alte Fassung zurück
 
