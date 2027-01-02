@@ -1,0 +1,58 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // browser/stil.css bleibt draußen: eine Regel je Zeile ist dort Absicht
+  "files": { "includes": ["src/**", "browser/**", "tools/**", "tests/ts/**", "rollup.config.js", "!**/*.{css,html,bin,py}"] },
+  // Lange Zeilen und knappe Bauweise sind hier gewollt; mit 110 würde fast doppelt so viel umgebrochen
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 240 },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
+  // Importe umsortieren ändert, in welcher Reihenfolge Module starten
+  "assist": { "enabled": false },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "a11y": {
+        // Der Game Mode wird mit dem Controller bedient, ohne Maus, Tastatur und Vorlesehilfe
+        "noStaticElementInteractions": "off",
+        "useKeyWithClickEvents": "off",
+        "useAltText": "off",
+        "useMediaCaption": "off"
+      },
+      "complexity": {
+        // Kurze Nebenwirkung vor dem Ergebnis, etwa `() => (setzen(), true)`, ist hier Stil
+        "noCommaOperator": "off",
+        "noExcessiveLinesPerFunction": { "level": "info", "options": { "maxLines": 80, "skipBlankLines": true } }
+      },
+      "correctness": {
+        // Gewollt: Zähler wie `version` lösen neu aus, und `app.appid` statt `app` hält das Objekt draußen. Als
+        // Hinweis bleibt die Regel für neuen Code im Editor sichtbar; „reparieren“ änderte das Verhalten
+        "useExhaustiveDependencies": "info"
+      },
+      "performance": {
+        // Auf fremden Seiten zählt der sichtbare Text, textContent nähme Verstecktes mit
+        "useDomNodeTextContent": "off"
+      },
+      "style": {
+        // `a!` und die Importform sind Stil; TypeScript prüft beides
+        "noNonNullAssertion": "off",
+        "useImportType": "off"
+      },
+      "suspicious": {
+        // Steams interne Objekte haben keine Typen
+        "noExplicitAny": "off",
+        // `a ??= b` mitten im Ausdruck und `(memory.x = y)` sind hier Stil
+        "noAssignInExpressions": "off",
+        // Die Listen mit Index als Schlüssel sind fest oder werden nur als Ganzes ersetzt
+        "noArrayIndexKey": "off",
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
+      }
+    }
+  },
+  "overrides": [
+    {
+      // Die Erweiterung lädt ihre Dateien nacheinander in die Seite; `var heimspielX` liest die nächste
+      "includes": ["browser/**"],
+      "linter": { "rules": { "correctness": { "noUnusedVariables": "off" }, "suspicious": { "noDocumentCookie": "off" } } }
+    }
+  ]
+}
