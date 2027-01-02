@@ -25,7 +25,10 @@ function TvDetail({ id }: { id: string }) {
   // Getrennt vom Laden der Liste: das erhöht `version` und liefe sonst im Kreis.
   useEffect(() => {
     let alive = true;
-    channelDetails(id).then((d) => alive && setDetails(d), (e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    channelDetails(id).then(
+      (d) => alive && setDetails(d),
+      (e) => alive && setError(e instanceof Error ? e.message : String(e)),
+    );
     return () => void (alive = false);
   }, [id, version]);
 
@@ -34,7 +37,13 @@ function TvDetail({ id }: { id: string }) {
     return () => window.clearTimeout(timer);
   }, [!details]);
 
-  if (!channel) return <div className="hs-root"><style>{CSS}</style><div className="hs-empty">{error ?? ""}</div></div>;
+  if (!channel)
+    return (
+      <div className="hs-root">
+        <style>{CSS}</style>
+        <div className="hs-empty">{error ?? ""}</div>
+      </div>
+    );
 
   const favorite = base?.favorite ?? details?.favorite ?? false;
   const favOrder = base?.favOrder ?? details?.favOrder ?? null;
@@ -91,9 +100,15 @@ function TvDetail({ id }: { id: string }) {
                 <div className="hs-tvnowhead">
                   <span className="hs-live">● LIVE</span>
                   <b>{current.title}</b>
-                  <span>{hhmm(current.start)} – {hhmm(current.stop)}</span>
+                  <span>
+                    {hhmm(current.start)} – {hhmm(current.stop)}
+                  </span>
                 </div>
-                {pct !== undefined && <div className="hs-bar"><i style={{ width: `${100 * pct}%` }} /></div>}
+                {pct !== undefined && (
+                  <div className="hs-bar">
+                    <i style={{ width: `${100 * pct}%` }} />
+                  </div>
+                )}
                 {current.desc && <div className="hs-text">{current.desc}</div>}
               </div>
             )}
@@ -103,8 +118,8 @@ function TvDetail({ id }: { id: string }) {
               <span className={starting ? "hs-pulse" : ""}>{starting ? "Startet …" : running ? "Fortsetzen" : "Einschalten"}</span>
             </Btn>
             <Btn onActivate={() => void toggleFav()}>{favorite ? `★  Favorit${favOrder ? ` (#${favOrder})` : ""}` : "☆  Favorit"}</Btn>
-            {favorite && favOrder && favOrder > 1 && <Btn onActivate={() => void moveFav(-1)}>▲  Vor</Btn>}
-            {favorite && favOrder && favTotal > favOrder && <Btn onActivate={() => void moveFav(1)}>▼  Zurück</Btn>}
+            {favorite && favOrder && favOrder > 1 && <Btn onActivate={() => void moveFav(-1)}>{"▲  Vor"}</Btn>}
+            {favorite && favOrder && favTotal > favOrder && <Btn onActivate={() => void moveFav(1)}>{"▼  Zurück"}</Btn>}
           </Focusable>
         </Focusable>
         {schedule.length > 0 && (
@@ -113,7 +128,9 @@ function TvDetail({ id }: { id: string }) {
             <div className="hs-tvlist">
               {schedule.map((p) => (
                 <div key={`${p.start}-${p.title}`} className="hs-panel hs-tvrow">
-                  <span className="hs-tvtime">{hhmm(p.start)} – {hhmm(p.stop)}</span>
+                  <span className="hs-tvtime">
+                    {hhmm(p.start)} – {hhmm(p.stop)}
+                  </span>
                   <div>
                     <b>{p.title}</b>
                     {p.desc && <p>{p.desc}</p>}

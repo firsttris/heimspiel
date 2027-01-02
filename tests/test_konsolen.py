@@ -1,5 +1,4 @@
 """Konsolen aus ES-DE, mit einem nachgestellten ES-DE-Ordner."""
-import os
 import unittest
 from unittest import mock
 

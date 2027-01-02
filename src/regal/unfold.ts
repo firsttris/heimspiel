@@ -11,7 +11,16 @@ import type { Item, Page } from "./types";
 const WIDE_OPEN = Math.PI - 0.2;
 
 type Pair = [Picture, Picture];
-export interface Inside { tray: Pair; lid: Pair; clip: Pair; paper: Pair; /** Nur wo eine Spielkarte steckt. */ card?: Pair; /** Schon fertig umgerechnet. */ glare: HTMLCanvasElement }
+export interface Inside {
+  tray: Pair;
+  lid: Pair;
+  clip: Pair;
+  paper: Pair;
+  /** Nur wo eine Spielkarte steckt. */
+  card?: Pair;
+  /** Schon fertig umgerechnet. */
+  glare: HTMLCanvasElement;
+}
 export interface Kit {
   plane: T.PlaneGeometry;
   context: (w: number, h: number) => Ctx;
@@ -28,7 +37,12 @@ export interface Kit {
   wake: () => void;
 }
 /** Was beim Start in die Konsole wandert: sein Maß ohne Skalierung und wie groß es vorher daliegt. */
-export interface Media { object: T.Object3D; wide: number; high: number; scale: number }
+export interface Media {
+  object: T.Object3D;
+  wide: number;
+  high: number;
+  scale: number;
+}
 export interface Cartridge {
   group: T.Group;
   /** Kommt, sobald das Modell geladen ist. */
@@ -129,19 +143,22 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   const basic = (map: T.Texture, transparent = false) => new T.MeshBasicMaterial({ map, transparent, depthWrite: !transparent, toneMapped: false });
   const [trayed, lidded, clipped, printed, glared, paper] = textures.map((t, i) => basic(t, i === 2 || i >= 4 || (small && i === 3)));
   const materials = [trayed, lidded, clipped, printed, glared, paper];
-  void kit.inside(insideOf(item.case)).then((p) => {
-    if (gone) return;
-    molded(bed, item.case.plastic, p.tray[0], p.tray[1], !small && !cartridge);
-    molded(top, item.case.plastic, p.lid[0], p.lid[1]);
-    molded(clip, item.case.plastic, p.clip[0], p.clip[1]);
-    card = p.card;
-    if (small) print();
-    else if (!cartridge) shine.drawImage(p.glare, 0, 0);
-    textures.slice(0, 5).forEach((t) => (t.needsUpdate = true));
-    relief = p.paper;
-    if (last) write(last);
-    kit.wake();
-  }, () => undefined);
+  void kit.inside(insideOf(item.case)).then(
+    (p) => {
+      if (gone) return;
+      molded(bed, item.case.plastic, p.tray[0], p.tray[1], !small && !cartridge);
+      molded(top, item.case.plastic, p.lid[0], p.lid[1]);
+      molded(clip, item.case.plastic, p.clip[0], p.clip[1]);
+      card = p.card;
+      if (small) print();
+      else if (!cartridge) shine.drawImage(p.glare, 0, 0);
+      textures.slice(0, 5).forEach((t) => (t.needsUpdate = true));
+      relief = p.paper;
+      if (last) write(last);
+      kit.wake();
+    },
+    () => undefined,
+  );
 
   flat(group, trayed, d - 0.012, tall - 0.012, 0, 0.0015, 7);
   flat(lid, lidded, d - 0.012, tall - 0.012, d / 2, -0.0015, 7).rotation.y = Math.PI;
@@ -158,13 +175,15 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   /** Scheibe oder Spielkarte; so lässt sie sich auch herausnehmen. */
   const loose = new T.Group();
   if (!cartridge) group.add(loose);
-  const [plate]: (T.Mesh | undefined)[] = small ? [flat(loose, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)] : rings.map((ring, i) => {
-    const o = new T.Mesh(ring, i ? glared : printed);
-    o.position.z = i * 0.002;
-    o.renderOrder = 8 + i;
-    loose.add(o);
-    return o;
-  });
+  const [plate]: (T.Mesh | undefined)[] = small
+    ? [flat(loose, printed, SLOT.w * d, SLOT.h * tall, 0, 0.012, 9)]
+    : rings.map((ring, i) => {
+        const o = new T.Mesh(ring, i ? glared : printed);
+        o.position.z = i * 0.002;
+        o.renderOrder = 8 + i;
+        loose.add(o);
+        return o;
+      });
   if (small && plate) plate.position.set(0, 0, 0);
   /** Das Modul liegt im Schacht, zur Hälfte versenkt. */
   const lay = (out: number) => {
@@ -179,11 +198,14 @@ export function unfold(kit: Kit, item: Item, tall: number, cover: T.Material, bo
   if (!cartridge) media = small ? { object: loose, wide: SLOT.w * d, high: SLOT.h * tall, scale: 1 } : { object: loose, wide: 2 * r, high: 2 * r, scale: 1 };
   else {
     group.add(cartridge.group);
-    void cartridge.ready.then(([wide, high]) => {
-      const scale = (BED.w * d * 0.985) / wide;
-      cartridge.group.scale.setScalar(scale);
-      media = { object: cartridge.group, wide, high, scale };
-    }, () => undefined);
+    void cartridge.ready.then(
+      ([wide, high]) => {
+        const scale = (BED.w * d * 0.985) / wide;
+        cartridge.group.scale.setScalar(scale);
+        media = { object: cartridge.group, wide, high, scale };
+      },
+      () => undefined,
+    );
   }
   let turned = 0;
 

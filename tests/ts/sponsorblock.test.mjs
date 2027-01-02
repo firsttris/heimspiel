@@ -12,13 +12,22 @@ function page({ segments = [AD], live = false, ad = false } = {}) {
   const node = () => ({ classList: { add() {}, remove() {} }, style: { setProperty() {} }, append() {} });
   const store = new Map();
   const world = {
-    location: { pathname: "/watch", search: "?v=abcdefghijk" }, URLSearchParams, clearTimeout() {}, setTimeout: () => 1,
+    location: { pathname: "/watch", search: "?v=abcdefghijk" },
+    URLSearchParams,
+    clearTimeout() {},
+    setTimeout: () => 1,
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
     document: {
-      documentElement: node(), createElement: node,
+      documentElement: node(),
+      createElement: node,
       querySelector: (s) => (s.endsWith("video") ? video : s.endsWith(".ytp-live") ? live || null : s.endsWith(".ad-showing") ? ad || null : null),
     },
-    addEventListener() {}, CustomEvent: class { constructor(_, { detail }) { this.detail = detail; } },
+    addEventListener() {},
+    CustomEvent: class {
+      constructor(_, { detail }) {
+        this.detail = detail;
+      }
+    },
     dispatchEvent: (e) => void (video.currentTime = Number(e.detail)),
     setInterval: (f) => void (world.tick = f),
     chrome: { runtime: { sendMessage: (_, answer) => answer(segments) } },

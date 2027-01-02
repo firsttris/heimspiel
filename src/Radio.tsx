@@ -63,7 +63,10 @@ export function Radio({ tabs, onLayout, onButtonDown }: Props) {
   memory.band ??= has("favoriten") ? "favoriten" : "pop";
   const band = memory.band;
   const stations = radioStations(band);
-  const at = Math.max(0, stations.findIndex((c) => c.id === memory.at[band]));
+  const at = Math.max(
+    0,
+    stations.findIndex((c) => c.id === memory.at[band]),
+  );
   const station: Channel | undefined = stations[at];
 
   useEffect(() => void mediaBase().then((b) => setBase(`${b}/regal`)), []);
@@ -126,7 +129,14 @@ export function Radio({ tabs, onLayout, onButtonDown }: Props) {
   useEffect(() => {
     if (on || !station) return;
     let alive = true;
-    const timer = window.setTimeout(() => peekRadio(station.id).then((song) => alive && setPeeked({ id: station.id, song }), () => undefined), PEEK_MS);
+    const timer = window.setTimeout(
+      () =>
+        peekRadio(station.id).then(
+          (song) => alive && setPeeked({ id: station.id, song }),
+          () => undefined,
+        ),
+      PEEK_MS,
+    );
     return () => {
       alive = false;
       window.clearTimeout(timer);
@@ -160,14 +170,20 @@ export function Radio({ tabs, onLayout, onButtonDown }: Props) {
     };
     p.frame = view.requestAnimationFrame(draw);
   };
-  useEffect(() => () => {
-    if (phase.current.frame) knobs[0].current?.ownerDocument.defaultView?.cancelAnimationFrame(phase.current.frame);
-  }, []);
+  useEffect(
+    () => () => {
+      if (phase.current.frame) knobs[0].current?.ownerDocument.defaultView?.cancelAnimationFrame(phase.current.frame);
+    },
+    [],
+  );
 
   const turn = (by: number) => {
     // Immer frisch, auch wenn Tastendrücke schneller kommen, als gezeichnet wird.
     const all = radioStations(memory.band!);
-    const from = Math.max(0, all.findIndex((c) => c.id === memory.at[memory.band!]));
+    const from = Math.max(
+      0,
+      all.findIndex((c) => c.id === memory.at[memory.band!]),
+    );
     const next = Math.max(0, Math.min(all.length - 1, from + by));
     if (next === from) return;
     memory.at[memory.band!] = all[next].id;
@@ -241,27 +257,57 @@ export function Radio({ tabs, onLayout, onButtonDown }: Props) {
           {base && (
             <div className={`hs-rscene ${ready ? "hs-on" : ""} ${lit}`}>
               <img src={`${base}/radio-aus.webp`} onLoad={() => setReady(true)} draggable={false} />
-              <div className="hs-rpart hs-rlit" style={place(RADIO)}><img src={`${base}/radio-an.webp`} draggable={false} /></div>
+              <div className="hs-rpart hs-rlit" style={place(RADIO)}>
+                <img src={`${base}/radio-an.webp`} draggable={false} />
+              </div>
               <div ref={knobs[0]} className="hs-rpart hs-rknob" style={{ ...place(KNOB), backgroundImage: `url(${base}/radio-knopf-aus.webp)` }} />
               <div ref={knobs[1]} className="hs-rpart hs-rknob hs-rlit" style={{ ...place(KNOB), backgroundImage: `url(${base}/radio-knopf-an.webp)` }} />
-              <div className="hs-rpart" style={place(key)}>{keyArt("aus")}{keyArt("an", "hs-rlit")}</div>
+              <div className="hs-rpart" style={place(key)}>
+                {keyArt("aus")}
+                {keyArt("an", "hs-rlit")}
+              </div>
               <div className="hs-rpart hs-rdial" style={place(DIAL)}>
-                <div className="hs-rstrip" key={band} style={{ width: `${slot * Math.max(SLOTS, stations.length)}%`, transform: `translateX(${(-100 * Math.max(0, shift)) / Math.max(SLOTS, stations.length)}%)`, "--hs-slot": `calc(22 * var(--hs-u) * ${(DIAL[2] - DIAL[0]) / SLOTS})` } as CSSProperties}>
+                <div
+                  className="hs-rstrip"
+                  key={band}
+                  style={
+                    {
+                      width: `${slot * Math.max(SLOTS, stations.length)}%`,
+                      transform: `translateX(${(-100 * Math.max(0, shift)) / Math.max(SLOTS, stations.length)}%)`,
+                      "--hs-slot": `calc(22 * var(--hs-u) * ${(DIAL[2] - DIAL[0]) / SLOTS})`,
+                    } as CSSProperties
+                  }
+                >
                   {stations.map((c, i) => (
-                    <div key={c.id} className={`hs-rname ${i === at ? "hs-on" : ""}`} style={{ left: `calc(var(--hs-slot) * ${i + 0.5 - Math.min(0, shift)})`, top: i % 2 ? "79%" : "21%" }}>{short(c.name)}</div>
+                    <div key={c.id} className={`hs-rname ${i === at ? "hs-on" : ""}`} style={{ left: `calc(var(--hs-slot) * ${i + 0.5 - Math.min(0, shift)})`, top: i % 2 ? "79%" : "21%" }}>
+                      {short(c.name)}
+                    </div>
                   ))}
                 </div>
-                {station && <div style={{ position: "absolute", inset: 0, transform: `translateX(${slot * (at - shift + 0.5)}%)`, transition: "transform 260ms cubic-bezier(0.3, 0.8, 0.3, 1)" }}><i className="hs-rneedle" style={upper ? { top: "36%", bottom: "4%" } : { top: "4%", bottom: "36%" }} /></div>}
+                {station && (
+                  <div style={{ position: "absolute", inset: 0, transform: `translateX(${slot * (at - shift + 0.5)}%)`, transition: "transform 260ms cubic-bezier(0.3, 0.8, 0.3, 1)" }}>
+                    <i className="hs-rneedle" style={upper ? { top: "36%", bottom: "4%" } : { top: "4%", bottom: "36%" }} />
+                  </div>
+                )}
               </div>
             </div>
           )}
           {station ? (
             <div className="hs-rinfo">
               <div className="hs-rhead">
-                <div className="hs-rlogo"><Art key={station.id} urls={station.logo ? [station.logo] : []} fallback={<>{station.name.slice(0, 1)}</>} /></div>
+                <div className="hs-rlogo">
+                  <Art key={station.id} urls={station.logo ? [station.logo] : []} fallback={<>{station.name.slice(0, 1)}</>} />
+                </div>
                 <div>
-                  <b>{station.favorite && "★ "}{station.name}</b>
-                  <span>{BANDS[band]}  ·  {at + 1} von {stations.length}</span>
+                  <b>
+                    {station.favorite && "★ "}
+                    {station.name}
+                  </b>
+                  <span>
+                    {BANDS[band]}
+                    {"  ·  "}
+                    {at + 1} von {stations.length}
+                  </span>
                 </div>
               </div>
               {song && (
@@ -276,7 +322,9 @@ export function Radio({ tabs, onLayout, onButtonDown }: Props) {
               )}
               <div className={`hs-rgo ${on ? "" : "hs-main"}`}>{!on ? "Einschalten" : mine?.error ? "Sender antwortet nicht" : mine?.ready ? "Läuft  ·  A schaltet aus" : "Stellt ein …"}</div>
             </div>
-          ) : <div className="hs-empty hs-pulse">{version ? "Sender werden geladen …" : ""}</div>}
+          ) : (
+            <div className="hs-empty hs-pulse">{version ? "Sender werden geladen …" : ""}</div>
+          )}
           <div className="hs-rtop" />
           <div className="hs-rfoot" />
         </Focusable>

@@ -144,7 +144,7 @@ def run(show) -> None:
                     if not post(key):
                         show(key, again)
                     # Erst danach: Die Oberfläche soll noch sehen, dass der Bildschirmschoner lief.
-                    awake.tap()
+                    awake.tap()  # noqa: B023 - tell läuft nur in diesem Durchlauf
 
                 try:
                     # Sonst bekämen Browser und Player jede Taste doppelt.

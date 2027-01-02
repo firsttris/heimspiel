@@ -32,7 +32,13 @@ interface Title {
   /** Falls Namarr sie in der Liste nennt. */
   imdbId?: string | null;
 }
-interface Track { language: string; codec?: string; channels?: number | null; title?: string | null; external?: boolean }
+interface Track {
+  language: string;
+  codec?: string;
+  channels?: number | null;
+  title?: string | null;
+  external?: boolean;
+}
 export interface File {
   id: number;
   size: number;
@@ -43,9 +49,19 @@ export interface File {
   audio: Track[];
   subtitles: Track[];
 }
-export interface Episode extends Folge { files: File[] }
-interface Voted { value: number; votes: number | null }
-export interface Ratings { imdb: Voted | null; rottenTomatoes: number | null; metacritic: number | null; tmdb: Voted | null }
+export interface Episode extends Folge {
+  files: File[];
+}
+interface Voted {
+  value: number;
+  votes: number | null;
+}
+export interface Ratings {
+  imdb: Voted | null;
+  rottenTomatoes: number | null;
+  metacritic: number | null;
+  tmdb: Voted | null;
+}
 export interface Details extends Title {
   overview: string | null;
   /** YouTube-Adresse; wie die Bewertungen kennt Namarr sie erst ab 0.8. */
@@ -58,7 +74,16 @@ export interface Details extends Title {
   seasons?: { season: number; poster?: string | null; episodes: Episode[] }[];
 }
 /** Wie weit ein Film oder eine Folge gesehen ist, in Sekunden, auf allen Geräten. Ohne Stelle ist er gesehen oder ein Teil zu Ende. */
-export interface Stand { titleId: number; season: number | null; episode: number | null; fileId: number; position: number | null; duration: number | null; watched: boolean; at: string }
+export interface Stand {
+  titleId: number;
+  season: number | null;
+  episode: number | null;
+  fileId: number;
+  position: number | null;
+  duration: number | null;
+  watched: boolean;
+  at: string;
+}
 export type FilmSub = "all" | "movie" | "series";
 /** Was Namarr über einen Titel weiß, der nicht aus seiner Liste kommt. */
 export interface Lookup extends Angaben {
@@ -188,8 +213,7 @@ export const stills = (e: Folge) => sized(e.still, "w500");
 
 export const minutes = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} Std. ${min % 60 ? `${min % 60} Min.` : ""}`.trim() : `${min} Min.`);
 export const clock = (s: number) => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, "0")}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
-export const filmStatus = (t: Title) =>
-  [t.year, t.kind === "series" ? `${t.episodes} ${t.episodes === 1 ? "Folge" : "Folgen"}` : t.runtime ? minutes(t.runtime) : "", t.genres.slice(0, 3).join(", ")].filter(Boolean).join("  ·  ");
+export const filmStatus = (t: Title) => [t.year, t.kind === "series" ? `${t.episodes} ${t.episodes === 1 ? "Folge" : "Folgen"}` : t.runtime ? minutes(t.runtime) : "", t.genres.slice(0, 3).join(", ")].filter(Boolean).join("  ·  ");
 
 const names = new Intl.DisplayNames("de", { type: "language", fallback: "code" });
 function language(code: string): string {
@@ -214,27 +238,31 @@ export function fileFacts(f: File): [string, string][] {
   const hdr = f.video?.hdr === "DV" ? "Dolby Vision" : f.video?.hdr;
   const channels = Math.max(0, ...f.audio.map((a) => a.channels ?? 0));
   const sound = channels >= 8 ? "7.1" : channels >= 6 ? "5.1" : channels === 2 ? "Stereo" : "";
-  return ([
-    ["Bild", [sharpness(f), hdr, CODECS[codec?.toLowerCase() ?? ""] ?? codec?.toUpperCase()].filter(Boolean).join("  ·  ")],
-    ["Ton", [list(f.audio), sound].filter(Boolean).join("  ·  ")],
-    ["Untertitel", list(f.subtitles)],
-    ["Größe", `${(f.size / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`],
-  ] as [string, string][]).filter(([, v]) => v);
+  return (
+    [
+      ["Bild", [sharpness(f), hdr, CODECS[codec?.toLowerCase() ?? ""] ?? codec?.toUpperCase()].filter(Boolean).join("  ·  ")],
+      ["Ton", [list(f.audio), sound].filter(Boolean).join("  ·  ")],
+      ["Untertitel", list(f.subtitles)],
+      ["Größe", `${(f.size / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`],
+    ] as [string, string][]
+  ).filter(([, v]) => v);
 }
 
 /** `percent` macht die Skalen vergleichbar. */
-export interface Rating { source: string; color: string; value: string; of: string; by: string; percent: number }
+export interface Rating {
+  source: string;
+  color: string;
+  value: string;
+  of: string;
+  by: string;
+  percent: number;
+}
 /** Was Zuschauer und Kritiker sagen; Quellen ohne Wert fehlen. */
 export function ratingsOf(r?: Ratings): Rating[] {
   const one = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const crowd = (source: string, color: string, v?: Voted | null) => (v ? [{ source, color, value: one(v.value), percent: v.value * 10, of: "/ 10", by: `Zuschauer${v.votes ? ` (${v.votes.toLocaleString("de-DE")})` : ""}` }] : []);
   const critics = (source: string, color: string, of: string, n?: number | null) => (n == null ? [] : [{ source, color, value: String(n), percent: n, of, by: "Kritiker" }]);
-  return [
-    ...crowd("IMDb", "#f5c518", r?.imdb),
-    ...critics("Rotten Tomatoes", "#fa320a", "%", r?.rottenTomatoes),
-    ...critics("Metacritic", "#66cc33", "/ 100", r?.metacritic),
-    ...crowd("TMDB", "#01b4e4", r?.tmdb),
-  ];
+  return [...crowd("IMDb", "#f5c518", r?.imdb), ...critics("Rotten Tomatoes", "#fa320a", "%", r?.rottenTomatoes), ...critics("Metacritic", "#66cc33", "/ 100", r?.metacritic), ...crowd("TMDB", "#01b4e4", r?.tmdb)];
 }
 
 /** `key`: Nummer in Namarr, oder „movie-tt…“ für einen fremden Titel. */
@@ -249,11 +277,14 @@ export async function lookupTitle(kind: string, imdb: string, found: (l: Lookup)
 }
 
 /** Nur Buchstaben und Ziffern: So vergleichen sich Titel aus zwei Quellen. */
-const plain = (name: string) => name.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "");
+const plain = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[^\p{L}\p{N}]/gu, "");
 /** Derselbe Titel in der Sammlung: nach IMDb-Kennung, wo beide sie kennen, sonst nach Art, Jahr und Name. */
 export function ownedFilm(t: { id: string; kind: string; title: string; year: number | null; titleId?: number }): App | undefined {
-  const found = titles.find((x) =>
-    x.id === t.titleId || (x.imdbId && t.id.startsWith("tt") ? x.imdbId === t.id : x.kind === t.kind && x.year === t.year && plain(x.title) === plain(t.title)));
+  const found = titles.find((x) => x.id === t.titleId || (x.imdbId && t.id.startsWith("tt") ? x.imdbId === t.id : x.kind === t.kind && x.year === t.year && plain(x.title) === plain(t.title)));
   return found && filmApp(found, false, "all", true);
 }
 
@@ -276,7 +307,10 @@ export function useNamarrQuelle(id: number): Quelle<Episode> {
   const { version } = useFilme();
   useEffect(() => {
     let alive = true;
-    filmDetails(id).then((d) => alive && setDetails(d), (e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    filmDetails(id).then(
+      (d) => alive && setDetails(d),
+      (e) => alive && setError(e instanceof Error ? e.message : String(e)),
+    );
     void loadFilms(false);
     return () => void (alive = false);
   }, [id]);
@@ -362,48 +396,54 @@ function buttonsFor(t: Title, d: Details, files: File[], stand: Stand | undefine
 const filmInside = (t: Title, d: Details, open: () => void): Inside => ({
   backdrop: sized(t.backdrop, "w1280"),
   music: d.theme ? () => themeOf(t.id) : undefined,
-  list: [{
-    item: { ...filmShelf(t), name: t.title },
-    title: t.title,
-    label: [t.year, t.runtime && minutes(t.runtime)].filter(Boolean).join("  ·  "),
-    lines: () => [],
-    text: () => d.overview ?? "",
-    facts: () => {
-      const file = fileOf(d.files ?? [], standsOf(t.id)[0]);
-      return [...(t.genres.length ? [["Genre", t.genres.slice(0, 3).join(", ")] as [string, string]] : []), ...(file ? fileFacts(file) : [])];
+  list: [
+    {
+      item: { ...filmShelf(t), name: t.title },
+      title: t.title,
+      label: [t.year, t.runtime && minutes(t.runtime)].filter(Boolean).join("  ·  "),
+      lines: () => [],
+      text: () => d.overview ?? "",
+      facts: () => {
+        const file = fileOf(d.files ?? [], standsOf(t.id)[0]);
+        return [...(t.genres.length ? [["Genre", t.genres.slice(0, 3).join(", ")] as [string, string]] : []), ...(file ? fileFacts(file) : [])];
+      },
+      first: () => 0,
+      about: () => {
+        const stand = standsOf(t.id)[0];
+        const files = d.files ?? [];
+        return {
+          ...buttonsFor(t, d, files, stand, t.title),
+          title: t.title,
+          episode: "",
+          seen: stand?.watched,
+          toggleSeen: files.length ? () => void markSeen(files[0].id, !stand?.watched) : undefined,
+          status: [filmStatus(t), stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`].filter(Boolean).join("  ·  "),
+          text: d.overview ?? "",
+          pictures: backdrops(t),
+          ratings: ratingsOf(d.ratings),
+        };
+      },
+      open,
     },
-    first: () => 0,
-    about: () => {
-      const stand = standsOf(t.id)[0];
-      const files = d.files ?? [];
-      return {
-        ...buttonsFor(t, d, files, stand, t.title),
-        title: t.title,
-        episode: "",
-        seen: stand?.watched,
-        toggleSeen: files.length ? () => void markSeen(files[0].id, !stand?.watched) : undefined,
-        status: [filmStatus(t), stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`].filter(Boolean).join("  ·  "),
-        text: d.overview ?? "",
-        pictures: backdrops(t),
-        ratings: ratingsOf(d.ratings),
-      };
-    },
-    open,
-  }],
+  ],
 });
 const seasonsInside = (t: Title, d: Details, open: (season: number) => void): Inside => ({
   backdrop: sized(t.backdrop, "w1280"),
   music: d.theme ? () => themeOf(t.id) : undefined,
   // Dort, wo man zuletzt war.
-  at: Math.max(0, inOrder(d).findIndex((s) => s.season === standsOf(t.id)[0]?.season)),
+  at: Math.max(
+    0,
+    inOrder(d).findIndex((s) => s.season === standsOf(t.id)[0]?.season),
+  ),
   list: inOrder(d).map(({ season, episodes, poster }) => ({
     item: { ...boxCovers({ poster: poster ?? t.poster }), name: t.title, label: seasonName(season), genre: t.genres[0], case: seasonCase(t.title, t.year, shortSharp(t.quality)) },
     title: t.title,
     label: seasonName(season),
-    lines: () => episodes.map((e) => {
-      const s = standOfEpisode(t.id, e);
-      return { n: String(e.episode), text: e.title ?? `Folge ${e.episode}`, seen: s?.watched, part: s?.position && s.duration ? s.position / s.duration : undefined };
-    }),
+    lines: () =>
+      episodes.map((e) => {
+        const s = standOfEpisode(t.id, e);
+        return { n: String(e.episode), text: e.title ?? `Folge ${e.episode}`, seen: s?.watched, part: s?.position && s.duration ? s.position / s.duration : undefined };
+      }),
     // Die angefangene Folge, sonst die erste, die noch fehlt.
     first: () => {
       const stands = episodes.map((e) => standOfEpisode(t.id, e));
@@ -421,7 +461,14 @@ const seasonsInside = (t: Title, d: Details, open: (season: number) => void): In
         episode: `${e.episode}. ${e.title ?? `Folge ${e.episode}`}`,
         seen: stand?.watched,
         toggleSeen: file && (() => void markSeen(e.files[0].id, !stand?.watched)),
-        status: [seasonName(season), e.airDate && new Date(`${e.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), e.runtime && minutes(e.runtime), stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`].filter(Boolean).join("  ·  "),
+        status: [
+          seasonName(season),
+          e.airDate && new Date(`${e.airDate}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }),
+          e.runtime && minutes(e.runtime),
+          stand?.watched ? "Gesehen" : stand?.position && `bei ${clock(stand.position)}`,
+        ]
+          .filter(Boolean)
+          .join("  ·  "),
         text: e.overview || d.overview || "",
         pictures: e.still ? stills(e) : backdrops(t),
         ratings: ratingsOf(d.ratings),
@@ -468,14 +515,19 @@ const byTitle = (a: Title, b: Title) => a.title.localeCompare(b.title, "de", { s
 export function filmApps(sub: FilmSub, sort: Sort): App[] {
   const wanted = titles.filter((t) => sub === "all" || t.kind === sub).sort(byTitle);
   if (sort === "name") return wanted.map((t) => filmApp(t, false, sub));
-  const now = wanted.filter(watching).sort((a, b) => standsOf(b.id)[0].at.localeCompare(standsOf(a.id)[0].at)).slice(0, WATCHING_MAX);
-  const fresh = wanted.filter((t) => !now.includes(t)).sort((a, b) => b.addedAt.localeCompare(a.addedAt)).slice(0, NEW_MAX);
+  const now = wanted
+    .filter(watching)
+    .sort((a, b) => standsOf(b.id)[0].at.localeCompare(standsOf(a.id)[0].at))
+    .slice(0, WATCHING_MAX);
+  const fresh = wanted
+    .filter((t) => !now.includes(t))
+    .sort((a, b) => b.addedAt.localeCompare(a.addedAt))
+    .slice(0, NEW_MAX);
   const front = new Set([...now, ...fresh]);
   return [...[...front].map((t) => filmApp(t, true, sub)), ...wanted.filter((t) => !front.has(t)).map((t) => filmApp(t, false, sub))];
 }
 /** Womit man gerade beschäftigt ist, mit dem Zeitpunkt in Sekunden. */
-export const watchingFilms = (): { app: App; kind: string; at: number }[] =>
-  titles.filter(watching).map((t) => ({ app: filmApp(t, false, "all"), kind: t.kind, at: Date.parse(standsOf(t.id)[0].at) / 1000 }));
+export const watchingFilms = (): { app: App; kind: string; at: number }[] => titles.filter(watching).map((t) => ({ app: filmApp(t, false, "all"), kind: t.kind, at: Date.parse(standsOf(t.id)[0].at) / 1000 }));
 export const searchableFilms = (): App[] => titles.map((t) => filmApp(t, false, "all", true));
 
 export const isFilmRunning = (file: number) => isJobRunning(`film:${file}`);

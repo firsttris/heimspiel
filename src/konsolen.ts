@@ -196,23 +196,75 @@ export const isRomRunning = (r: Rom) => isJobRunning(romKey(r));
 export const MAKERS = ["Nintendo", "Sega", "Sony"];
 /** Konsolen mit eigenem Modell (tools/regal/konsolen); dahinter ES-DEs andere Kürzel für dasselbe Gerät. */
 const MODELS = Object.fromEntries(
-  ["3do", "dos pc", "dreamcast", "fbneo fba", "gamegear", "gb", "gba", "gbc", "gc", "genesis megadrive megadrivejp", "mame arcade consolearcade", "mastersystem mark3", "n3ds", "n64", "nds", "nes famicom", "ps2", "ps3", "psp", "psx",
-    "saturn saturnjp", "sega32x sega32xjp sega32xna", "segacd megacd megacdjp", "snes snesna sfc", "switch", "switch2", "wii", "wiiu"]
-    .map((x) => x.split(" ")).flatMap((all) => all.map((id) => [id, all[0]])),
+  [
+    "3do",
+    "dos pc",
+    "dreamcast",
+    "fbneo fba",
+    "gamegear",
+    "gb",
+    "gba",
+    "gbc",
+    "gc",
+    "genesis megadrive megadrivejp",
+    "mame arcade consolearcade",
+    "mastersystem mark3",
+    "n3ds",
+    "n64",
+    "nds",
+    "nes famicom",
+    "ps2",
+    "ps3",
+    "psp",
+    "psx",
+    "saturn saturnjp",
+    "sega32x sega32xjp sega32xna",
+    "segacd megacd megacdjp",
+    "snes snesna sfc",
+    "switch",
+    "switch2",
+    "wii",
+    "wiiu",
+  ]
+    .map((x) => x.split(" "))
+    .flatMap((all) => all.map((id) => [id, all[0]])),
 ) as Record<string, string | undefined>;
 /** Konsolen, neben denen ihr Controller steht (tools/regal/controller); die übrigen haben ihn schon am Gerät. */
 const PADS: Record<string, string | undefined> = {
   ...Object.fromEntries("nes snes n64 gc wii mastersystem genesis saturn dreamcast psx ps2 ps3 3do".split(" ").map((id) => [id, id])),
-  sega32x: "genesis", segacd: "genesis",
+  sega32x: "genesis",
+  segacd: "genesis",
 };
 /** Was auf dem Messingschild steht, so kurz wie auf dem Gerät. */
 const SIGNS: Record<string, string | undefined> = {
-  "3do": "3DO", dos: "MS-DOS", dreamcast: "Dreamcast", gamegear: "Game Gear", gb: "Game Boy", gba: "Game Boy Advance", gbc: "Game Boy Color", gc: "GameCube", genesis: "Mega Drive",
-  mastersystem: "Master System", n3ds: "Nintendo 3DS", n64: "Nintendo 64", nds: "Nintendo DS", nes: "NES", ps2: "PlayStation 2", ps3: "PlayStation 3", psp: "PSP", psx: "PlayStation",
-  saturn: "Saturn", sega32x: "32X", segacd: "Sega CD", snes: "Super Nintendo", switch: "Switch", switch2: "Switch 2", wii: "Wii", wiiu: "Wii U",
+  "3do": "3DO",
+  dos: "MS-DOS",
+  dreamcast: "Dreamcast",
+  gamegear: "Game Gear",
+  gb: "Game Boy",
+  gba: "Game Boy Advance",
+  gbc: "Game Boy Color",
+  gc: "GameCube",
+  genesis: "Mega Drive",
+  mastersystem: "Master System",
+  n3ds: "Nintendo 3DS",
+  n64: "Nintendo 64",
+  nds: "Nintendo DS",
+  nes: "NES",
+  ps2: "PlayStation 2",
+  ps3: "PlayStation 3",
+  psp: "PSP",
+  psx: "PlayStation",
+  saturn: "Saturn",
+  sega32x: "32X",
+  segacd: "Sega CD",
+  snes: "Super Nintendo",
+  switch: "Switch",
+  switch2: "Switch 2",
+  wii: "Wii",
+  wiiu: "Wii U",
 };
-const signOf = (c: { label: string; maker?: string; group?: boolean }, model?: string) =>
-  (!c.group && SIGNS[model ?? ""]) || c.label.replace(/\s*\(.*?\)/g, "").replace(c.maker ? `${c.maker} ` : "", "");
+const signOf = (c: { label: string; maker?: string; group?: boolean }, model?: string) => (!c.group && SIGNS[model ?? ""]) || c.label.replace(/\s*\(.*?\)/g, "").replace(c.maker ? `${c.maker} ` : "", "");
 export function consoleApps(): App[] {
   const latest = new Map<string, Rom>();
   for (const r of mine) if (r.last && r.last > (latest.get(r.system)?.last ?? 0)) latest.set(r.system, r);
@@ -231,8 +283,14 @@ export function consoleApps(): App[] {
       badge: c.group ? c.label : undefined,
       direct: true,
       exhibit: {
-        model, pad: model && PADS[model], logo: c.art ? `${base}/schrift/${c.art}` : undefined,
-        picture: c.art ? [`${base}/art/${c.art}`] : [], color: c.color, label: c.group || !c.art ? c.label : undefined, group: MAKERS.find((m) => m === c.maker) ?? "Weitere", sign: signOf(c, model),
+        model,
+        pad: model && PADS[model],
+        logo: c.art ? `${base}/schrift/${c.art}` : undefined,
+        picture: c.art ? [`${base}/art/${c.art}`] : [],
+        color: c.color,
+        label: c.group || !c.art ? c.label : undefined,
+        group: MAKERS.find((m) => m === c.maker) ?? "Weitere",
+        sign: signOf(c, model),
       },
       year: Number(c.year) || undefined,
       scenes: async () => (await api.scenes(c.id)).map((r) => media("wide", r)),
@@ -249,9 +307,33 @@ function openConsole(id: string) {
 
 /** Kurze Namen für das Schild am Cover, nach ES-DEs Kürzeln. */
 const SHORT: Record<string, string> = {
-  arcade: "Arcade", consolearcade: "Arcade", dreamcast: "Dreamcast", fba: "Arcade", fbneo: "Arcade", gamegear: "Game Gear", gb: "Game Boy", gc: "GameCube",
-  genesis: "Mega Drive", mame: "Arcade", mastersystem: "Master System", megadrive: "Mega Drive", n3ds: "3DS", nds: "DS", neogeo: "Neo Geo", ps2: "PS2", psvita: "PS Vita",
-  psx: "PS1", saturn: "Saturn", sega32x: "32X", segacd: "Sega CD", switch: "Switch", switch2: "Switch 2", wii: "Wii", wiiu: "Wii U", xbox: "Xbox", xbox360: "Xbox 360",
+  arcade: "Arcade",
+  consolearcade: "Arcade",
+  dreamcast: "Dreamcast",
+  fba: "Arcade",
+  fbneo: "Arcade",
+  gamegear: "Game Gear",
+  gb: "Game Boy",
+  gc: "GameCube",
+  genesis: "Mega Drive",
+  mame: "Arcade",
+  mastersystem: "Master System",
+  megadrive: "Mega Drive",
+  n3ds: "3DS",
+  nds: "DS",
+  neogeo: "Neo Geo",
+  ps2: "PS2",
+  psvita: "PS Vita",
+  psx: "PS1",
+  saturn: "Saturn",
+  sega32x: "32X",
+  segacd: "Sega CD",
+  switch: "Switch",
+  switch2: "Switch 2",
+  wii: "Wii",
+  wiiu: "Wii U",
+  xbox: "Xbox",
+  xbox360: "Xbox 360",
 };
 /** Breite der üblichen hochkanten Cover, mit Spielraum fürs Beschneiden. */
 const UPRIGHT = { min: 0.6, max: 0.76 };
@@ -259,31 +341,36 @@ const UPRIGHT = { min: 0.6, max: 0.76 };
 /** `mixed`: steht neben Spielen anderer Konsolen und muss zeigen, woher es kommt. */
 export function romApp(r: Rom, note?: string, mixed = false): App {
   const from = mixed ? consoles.find((c) => c.id === r.system) : undefined;
-  return pseudo(romKey(r), r.name, {
-    covers: [media("mini", r), media("miximages", r)],
-    heroes: [media("fanart", r), media("screenshots", r), media("titlescreens", r)],
-    logos: [media("marquees", r)],
-    status: lastPlayed(r.last ?? 0),
-    action: isRomRunning(r) ? "Fortsetzen" : "Spielen",
-    badge: mixed ? (SHORT[r.system] ?? r.system.toUpperCase()) : undefined,
-    favorite: r.favorite,
-    setFavorite: (on) => setRomFavorite(r, on),
-    tile: from && (from.ratio < UPRIGHT.min || from.ratio > UPRIGHT.max) ? (from.color ?? "#5a5560") : undefined,
-    front: !!r.last || r.favorite,
-    note,
-    info: async () => (await romInfo(r)).info,
-    shelf: () => {
-      const c = consoles.find((x) => x.id === r.system);
-      const player = { model: MODELS[r.system], logo: c?.art ? `${base}/schrift/${c.art}` : undefined };
-      return { player, case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], rating: r.rating ? String(r.rating) : undefined, year: r.year, facts: note ? [note] : [] };
+  return pseudo(
+    romKey(r),
+    r.name,
+    {
+      covers: [media("mini", r), media("miximages", r)],
+      heroes: [media("fanart", r), media("screenshots", r), media("titlescreens", r)],
+      logos: [media("marquees", r)],
+      status: lastPlayed(r.last ?? 0),
+      action: isRomRunning(r) ? "Fortsetzen" : "Spielen",
+      badge: mixed ? (SHORT[r.system] ?? r.system.toUpperCase()) : undefined,
+      favorite: r.favorite,
+      setFavorite: (on) => setRomFavorite(r, on),
+      tile: from && (from.ratio < UPRIGHT.min || from.ratio > UPRIGHT.max) ? (from.color ?? "#5a5560") : undefined,
+      front: !!r.last || r.favorite,
+      note,
+      info: async () => (await romInfo(r)).info,
+      shelf: () => {
+        const c = consoles.find((x) => x.id === r.system);
+        const player = { model: MODELS[r.system], logo: c?.art ? `${base}/schrift/${c.art}` : undefined };
+        return { player, case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], rating: r.rating ? String(r.rating) : undefined, year: r.year, facts: note ? [note] : [] };
+      },
+      direct: false,
+      open: () => {
+        place.rom = r;
+        Navigation.Navigate(ROM_ROUTE);
+      },
+      play: () => void launchRom(r),
     },
-    direct: false,
-    open: () => {
-      place.rom = r;
-      Navigation.Navigate(ROM_ROUTE);
-    },
-    play: () => void launchRom(r),
-  }, r.last);
+    r.last,
+  );
 }
 
 export type RomSort = "favorites" | "name";
@@ -293,7 +380,7 @@ function notes(list: Rom[]) {
   const key = (r: Rom) => `${r.system}/${r.name}`;
   const names = new Map<string, number>();
   for (const r of list) names.set(key(r), (names.get(key(r)) ?? 0) + 1);
-  return (r: Rom) => (names.get(key(r))! > 1 ? /\(([^)]+)\)/.exec(r.path)?.[1] ?? r.path.replace(/^.*\/|\.[^.]*$/g, "") : undefined);
+  return (r: Rom) => (names.get(key(r))! > 1 ? (/\(([^)]+)\)/.exec(r.path)?.[1] ?? r.path.replace(/^.*\/|\.[^.]*$/g, "")) : undefined);
 }
 /** Spiele aller Konsolen für Zuletzt und Favoriten; `byDate` stellt zuletzt gespielte nach vorn. */
 export function myRomApps(which: "recent" | "favorites", byDate: boolean): App[] {
@@ -343,7 +430,13 @@ export async function romInfo(r: Rom): Promise<{ info: Info; seconds: number }> 
     info: {
       text: d.text,
       // Kurze Texte stehen oben schon ganz.
-      about: d.text.length > 220 ? d.text.split(/\n+/).filter(Boolean).map((text) => ({ kind: "text", text })) : [],
+      about:
+        d.text.length > 220
+          ? d.text
+              .split(/\n+/)
+              .filter(Boolean)
+              .map((text) => ({ kind: "text", text }))
+          : [],
       tags: d.genre.split(/\s*[/,]\s*/).filter((t, i, all) => t && all.indexOf(t) === i),
       developer: d.developer,
       publisher: d.publisher,

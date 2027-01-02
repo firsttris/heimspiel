@@ -168,7 +168,10 @@ export function Home() {
   const channelAt = MEDIATHEK_CHANNELS.findIndex((c) => c.id === channel);
   const senders = sendersOf(sub);
   // Was in einem anderen Bereich gewählt war, gibt es hier vielleicht nicht.
-  const senderAt = Math.max(0, senders.findIndex((s) => s.id === sender));
+  const senderAt = Math.max(
+    0,
+    senders.findIndex((s) => s.id === sender),
+  );
   const nextSender = () => {
     memory.appid = undefined;
     if (directory) {
@@ -230,7 +233,10 @@ export function Home() {
   if (shelves) {
     const toggleKinds = () => setKinds((stremioPlace.kinds = nextKinds(ownKinds)));
     if (!discover && watchingShape === "regal" && rows.length) {
-      const at = Math.max(0, rows.findIndex((r) => r.id === boardRow));
+      const at = Math.max(
+        0,
+        rows.findIndex((r) => r.id === boardRow),
+      );
       const row = rows[at];
       const turn = (dir: number) => {
         const next = rows[at + dir];
@@ -252,7 +258,18 @@ export function Home() {
           sortLabel="Filme oder Serien"
           onButtonDown={onButtonDown}
           hints={{ [GamepadButton.SELECT]: "Bereich wechseln" }}
-          tabs={<>{tabs}<div className="hs-boards">{rows.map((r) => <span key={r.id} className={r === row ? "hs-on" : ""}>{r.title}</span>)}</div></>}
+          tabs={
+            <>
+              {tabs}
+              <div className="hs-boards">
+                {rows.map((r) => (
+                  <span key={r.id} className={r === row ? "hs-on" : ""}>
+                    {r.title}
+                  </span>
+                ))}
+              </div>
+            </>
+          }
           empty="Noch nichts angefangen."
           home
         />
@@ -292,7 +309,14 @@ export function Home() {
       hints={subs.length ? { [GamepadButton.SELECT]: view === "films" ? (stremio.set ? "Bereich wechseln" : "Filme oder Serien") : view === "tv" || mixed || media ? "Bereich wechseln" : "Auswahl wechseln" } : undefined}
       stars={!mixed || recent}
       mixed={mixed}
-      loading={early || (view === "pc" && sub !== "installed" && sub !== "steam" && readingLaufzeit) || (consoles && readingConsoles) || (view === "films" && films.waiting) || ((view === "tv" || radio) && tv.waiting) || (media && directory && mediathek.waiting)}
+      loading={
+        early ||
+        (view === "pc" && sub !== "installed" && sub !== "steam" && readingLaufzeit) ||
+        (consoles && readingConsoles) ||
+        (view === "films" && films.waiting) ||
+        ((view === "tv" || radio) && tv.waiting) ||
+        (media && directory && mediathek.waiting)
+      }
       empty={recent ? "Noch nichts gespielt." : "Hier ist noch nichts."}
       ratio={consoles ? 1 : media ? (!directory && tallTiles(sub) ? 3 / 4 : 16 / 9) : view === "tv" || radio ? 1.35 : undefined}
       tabs={tabs}

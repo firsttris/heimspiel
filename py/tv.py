@@ -3,7 +3,6 @@ import gzip
 import hashlib
 import http.client
 import io
-import json
 import os
 import re
 import ssl

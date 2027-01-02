@@ -4,7 +4,10 @@ import type { Case, Item, Page } from "./types";
 export type Ctx = CanvasRenderingContext2D;
 /** Große Cover sind schon verkleinert. */
 export type Picture = HTMLImageElement | ImageBitmap;
-export interface Colors { main: string; accent: string }
+export interface Colors {
+  main: string;
+  accent: string;
+}
 export const PLAIN: Colors = { main: "#2a2a30", accent: "#d8d2cc" };
 
 /** `size` gleicht aus, dass Schriften verschieden groß wirken; `caps` stehen nur in Großbuchstaben. */
@@ -22,15 +25,29 @@ const FONTS: Record<string, { file: string; size: number; caps?: boolean; weight
 };
 const NAMES = Object.keys(FONTS);
 const GENRES: Record<string, string> = {
-  Action: "Anton", Drama: "Playfair", Komödie: "Montserrat", Abenteuer: "Cinzel", Thriller: "Oswald", "Science Fiction": "Orbitron", Krimi: "Elite",
-  Horror: "Bebas", Animation: "Fredoka", Fantasy: "Cinzel", Liebesfilm: "Playfair", Mystery: "Elite", Kriegsfilm: "Bebas", Familie: "Fredoka",
-  Historie: "Cinzel", Western: "Elite", Musik: "Barlow", Dokumentarfilm: "Barlow",
+  Action: "Anton",
+  Drama: "Playfair",
+  Komödie: "Montserrat",
+  Abenteuer: "Cinzel",
+  Thriller: "Oswald",
+  "Science Fiction": "Orbitron",
+  Krimi: "Elite",
+  Horror: "Bebas",
+  Animation: "Fredoka",
+  Fantasy: "Cinzel",
+  Liebesfilm: "Playfair",
+  Mystery: "Elite",
+  Kriegsfilm: "Bebas",
+  Familie: "Fredoka",
+  Historie: "Cinzel",
+  Western: "Elite",
+  Musik: "Barlow",
+  Dokumentarfilm: "Barlow",
 };
 export const fontFor = (item: Item, n: number) => GENRES[item.genre ?? ""] ?? NAMES[n % NAMES.length];
 /** Eigene Namen, damit sie sich nicht mit Schriften von Steam überschneiden. */
 const face = (name: string) => `Regal${name}`;
-export const loadFonts = (view: Window & typeof globalThis, base: string) =>
-  Promise.all(NAMES.map(async (n) => view.document.fonts.add(await new view.FontFace(face(n), `url(${base}/${FONTS[n].file}.woff2)`).load())));
+export const loadFonts = (view: Window & typeof globalThis, base: string) => Promise.all(NAMES.map(async (n) => view.document.fonts.add(await new view.FontFace(face(n), `url(${base}/${FONTS[n].file}.woff2)`).load())));
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const luminance = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
@@ -58,7 +75,12 @@ export function colorsOf(scratch: Ctx, picture: CanvasImageSource): Colors {
   return { main: hex(main), accent: hex(found.reduce((a, b) => (apart(b) > apart(a) ? b : a)).color) };
 }
 
-export interface Look { item: Item; n: number; colors: Colors; picture?: Picture }
+export interface Look {
+  item: Item;
+  n: number;
+  colors: Colors;
+  picture?: Picture;
+}
 
 /** Womit der Rücken bedruckt ist. */
 type Ground = "white" | "black" | "color" | "cover";
@@ -273,7 +295,17 @@ export function spine(g: Ctx, look: Look, x: number, unit: number) {
   g.lineWidth = 1.5;
   g.strokeRect(x + edge, c.band * unit, w - 2 * edge, h - (c.band + c.foot) * unit);
   const f = g.createLinearGradient(x, 0, x + w, 0);
-  for (const [at, color] of [[0, "#000a"], [0.03, "#0004"], [0.055, "#ffffff30"], [0.08, "#0000"], [0.92, "#0000"], [0.945, "#ffffff18"], [0.97, "#0004"], [1, "#000b"]] as const) f.addColorStop(at, color);
+  for (const [at, color] of [
+    [0, "#000a"],
+    [0.03, "#0004"],
+    [0.055, "#ffffff30"],
+    [0.08, "#0000"],
+    [0.92, "#0000"],
+    [0.945, "#ffffff18"],
+    [0.97, "#0004"],
+    [1, "#000b"],
+  ] as const)
+    f.addColorStop(at, color);
   g.fillStyle = f;
   g.fillRect(x, 0, w, h);
 }

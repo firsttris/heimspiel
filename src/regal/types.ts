@@ -65,7 +65,12 @@ export interface Options {
   inside?: boolean;
 }
 /** Eine Folge im Heft; `part` ist der Anteil, wenn sie angefangen ist. */
-export interface Line { n: string; text: string; seen?: boolean; part?: number }
+export interface Line {
+  n: string;
+  text: string;
+  seen?: boolean;
+  part?: number;
+}
 /** Was im Heft einer aufgeklappten Hülle steht. */
 export interface Page {
   title: string;

@@ -1,6 +1,5 @@
 // Läuft in der Seite selbst: wechselt die Ansicht ohne Neuladen und merkt Videos für „Später ansehen“.
-for (const event of ["DOMContentLoaded", "yt-navigate-finish"])
-  addEventListener(event, () => (document.documentElement.dataset.heimspielWer = (window.ytcfg?.get("LOGGED_IN") && ytcfg.get("USER_ACCOUNT_NAME")) || ""));
+for (const event of ["DOMContentLoaded", "yt-navigate-finish"]) addEventListener(event, () => (document.documentElement.dataset.heimspielWer = (window.ytcfg?.get("LOGGED_IN") && ytcfg.get("USER_ACCOUNT_NAME")) || ""));
 
 let rescue;
 addEventListener("yt-navigate-start", () => clearTimeout(rescue));

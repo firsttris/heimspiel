@@ -4,11 +4,10 @@ import os
 import signal
 import subprocess
 import sys
-import threading
 import time
 import unittest
 
-from hilfe import PY, ROOT, Fall
+from hilfe import PY, Fall
 
 # Ein Emulator, der beim Beenden noch kurz seinen Spielstand schreibt. Beim zweiten Signal gibt er auf, wie RetroArch.
 EMULATOR = """

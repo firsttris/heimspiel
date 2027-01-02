@@ -4,8 +4,16 @@ var heimspielPlayer = (() => {
   const { make } = heimspielLeiste;
   const WATCH = /^\/(watch|shorts\/)/;
   const [TIME, BUTTONS, NEXT] = [0, 1, 2];
-  let osd, parts, row = BUTTONS, at = 0, next = [], until = 0, timer, subtitles = "";
-  let held = 0, lastSeek = 0;
+  let osd,
+    parts,
+    row = BUTTONS,
+    at = 0,
+    next = [],
+    until = 0,
+    timer,
+    subtitles = "";
+  let held = 0,
+    lastSeek = 0;
 
   const seen = (e) => !!e && e.getBoundingClientRect().width > 0;
   const shorts = () => location.pathname.startsWith("/shorts/");
@@ -73,19 +81,30 @@ var heimspielPlayer = (() => {
   /* ---------- Anzeige ---------- */
   function findNext() {
     const known = new Set([videoId()]);
-    return [...document.querySelectorAll('#secondary a[href*="/watch?v="]')].flatMap((link) => {
-      const id = new URL(link.href).searchParams.get("v");
-      const card = link.closest("yt-lockup-view-model, ytd-compact-video-renderer");
-      const title = card?.querySelector("h3, #video-title")?.textContent.trim();
-      if (!title || known.has(id)) return [];
-      known.add(id);
-      return [{ link, id, title }];
-    }).slice(0, 12);
+    return [...document.querySelectorAll('#secondary a[href*="/watch?v="]')]
+      .flatMap((link) => {
+        const id = new URL(link.href).searchParams.get("v");
+        const card = link.closest("yt-lockup-view-model, ytd-compact-video-renderer");
+        const title = card?.querySelector("h3, #video-title")?.textContent.trim();
+        if (!title || known.has(id)) return [];
+        known.add(id);
+        return [{ link, id, title }];
+      })
+      .slice(0, 12);
   }
   function build() {
     parts = Object.fromEntries(["title", "by", "fill", "marks", "track", "now", "all", "buttons", "next"].map((name) => [name, make("div", { className: `hp-${name}` })]));
     parts.track.append(parts.marks, parts.fill);
-    osd = make("div", { className: "heimspiel-player" }, parts.title, parts.by, make("div", { className: "hp-time" }, parts.now, parts.track, parts.all), parts.buttons, make("div", { className: "hp-head", textContent: "Als Nächstes" }), parts.next);
+    osd = make(
+      "div",
+      { className: "heimspiel-player" },
+      parts.title,
+      parts.by,
+      make("div", { className: "hp-time" }, parts.now, parts.track, parts.all),
+      parts.buttons,
+      make("div", { className: "hp-head", textContent: "Als Nächstes" }),
+      parts.next,
+    );
     document.documentElement.append(osd);
   }
   function drawMarks(start, end) {
@@ -94,15 +113,17 @@ var heimspielPlayer = (() => {
     const key = segs.map((s) => `${s.start}:${s.end}:${s.color}`).join("|");
     if (parts.marks.dataset.key === key) return;
     parts.marks.dataset.key = key;
-    parts.marks.replaceChildren(...segs.map((s) => {
-      const left = Math.max(0, Math.min(100, (100 * (s.start - start)) / span));
-      const width = Math.max(0.4, Math.min(100 - left, (100 * (s.end - s.start)) / span));
-      const bar = make("i");
-      bar.style.left = `${left}%`;
-      bar.style.width = `${width}%`;
-      bar.style.background = s.color;
-      return bar;
-    }));
+    parts.marks.replaceChildren(
+      ...segs.map((s) => {
+        const left = Math.max(0, Math.min(100, (100 * (s.start - start)) / span));
+        const width = Math.max(0.4, Math.min(100 - left, (100 * (s.end - s.start)) / span));
+        const bar = make("i");
+        bar.style.left = `${left}%`;
+        bar.style.width = `${width}%`;
+        bar.style.background = s.color;
+        return bar;
+      }),
+    );
   }
   function drawTime() {
     const { now, start, end, atLive } = state();
@@ -165,7 +186,7 @@ var heimspielPlayer = (() => {
     // ◀ hat auch die Fernbedienung; gleich nach einem Sprung heißt es „doch ansehen“.
     if ((what === "L1" || what === "links") && !open() && heimspielSponsorBlock.undo()) return;
     if (what === "X") return heimspielLeiste.remember(videoId());
-    if (what === "Y") return show(), dispatchEvent(new CustomEvent("heimspiel-untertitel", { detail: "weiter" }));
+    if (what === "Y") return (show(), dispatchEvent(new CustomEvent("heimspiel-untertitel", { detail: "weiter" })));
     if (what === "start") return open() ? hide() : show(BUTTONS);
     const side = { links: -1, rechts: 1, L2: -6, R2: 6, L1: -1, R1: 1 }[what];
     if (!open()) {
@@ -173,7 +194,7 @@ var heimspielPlayer = (() => {
       else if (what === "A") toggle();
       return show(side ? TIME : BUTTONS);
     }
-    if (what === "L2" || what === "R2" || (side && row === TIME)) return seekBy(side), show(TIME);
+    if (what === "L2" || what === "R2" || (side && row === TIME)) return (seekBy(side), show(TIME));
     if (side) at = Math.max(0, Math.min((row === NEXT ? next : actions()).length - 1, at + side));
     else if (what === "hoch" && row > TIME) return show(row - 1);
     else if (what === "runter" && row < (next.length ? NEXT : BUTTONS)) return show(row + 1);

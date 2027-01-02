@@ -122,17 +122,22 @@ function homeMenu(out: El, props: any): ReactNode {
   const small = SMALL.map((k) => byKey(items, k)).filter(Boolean);
   const first = FIRST.map((k) => byKey(items, k)).filter(Boolean);
   const rest = items.filter((i) => i.key !== null && i !== power && !small.includes(i) && !first.includes(i));
-  return cloneElement(out, { className: `${out.props.className} hsm hsm-home ${props.menuOpen ? "hsm-open" : ""}` }, (
+  return cloneElement(
+    out,
+    { className: `${out.props.className} hsm hsm-home ${props.menuOpen ? "hsm-open" : ""}` },
     <>
-      <div className="hsm-head">Heimspiel<Clock /></div>
+      <div className="hsm-head">
+        Heimspiel
+        <Clock />
+      </div>
       {rest.filter((i) => i.props.app || i.props.stream).map((i) => (i.props.app ? gameItem(i) : i))}
       {first}
       {rest.filter((i) => !(i.props.app || i.props.stream) && i.props.label)}
       {small.length > 0 && <div className="hsm-line" />}
       <div className="hsm-small">{small}</div>
       <div className="hsm-end">{power}</div>
-    </>
-  ));
+    </>,
+  );
 }
 
 /** Beim Öffnen steht die Auswahl immer auf „Weiterspielen“, auch wenn man zuletzt woanders war. */
@@ -158,7 +163,9 @@ const go = (path: string) => () => {
 };
 /** Hinter dem letzten Symbol geht es nicht weiter, sonst landete man rechts bei den Controllern. */
 const Icon = ({ last, onActivate, children }: { last?: boolean; onActivate: (e: any) => void; children: ReactNode }) => (
-  <Focusable {...(last ? { onMoveRight: () => true } : {})} focusClassName={FOCUSED} noFocusRing onActivate={onActivate}>{children}</Focusable>
+  <Focusable {...(last ? { onMoveRight: () => true } : {})} focusClassName={FOCUSED} noFocusRing onActivate={onActivate}>
+    {children}
+  </Focusable>
 );
 
 /** Die Spalte mit dem laufenden Spiel. */
@@ -175,29 +182,49 @@ function gameColumn(out: El, { app }: { app: App }): ReactNode {
   const more = watching ? [] : actions.filter((a) => a !== resume && a !== exit);
   const overview = getApp(app.appid) ?? app;
   const action = (el: El, extra: object = {}, big = false) => cloneElement(el, { className: `hsm-do ${big ? "hsm-big" : ""} ${el.props.active ? "hsm-active" : ""}`, ...extra });
-  return cloneElement(out, { className: `${out.props.className} hsm` }, (
+  return cloneElement(
+    out,
+    { className: `${out.props.className} hsm` },
     <>
-      {brand ? <div className={`hsm-art hsm-brand hsm-${brand}`} style={{ color: BRANDS[brand].color, background: `radial-gradient(${BRANDS[brand].color}26, transparent 65%)` }}>{BRANDS[brand].logo}</div>
-        : <div className={`hsm-art ${watching && started.page === "tv" ? "hsm-logo" : ""}`}><Art urls={[...heroUrls(overview), ...coverUrls(overview)]} /></div>}
+      {brand ? (
+        <div className={`hsm-art hsm-brand hsm-${brand}`} style={{ color: BRANDS[brand].color, background: `radial-gradient(${BRANDS[brand].color}26, transparent 65%)` }}>
+          {BRANDS[brand].logo}
+        </div>
+      ) : (
+        <div className={`hsm-art ${watching && started.page === "tv" ? "hsm-logo" : ""}`}>
+          <Art urls={[...heroUrls(overview), ...coverUrls(overview)]} />
+        </div>
+      )}
       {!brand && <div className="hsm-name">{nameOf(app)}</div>}
       {/* Alles in Steams Liste: Sie springt am Ende wieder nach oben, was darunter stünde, erreichte man nicht. */}
-      {cloneElement(box, {}, (
-        <><div className="hsm-list">
-          {action(resume, { preferredFocus: true, navRef: resumeRef, text: watching ? "Weiterschauen" : "Weiterspielen" }, true)}
-          {action(exit, watching ? { text: "Beenden" } : {}, true)}
-          {more.length > 0 && <div className="hsm-line" />}
-          {more.map((a) => (a.props.text ? action(a) : a))}
-        </div>
-        <Focusable className="hsm-row" flow-children="row">
-          <Icon onActivate={go("/library/home")}><FaHome /></Icon>
-          <Icon onActivate={go("/downloads")}><FaDownload /></Icon>
-          <Icon onActivate={go("/settings")}><FaCog /></Icon>
-          <Icon last onActivate={(e) => SteamUIStore.OpenPowerMenu(e.currentTarget ?? e.target)}><FaPowerOff /></Icon>
-        </Focusable>
-        </>
-      ))}
-    </>
-  ));
+      {cloneElement(
+        box,
+        {},
+        <>
+          <div className="hsm-list">
+            {action(resume, { preferredFocus: true, navRef: resumeRef, text: watching ? "Weiterschauen" : "Weiterspielen" }, true)}
+            {action(exit, watching ? { text: "Beenden" } : {}, true)}
+            {more.length > 0 && <div className="hsm-line" />}
+            {more.map((a) => (a.props.text ? action(a) : a))}
+          </div>
+          <Focusable className="hsm-row" flow-children="row">
+            <Icon onActivate={go("/library/home")}>
+              <FaHome />
+            </Icon>
+            <Icon onActivate={go("/downloads")}>
+              <FaDownload />
+            </Icon>
+            <Icon onActivate={go("/settings")}>
+              <FaCog />
+            </Icon>
+            <Icon last onActivate={(e) => SteamUIStore.OpenPowerMenu(e.currentTarget ?? e.target)}>
+              <FaPowerOff />
+            </Icon>
+          </Focusable>
+        </>,
+      )}
+    </>,
+  );
 }
 
 /** Rechts neben der Spalte stehen Controller, Notizen und Aufnahme, sobald man sie öffnet. */
@@ -213,12 +240,14 @@ function gameControls(out: El, props: any): ReactNode {
   if (column < 0) return out;
   const next = cloneElement(holder, {}, ...parts.map((p: any, i: number) => (i === column ? rewrap(p, gameColumn) : p)));
   const right = props.focusedColumn === RIGHT;
-  return cloneElement(out, { className: `${out.props.className} hsm-game ${right ? "hsm-right" : ""}` }, (
+  return cloneElement(
+    out,
+    { className: `${out.props.className} hsm-game ${right ? "hsm-right" : ""}` },
     <>
       <FocusOnOpen open={!!props.visible} />
       {cloneElement(row, {}, holder === inner ? next : cloneElement(inner, {}, next))}
-    </>
-  ));
+    </>,
+  );
 }
 
 function menu(out: El): ReactNode {
@@ -229,8 +258,26 @@ function menu(out: El): ReactNode {
   const game = parts.find((p) => p.props?.app);
   // Laufen mehrere, muss man wählen können: Dann steht Steams Liste da.
   const single = game && parts.length === 2 && (SteamUIStore.RunningApps?.length ?? 1) === 1;
-  const content = single ? rewrap(game, (o) => rewrap(o, gameControls)) : <>{rewrap(main, homeMenu)}{parts.filter((p) => p !== main)}</>;
-  return cloneElement(out, {}, cloneElement(holder, {}, <Fallback fallback={holder.props.children}><style>{css}</style>{content}</Fallback>));
+  const content = single ? (
+    rewrap(game, (o) => rewrap(o, gameControls))
+  ) : (
+    <>
+      {rewrap(main, homeMenu)}
+      {parts.filter((p) => p !== main)}
+    </>
+  );
+  return cloneElement(
+    out,
+    {},
+    cloneElement(
+      holder,
+      {},
+      <Fallback fallback={holder.props.children}>
+        <style>{css}</style>
+        {content}
+      </Fallback>,
+    ),
+  );
 }
 
 let restore: (() => void) | undefined;

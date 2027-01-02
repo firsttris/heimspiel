@@ -242,7 +242,14 @@ export function restOf(t: Title): string {
 
 export type Senders = "" | "ard" | "zdf" | "arte" | "pluto" | "redbull" | "servus" | "srf";
 const SENDERS: { id: Senders; label: string }[] = [
-  { id: "", label: "Alle Sender" }, { id: "ard", label: "Nur ARD" }, { id: "zdf", label: "Nur ZDF" }, { id: "arte", label: "Nur ARTE" }, { id: "pluto", label: "Nur Pluto TV" }, { id: "redbull", label: "Nur Red Bull TV" }, { id: "servus", label: "Nur ServusTV" }, { id: "srf", label: "Nur SRF" },
+  { id: "", label: "Alle Sender" },
+  { id: "ard", label: "Nur ARD" },
+  { id: "zdf", label: "Nur ZDF" },
+  { id: "arte", label: "Nur ARTE" },
+  { id: "pluto", label: "Nur Pluto TV" },
+  { id: "redbull", label: "Nur Red Bull TV" },
+  { id: "servus", label: "Nur ServusTV" },
+  { id: "srf", label: "Nur SRF" },
 ];
 /** Das SRF kommt aus dem Verzeichnis und trägt dessen Kennung. */
 const isFrom = (t: Title, id: Senders) => (id === "srf" ? t.sender === "SRF" : t.ref.startsWith(id));

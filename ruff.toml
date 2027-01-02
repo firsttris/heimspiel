@@ -1,0 +1,11 @@
+# Nur Lint, kein Umformatieren. main.py läuft in Decky (Python 3.11), py/ mit dem Python des Geräts
+target-version = "py312"
+per-file-target-version = { "main.py" = "py311" }
+
+[lint]
+select = ["E4", "E7", "E9", "F", "W", "B", "PLE"]
+ignore = [
+  "E731", # `name = lambda …` für Einzeiler ist hier Stil
+  "E741", # `l` als kurzer Name ebenso
+  "B905", # zip() über verschieden lange Listen ist dort gewollt
+]

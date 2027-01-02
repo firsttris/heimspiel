@@ -1,0 +1,6 @@
+{
+  "language": "de",
+  "fileSize": { "include": ["src/**/*.{ts,tsx}", "browser/**/*.js", "tools/**/*.{mjs,py}", "py/**/*.py", "main.py"] },
+  "cycles": { "modules": ["src/regal", "src"] },
+  "let": { "include": ["src/**/*.{ts,tsx}", "browser/**/*.js", "tools/**/*.mjs"] }
+}

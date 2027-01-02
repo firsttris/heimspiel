@@ -36,12 +36,15 @@ export function ConsolePage() {
   }, [id]);
 
   const onPick = useCallback((appid: number) => void (remembered(id).appid = appid), [id]);
-  const order = useCallback((next: RomSort) => {
-    const m = remembered(id);
-    m.sort = next;
-    m.appid = undefined;
-    setSort(next);
-  }, [id]);
+  const order = useCallback(
+    (next: RomSort) => {
+      const m = remembered(id);
+      m.sort = next;
+      m.appid = undefined;
+      setSort(next);
+    },
+    [id],
+  );
   const toggleSort = useCallback(() => order(remembered(id).sort === "name" ? "favorites" : "name"), [id]);
 
   const go = (dir: number) => {
@@ -91,7 +94,12 @@ function RomDetail({ rom }: { rom: Rom }) {
   useKonsolen();
   useEffect(() => {
     let alive = true;
-    romInfo(rom).then((x) => alive && (setInfo(x.info), setSeconds(x.seconds)), (e) => console.error("[heimspiel]", e)).finally(() => alive && setLoading(false));
+    romInfo(rom)
+      .then(
+        (x) => alive && (setInfo(x.info), setSeconds(x.seconds)),
+        (e) => console.error("[heimspiel]", e),
+      )
+      .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };

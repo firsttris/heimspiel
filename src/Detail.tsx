@@ -32,7 +32,10 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
 
   useEffect(() => {
     let alive = true;
-    loadLocal(app).then((x) => alive && setLocal(x), (e) => console.error("[heimspiel]", e));
+    loadLocal(app).then(
+      (x) => alive && setLocal(x),
+      (e) => console.error("[heimspiel]", e),
+    );
     const timer = window.setInterval(() => tick((n) => n + 1), REFRESH_MS);
     return () => {
       alive = false;
@@ -76,17 +79,32 @@ function Detail({ app, onSteamPage }: { app: App; onSteamPage: () => void }) {
       }
       panels={
         <>
-          {facts.length > 0 && <div className="hs-panel hs-facts">{facts.map(([k, v]) => <div key={k}><b>{v}</b><span>{k}</span></div>)}</div>}
+          {facts.length > 0 && (
+            <div className="hs-panel hs-facts">
+              {facts.map(([k, v]) => (
+                <div key={k}>
+                  <b>{v}</b>
+                  <span>{k}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {!!local?.total && (
-            <Focusable
-              className="hs-panel hs-ach"
-              focusClassName={FOCUSED}
-              noFocusRing
-              onActivate={() => Navigation.Navigate(`/library/app/${app.appid}/achievements/my/individual`)}
-            >
-              <div className="hs-achhead"><b>Erfolge</b><span>{local.achieved} von {local.total}</span></div>
-              <div className="hs-bar"><i style={{ width: `${(100 * local.achieved) / local.total}%` }} /></div>
-              <div className="hs-icons">{local.latest.map((x) => <img key={x.strID} src={x.strImage} title={x.strName} />)}</div>
+            <Focusable className="hs-panel hs-ach" focusClassName={FOCUSED} noFocusRing onActivate={() => Navigation.Navigate(`/library/app/${app.appid}/achievements/my/individual`)}>
+              <div className="hs-achhead">
+                <b>Erfolge</b>
+                <span>
+                  {local.achieved} von {local.total}
+                </span>
+              </div>
+              <div className="hs-bar">
+                <i style={{ width: `${(100 * local.achieved) / local.total}%` }} />
+              </div>
+              <div className="hs-icons">
+                {local.latest.map((x) => (
+                  <img key={x.strID} src={x.strImage} title={x.strName} />
+                ))}
+              </div>
             </Focusable>
           )}
         </>

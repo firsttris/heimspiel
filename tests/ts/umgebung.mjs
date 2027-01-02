@@ -12,7 +12,14 @@ export const Router = { MainRunningApp: undefined };
 export const Navigation = { Navigate() {}, NavigateBack() {} };
 
 globalThis.__heimspiel = {
-  "@decky/api": { callable: (name) => async (...args) => dienst[name]?.(...args), toaster: { toast: (x) => meldungen.push(x) }, fetchNoCors: async () => ({ ok: false, status: 503 }) },
+  "@decky/api": {
+    callable:
+      (name) =>
+      async (...args) =>
+        dienst[name]?.(...args),
+    toaster: { toast: (x) => meldungen.push(x) },
+    fetchNoCors: async () => ({ ok: false, status: 503 }),
+  },
   "@decky/ui": { Router, Navigation },
 };
 globalThis.window = globalThis;

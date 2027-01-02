@@ -23,7 +23,11 @@ export interface Case3d extends Item {
   x: number;
   base: T.Matrix4;
 }
-export interface Row { from: number; to: number; y: number }
+export interface Row {
+  from: number;
+  to: number;
+  y: number;
+}
 
 function stand(it: Case3d) {
   it.base = new T.Matrix4().makeTranslation(it.left, 0, it.depthOffset).multiply(new T.Matrix4().makeRotationZ(it.lean)).multiply(new T.Matrix4().makeRotationY(it.yaw));

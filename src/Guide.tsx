@@ -23,7 +23,11 @@ const seconds = () => Math.floor(Date.now() / 1000);
 /** Linker Rand, solange man nicht vorblättert: Die Uhrzeit steht nie ganz außen. */
 const begin = (now: number) => floor(now - 600);
 
-interface Cell { start: number; stop: number; show?: Programme }
+interface Cell {
+  start: number;
+  stop: number;
+  show?: Programme;
+}
 /** Lückenlos von `from` bis `to`: Sendungen und dazwischen, wovon niemand etwas weiß. */
 function cellsOf(shows: Programme[], from: number, to: number): Cell[] {
   const out: Cell[] = [];
@@ -69,7 +73,10 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
   const now = seconds();
   const span = window.innerWidth / window.innerHeight > 2 ? 8 * SLOT : 6 * SLOT;
 
-  const row = Math.max(0, channels.findIndex((c) => c.id === guidePlace.id));
+  const row = Math.max(
+    0,
+    channels.findIndex((c) => c.id === guidePlace.id),
+  );
   const channel: Channel | undefined = channels[row];
   // Ohne gewählte Zeit wandert die Auswahl mit der Uhr mit.
   const at = Math.max(now, guidePlace.at ?? now);
@@ -109,7 +116,10 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
   };
   // Tasten kommen schneller, als gezeichnet wird: Zeile und Zeit immer frisch aus `guidePlace`.
   const fresh = () => {
-    const i = Math.max(0, channels.findIndex((c) => c.id === guidePlace.id));
+    const i = Math.max(
+      0,
+      channels.findIndex((c) => c.id === guidePlace.id),
+    );
     const t = Math.max(seconds(), guidePlace.at ?? 0);
     return { i, t, cell: cellAt(channels[i], t) };
   };
@@ -182,7 +192,11 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
       <style>{CSS}</style>
       <div className="hs-back">
         {hero && <Glow key={`glow-${hero}`} url={hero} />}
-        {hero && <div className="hs-hero" key={hero}><Art urls={[hero]} /></div>}
+        {hero && (
+          <div className="hs-hero" key={hero}>
+            <Art urls={[hero]} />
+          </div>
+        )}
         <div className="hs-shade" />
       </div>
       <Focusable className="hs-content" flow-children="column" onButtonDown={buttonDown} actionDescriptionMap={{ [GamepadButton.SELECT]: "Bereich wechseln", [GamepadButton.TRIGGER_RIGHT]: groups.length ? "Buchstabe" : "Blättern" }}>
@@ -191,7 +205,11 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
         {groups.length > 0 && (
           <div className="hs-abc">
             <span className="hs-key">L2</span>
-            {groups.map((g, n) => <span key={g.id} className={n === groupAt(row) ? "hs-on" : ""}>{g.id}</span>)}
+            {groups.map((g, n) => (
+              <span key={g.id} className={n === groupAt(row) ? "hs-on" : ""}>
+                {g.id}
+              </span>
+            ))}
             <span className="hs-key">R2</span>
           </div>
         )}
@@ -199,14 +217,28 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
           <div className="hs-info">
             {(show?.genre || show?.rating) && (
               <div className="hs-epgtags">
-                {show.genre && <span style={{ color: GENRES[show.genre][1] }}><i />{GENRES[show.genre][0]}</span>}
-                {show.rating && <span className="hs-grade">★ {grade(show.rating)} <small>IMDb</small></span>}
+                {show.genre && (
+                  <span style={{ color: GENRES[show.genre][1] }}>
+                    <i />
+                    {GENRES[show.genre][0]}
+                  </span>
+                )}
+                {show.rating && (
+                  <span className="hs-grade">
+                    ★ {grade(show.rating)} <small>IMDb</small>
+                  </span>
+                )}
               </div>
             )}
             <div className="hs-title">{show?.title ?? channel.name}</div>
             <div className="hs-meta">
               {[channel.name, show?.year, show && `${running ? "" : `${day(show.start)}, `}${hhmm(show.start)} – ${hhmm(show.stop)}`].filter(Boolean).join("  ·  ")}
-              {running && <b>{"  ·  "}{remaining(show!.stop - now)}</b>}
+              {running && (
+                <b>
+                  {"  ·  "}
+                  {remaining(show!.stop - now)}
+                </b>
+              )}
             </div>
             <div className="hs-text">{show ? show.desc : "Für diesen Sender gibt es kein Programm."}</div>
           </div>
@@ -216,7 +248,13 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
             className="hs-epg"
             focusClassName={FOCUSED}
             noFocusRing
-            onActivate={() => void playChannel(channel, channels.map((c) => c.id), true)}
+            onActivate={() =>
+              void playChannel(
+                channel,
+                channels.map((c) => c.id),
+                true,
+              )
+            }
             onOKActionDescription={running || !show ? "Einschalten" : "Sender einschalten"}
             onSecondaryButton={() => void toggleChannelFavorite(channel.id, !channel.favorite)}
             onSecondaryActionDescription={channel.favorite ? "Kein Favorit" : "Favorit"}
@@ -231,53 +269,92 @@ export function Guide({ sub, sort, tabs, loading, onLayout, onButtonDown }: Prop
           >
             <div className="hs-epgtimes">
               <b>{day(from)}</b>
-              <div>{Array.from({ length: span / SLOT }, (_, i) => from + i * SLOT).filter((t) => Math.abs(t + 300 - now) > 660).map((t) => <span key={t} style={{ left: left(t) }}>{hhmm(t)}</span>)}</div>
+              <div>
+                {Array.from({ length: span / SLOT }, (_, i) => from + i * SLOT)
+                  .filter((t) => Math.abs(t + 300 - now) > 660)
+                  .map((t) => (
+                    <span key={t} style={{ left: left(t) }}>
+                      {hhmm(t)}
+                    </span>
+                  ))}
+              </div>
             </div>
             <div className="hs-epgrows">
-            {shown.map((c, i) => {
-              const n = top + i;
-              const big = n === row;
-              return (
-              <div key={c.id} className={`hs-epgrow ${big ? "hs-on" : ""} ${n < first || n >= first + ROWS ? "hs-out" : ""}`}
-                style={{ "--hs-tile": c.color, transform: `translateY(calc(${n - first} * var(--hs-epgrow) + ${n > row ? "var(--hs-epgmore)" : "0vh"}))` } as CSSProperties}>
-                <div className="hs-epgch" onClick={() => goRow(n)}>
-                  <i><Art urls={c.logo ? [c.logo] : []} fallback={c.name.slice(0, 3)} /></i>
-                  <span>{c.favorite && "★ "}{c.name}</span>
-                </div>
-                <div className="hs-epgline" ref={big ? grid : undefined}>
-                  {cellsOf(programmeOf(c.id), from, to).map((x) => {
-                    const on = big && x.start <= at && at < x.stop;
-                    const live = x.start <= now && now < x.stop;
-                    const p = x.show;
-                    let [a, b] = [part(x.start), part(x.stop)];
-                    if (on) ({ a, b } = pick!);
-                    else if (big && pick) [a, b] = x.start < at ? [a, Math.min(b, pick.a)] : [Math.max(a, pick.b), b];
-                    const width = b - a;
-                    if (width <= 0) return null;
-                    return (
-                      <div key={x.start} className={`hs-epgcell ${on ? "hs-on" : ""} ${x.show ? "" : "hs-none"} ${live ? "hs-now" : ""}`}
-                        style={{ left: `${100 * a}%`, width: `${100 * width}%`, "--hs-genre": p?.genre ? GENRES[p.genre][1] : "#ffffff40" } as CSSProperties}
-                        onClick={(e) => (e.stopPropagation(), goRow(n), goTime(Math.max(x.start, from)))}>
-                        <div>
-                          {big && rest === c.id && p?.icon && (on || width > 0.12) && <i className="hs-epgpic"><Art urls={[p.icon]} /></i>}
-                          {p && (on || width > 0.025) && (
-                            <p>
-                              <b>{p.title}</b>
-                              {big && (on || width > 0.07) && <small>{hhmm(p.start)}{p.rating && <em>{"  ·  "}★ {grade(p.rating)}</em>}{live && (on || width > 0.2) && `  ·  ${remaining(p.stop - now)}`}</small>}
-                            </p>
-                          )}
-                          {!big && p?.rating && width > 0.2 && <em>★ {grade(p.rating)}</em>}
-                          {big && live && p && <u style={{ width: `${(100 * (now - p.start)) / (p.stop - p.start)}%` }} />}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              );
-            })}
+              {shown.map((c, i) => {
+                const n = top + i;
+                const big = n === row;
+                return (
+                  <div
+                    key={c.id}
+                    className={`hs-epgrow ${big ? "hs-on" : ""} ${n < first || n >= first + ROWS ? "hs-out" : ""}`}
+                    style={{ "--hs-tile": c.color, transform: `translateY(calc(${n - first} * var(--hs-epgrow) + ${n > row ? "var(--hs-epgmore)" : "0vh"}))` } as CSSProperties}
+                  >
+                    <div className="hs-epgch" onClick={() => goRow(n)}>
+                      <i>
+                        <Art urls={c.logo ? [c.logo] : []} fallback={c.name.slice(0, 3)} />
+                      </i>
+                      <span>
+                        {c.favorite && "★ "}
+                        {c.name}
+                      </span>
+                    </div>
+                    <div className="hs-epgline" ref={big ? grid : undefined}>
+                      {cellsOf(programmeOf(c.id), from, to).map((x) => {
+                        const on = big && x.start <= at && at < x.stop;
+                        const live = x.start <= now && now < x.stop;
+                        const p = x.show;
+                        let [a, b] = [part(x.start), part(x.stop)];
+                        if (on) ({ a, b } = pick!);
+                        else if (big && pick) [a, b] = x.start < at ? [a, Math.min(b, pick.a)] : [Math.max(a, pick.b), b];
+                        const width = b - a;
+                        if (width <= 0) return null;
+                        return (
+                          <div
+                            key={x.start}
+                            className={`hs-epgcell ${on ? "hs-on" : ""} ${x.show ? "" : "hs-none"} ${live ? "hs-now" : ""}`}
+                            style={{ left: `${100 * a}%`, width: `${100 * width}%`, "--hs-genre": p?.genre ? GENRES[p.genre][1] : "#ffffff40" } as CSSProperties}
+                            onClick={(e) => (e.stopPropagation(), goRow(n), goTime(Math.max(x.start, from)))}
+                          >
+                            <div>
+                              {big && rest === c.id && p?.icon && (on || width > 0.12) && (
+                                <i className="hs-epgpic">
+                                  <Art urls={[p.icon]} />
+                                </i>
+                              )}
+                              {p && (on || width > 0.025) && (
+                                <p>
+                                  <b>{p.title}</b>
+                                  {big && (on || width > 0.07) && (
+                                    <small>
+                                      {hhmm(p.start)}
+                                      {p.rating && (
+                                        <em>
+                                          {"  ·  "}★ {grade(p.rating)}
+                                        </em>
+                                      )}
+                                      {live && (on || width > 0.2) && `  ·  ${remaining(p.stop - now)}`}
+                                    </small>
+                                  )}
+                                </p>
+                              )}
+                              {!big && p?.rating && width > 0.2 && <em>★ {grade(p.rating)}</em>}
+                              {big && live && p && <u style={{ width: `${(100 * (now - p.start)) / (p.stop - p.start)}%` }} />}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            {from <= now && <div className="hs-epgnow"><i style={{ left: left(now) }}><b>{hhmm(now)}</b></i></div>}
+            {from <= now && (
+              <div className="hs-epgnow">
+                <i style={{ left: left(now) }}>
+                  <b>{hhmm(now)}</b>
+                </i>
+              </div>
+            )}
           </Focusable>
         )}
       </Focusable>

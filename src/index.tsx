@@ -37,10 +37,12 @@ const KEY = "heimspiel-aus";
 type Patch = Parameters<typeof routerHook.addPatch>[1];
 
 /** Tauscht den Inhalt einer Steam-Seite aus; der alte bleibt als Rückfall erhalten. */
-const swap = (page: (original: ReactNode) => ReactNode): Patch => (props) => {
-  const original = props.children as ReactNode;
-  return { ...props, children: <Fallback fallback={original}>{page(original)}</Fallback>, component: undefined, render: undefined };
-};
+const swap =
+  (page: (original: ReactNode) => ReactNode): Patch =>
+  (props) => {
+    const original = props.children as ReactNode;
+    return { ...props, children: <Fallback fallback={original}>{page(original)}</Fallback>, component: undefined, render: undefined };
+  };
 const PATCHES: [string, Patch][] = [
   ["/library/home", swap(() => <Home />)],
   ["/search", swap(() => <SearchPage />)],
@@ -48,7 +50,18 @@ const PATCHES: [string, Patch][] = [
   ["/apprunning", (props) => ({ ...props, children: loadingScreen(props.children as ReactNode) })],
 ];
 const StremioFilmPage = () => <FilmPage stremio />;
-const ROUTES = [[STORE_ROUTE, StorePage], [CONSOLE_ROUTE, ConsolePage], [ROM_ROUTE, RomPage], [FILM_ROUTE, FilmPage], [STREMIO_ROUTE, StremioFilmPage], [REIHE_STREMIO_ROUTE, StremioReihePage], [TV_ROUTE, TvPage], [MEDIATHEK_ROUTE, MediathekPage], [REIHE_ROUTE, ReihePage], [SENDUNG_ROUTE, SendungPage]] as const;
+const ROUTES = [
+  [STORE_ROUTE, StorePage],
+  [CONSOLE_ROUTE, ConsolePage],
+  [ROM_ROUTE, RomPage],
+  [FILM_ROUTE, FilmPage],
+  [STREMIO_ROUTE, StremioFilmPage],
+  [REIHE_STREMIO_ROUTE, StremioReihePage],
+  [TV_ROUTE, TvPage],
+  [MEDIATHEK_ROUTE, MediathekPage],
+  [REIHE_ROUTE, ReihePage],
+  [SENDUNG_ROUTE, SendungPage],
+] as const;
 let active = false;
 let unwatch: (() => void) | undefined;
 
@@ -71,7 +84,7 @@ function setActive(on: boolean) {
 
 /** Beim Neuladen des Plugins, etwa nach dem nächtlichen Update, bleibt die Seite der alten Fassung stehen, und die arbeitet nicht mehr. Also einmal weg und wieder hin. */
 function reopen() {
-  const main = (Router.WindowStore?.GamepadUIMainWindowInstance as any);
+  const main = Router.WindowStore?.GamepadUIMainWindowInstance as any;
   const history = main?.m_history;
   if (!history || !main.BrowserWindow?.document.querySelector(".hs-root")) return;
   const { pathname, search, state } = history.location;
@@ -87,14 +100,29 @@ function Namarr() {
   const [state, setState] = useState("");
   const [music, setMusic] = useState(musicOn);
   useEffect(() => {
-    setupFilms(null, null).then((s) => (setUrl(s.url), setState(s.token ? "Schlüssel ist gespeichert" : "")), (e) => console.error("[heimspiel]", e));
+    setupFilms(null, null).then(
+      (s) => (setUrl(s.url), setState(s.token ? "Schlüssel ist gespeichert" : "")),
+      (e) => console.error("[heimspiel]", e),
+    );
   }, []);
-  const save = () => setupFilms(url, token).then((s) => (setUrl(s.url), setToken(""), setState(s.url ? "Gespeichert" : "Ausgeschaltet")), (e) => setState(String(e)));
+  const save = () =>
+    setupFilms(url, token).then(
+      (s) => (setUrl(s.url), setToken(""), setState(s.url ? "Gespeichert" : "Ausgeschaltet")),
+      (e) => setState(String(e)),
+    );
   return (
     <PanelSection title="Filme & Serien (Namarr)">
-      <PanelSectionRow><TextField label="Adresse" value={url} onChange={(e) => setUrl(e.target.value)} /></PanelSectionRow>
-      <PanelSectionRow><TextField label="API-Schlüssel" bIsPassword value={token} description={state} onChange={(e) => setToken(e.target.value)} /></PanelSectionRow>
-      <PanelSectionRow><ButtonItem layout="below" onClick={() => void save()}>Speichern</ButtonItem></PanelSectionRow>
+      <PanelSectionRow>
+        <TextField label="Adresse" value={url} onChange={(e) => setUrl(e.target.value)} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <TextField label="API-Schlüssel" bIsPassword value={token} description={state} onChange={(e) => setToken(e.target.value)} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={() => void save()}>
+          Speichern
+        </ButtonItem>
+      </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField label="Titelmusik" description="Leise, auf der Seite eines Films oder einer Serie" checked={music} onChange={(v) => (setMusicOn(v), setMusic(v))} />
       </PanelSectionRow>
@@ -117,10 +145,16 @@ function LiveTv() {
   const toggle = (id: string, on: boolean) => {
     if (!cfg) return;
     const next = on ? [...new Set([...cfg.packs, id])] : cfg.packs.filter((p) => p !== id);
-    setupTv(next, null, null).then((c) => (setCfg(c), setState("Wird neu geladen …")), (e) => setState(String(e)));
+    setupTv(next, null, null).then(
+      (c) => (setCfg(c), setState("Wird neu geladen …")),
+      (e) => setState(String(e)),
+    );
   };
   const saveUrls = () =>
-    setupTv(null, customUrl, customEpg).then((c) => (setCfg(c), setState("Gespeichert")), (e) => setState(String(e)));
+    setupTv(null, customUrl, customEpg).then(
+      (c) => (setCfg(c), setState("Gespeichert")),
+      (e) => setState(String(e)),
+    );
   const refresh = () => {
     setState("Listen & EPG werden aktualisiert …");
     void loadTv(true, true).then(() => setState("Aktualisiert"));
@@ -132,10 +166,22 @@ function LiveTv() {
           <ToggleField label={p.label} checked={cfg.packs.includes(p.id)} onChange={(v) => toggle(p.id, v)} />
         </PanelSectionRow>
       ))}
-      <PanelSectionRow><TextField label="Eigene M3U-URL" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} /></PanelSectionRow>
-      <PanelSectionRow><TextField label="Eigene EPG-URL (XMLTV)" value={customEpg} description={state} onChange={(e) => setCustomEpg(e.target.value)} /></PanelSectionRow>
-      <PanelSectionRow><ButtonItem layout="below" onClick={() => void saveUrls()}>Adressen speichern</ButtonItem></PanelSectionRow>
-      <PanelSectionRow><ButtonItem layout="below" onClick={refresh}>Listen & EPG neu laden</ButtonItem></PanelSectionRow>
+      <PanelSectionRow>
+        <TextField label="Eigene M3U-URL" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <TextField label="Eigene EPG-URL (XMLTV)" value={customEpg} description={state} onChange={(e) => setCustomEpg(e.target.value)} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={() => void saveUrls()}>
+          Adressen speichern
+        </ButtonItem>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={refresh}>
+          Listen & EPG neu laden
+        </ButtonItem>
+      </PanelSectionRow>
     </PanelSection>
   );
 }
@@ -156,28 +202,61 @@ function StremioSettings() {
   const login = () => {
     setBusy(true);
     setupStremio(email, password)
-      .then((s) => (setConnected(s.set), setEmail(s.email), setPassword(""), setState(`Angemeldet · ${s.addons} Addons`)), (e) => setState(e instanceof Error ? e.message : String(e)))
+      .then(
+        (s) => (setConnected(s.set), setEmail(s.email), setPassword(""), setState(`Angemeldet · ${s.addons} Addons`)),
+        (e) => setState(e instanceof Error ? e.message : String(e)),
+      )
       .finally(() => setBusy(false));
   };
   const refresh = () => {
     setBusy(true);
     setupStremio(null, null, false, true)
-      .then((s) => setState(`Aktualisiert · ${s.addons} Addons`), (e) => setState(e instanceof Error ? e.message : String(e)))
+      .then(
+        (s) => setState(`Aktualisiert · ${s.addons} Addons`),
+        (e) => setState(e instanceof Error ? e.message : String(e)),
+      )
       .finally(() => setBusy(false));
   };
   const logout = () => {
     setBusy(true);
     setupStremio(null, null, true)
-      .then(() => (setConnected(false), setPassword(""), setState("Abgemeldet")), (e) => setState(e instanceof Error ? e.message : String(e)))
+      .then(
+        () => (setConnected(false), setPassword(""), setState("Abgemeldet")),
+        (e) => setState(e instanceof Error ? e.message : String(e)),
+      )
       .finally(() => setBusy(false));
   };
   return (
     <PanelSection title="Stremio (Real-Debrid)">
-      <PanelSectionRow><TextField label="E-Mail" value={email} disabled={connected || busy} onChange={(e) => setEmail(e.target.value)} /></PanelSectionRow>
-      {!connected && <PanelSectionRow><TextField label="Passwort" bIsPassword value={password} disabled={busy} description={state} onChange={(e) => setPassword(e.target.value)} /></PanelSectionRow>}
-      {!connected && <PanelSectionRow><ButtonItem layout="below" disabled={busy} onClick={() => void login()}>Anmelden</ButtonItem></PanelSectionRow>}
-      {connected && <PanelSectionRow><ButtonItem layout="below" disabled={busy} description={state} onClick={() => void refresh()}>Addons neu laden</ButtonItem></PanelSectionRow>}
-      {connected && <PanelSectionRow><ButtonItem layout="below" disabled={busy} onClick={() => void logout()}>Abmelden</ButtonItem></PanelSectionRow>}
+      <PanelSectionRow>
+        <TextField label="E-Mail" value={email} disabled={connected || busy} onChange={(e) => setEmail(e.target.value)} />
+      </PanelSectionRow>
+      {!connected && (
+        <PanelSectionRow>
+          <TextField label="Passwort" bIsPassword value={password} disabled={busy} description={state} onChange={(e) => setPassword(e.target.value)} />
+        </PanelSectionRow>
+      )}
+      {!connected && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy} onClick={() => void login()}>
+            Anmelden
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
+      {connected && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy} description={state} onClick={() => void refresh()}>
+            Addons neu laden
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
+      {connected && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" disabled={busy} onClick={() => void logout()}>
+            Abmelden
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
     </PanelSection>
   );
 }
@@ -221,7 +300,15 @@ export default definePlugin(() => {
   return {
     name: "Heimspiel",
     titleView: <div className={staticClasses.Title}>Heimspiel</div>,
-    content: <><Panel /><Namarr /><LiveTv /><StremioSettings /><Pflege /></>,
+    content: (
+      <>
+        <Panel />
+        <Namarr />
+        <LiveTv />
+        <StremioSettings />
+        <Pflege />
+      </>
+    ),
     icon: <FaHome />,
     onDismount() {
       stopLaufzeit();

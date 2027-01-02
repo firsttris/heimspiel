@@ -7,8 +7,12 @@ declare const FocusNavController: any;
 declare const SteamClient: any;
 
 const KEYS: Record<string, GamepadButton> = {
-  hoch: GamepadButton.DIR_UP, runter: GamepadButton.DIR_DOWN, links: GamepadButton.DIR_LEFT, rechts: GamepadButton.DIR_RIGHT,
-  ok: GamepadButton.OK, "zurück": GamepadButton.CANCEL,
+  hoch: GamepadButton.DIR_UP,
+  runter: GamepadButton.DIR_DOWN,
+  links: GamepadButton.DIR_LEFT,
+  rechts: GamepadButton.DIR_RIGHT,
+  ok: GamepadButton.OK,
+  zurück: GamepadButton.CANCEL,
 };
 const MORE = [GamepadButton.SECONDARY, GamepadButton.OPTIONS, GamepadButton.START, GamepadButton.SELECT];
 const GAMEPAD = 1;
@@ -47,8 +51,18 @@ function shoulders(doc: Document | undefined): { button: GamepadButton; label: s
   const beside = signs.find((e) => e.textContent === "R1")?.parentElement;
   const what = /Staffel/.test(beside?.textContent ?? "") ? "Staffel" : "Reihe";
   return [
-    ...(beside ? [{ button: GamepadButton.BUMPER_RIGHT, label: `Nächste ${what}` }, { button: GamepadButton.BUMPER_LEFT, label: `Vorige ${what}` }] : []),
-    ...(signs.some((e) => e.textContent === "R2") ? [{ button: GamepadButton.TRIGGER_RIGHT, label: "Nächster Buchstabe" }, { button: GamepadButton.TRIGGER_LEFT, label: "Voriger Buchstabe" }] : []),
+    ...(beside
+      ? [
+          { button: GamepadButton.BUMPER_RIGHT, label: `Nächste ${what}` },
+          { button: GamepadButton.BUMPER_LEFT, label: `Vorige ${what}` },
+        ]
+      : []),
+    ...(signs.some((e) => e.textContent === "R2")
+      ? [
+          { button: GamepadButton.TRIGGER_RIGHT, label: "Nächster Buchstabe" },
+          { button: GamepadButton.TRIGGER_LEFT, label: "Voriger Buchstabe" },
+        ]
+      : []),
   ];
 }
 
@@ -63,8 +77,14 @@ function more() {
   const later = (run: () => void) => () => window.setTimeout(run, 200);
   showContextMenu(
     <Menu label="Mehr">
-      {extra.map(({ button, label }) => <MenuItem key={button} onClick={later(() => press(button))}>{label}</MenuItem>)}
-      <MenuItem key="menue" onClick={later(() => mainWindow()?.MenuStore?.OpenMainMenu?.())}>Steam-Menü</MenuItem>
+      {extra.map(({ button, label }) => (
+        <MenuItem key={button} onClick={later(() => press(button))}>
+          {label}
+        </MenuItem>
+      ))}
+      <MenuItem key="menue" onClick={later(() => mainWindow()?.MenuStore?.OpenMainMenu?.())}>
+        Steam-Menü
+      </MenuItem>
     </Menu>,
     parent,
   );
@@ -84,13 +104,15 @@ function draw() {
   const key = JSON.stringify(items);
   if (!bar || bar.dataset.key === key) return;
   bar.dataset.key = key;
-  bar.replaceChildren(...items.map(([sign, label]) => {
-    const span = bar!.ownerDocument.createElement("span");
-    const i = bar!.ownerDocument.createElement("i");
-    i.innerHTML = sign;
-    span.append(i, label);
-    return span;
-  }));
+  bar.replaceChildren(
+    ...items.map(([sign, label]) => {
+      const span = bar!.ownerDocument.createElement("span");
+      const i = bar!.ownerDocument.createElement("i");
+      i.innerHTML = sign;
+      span.append(i, label);
+      return span;
+    }),
+  );
 }
 
 function show() {
@@ -125,10 +147,7 @@ function hide() {
 }
 
 /** Ob Steams Bildschirmschoner läuft. Weg schickt ihn py/cec.py mit jeder Taste. */
-const asleep = (): boolean =>
-  (FocusNavController.m_rgAllContexts ?? [])
-    .flatMap((c: any) => c.m_rgGamepadNavigationTrees ?? [])
-    .some((t: any) => /^Screensaver/.test(t.m_ID ?? "") && t.m_Root?.Element?.isConnected);
+const asleep = (): boolean => (FocusNavController.m_rgAllContexts ?? []).flatMap((c: any) => c.m_rgGamepadNavigationTrees ?? []).some((t: any) => /^Screensaver/.test(t.m_ID ?? "") && t.m_Root?.Element?.isConnected);
 
 function pressed(key: string, again: boolean) {
   // Die Taste, die ihn beendet, tut sonst nichts, wie beim Controller.

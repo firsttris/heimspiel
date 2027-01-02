@@ -40,7 +40,10 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
   const dark = new T.MeshStandardMaterial({ map: fibers, roughness: 1, color: "#6a6a6a" });
   /** `out`: Seite des Würfels, die außen liegt (rechts, links, oben, unten, vorn, hinten). */
   const panel = (to: T.Object3D, size: [number, number, number], at: [number, number, number], out: number, lining = dark) => {
-    const o = new T.Mesh(cube, Array.from({ length: 6 }, (_, i) => (i === out ? body : lining)));
+    const o = new T.Mesh(
+      cube,
+      Array.from({ length: 6 }, (_, i) => (i === out ? body : lining)),
+    );
     o.scale.set(...size);
     o.position.set(...at);
     o.renderOrder = 6;
@@ -123,14 +126,17 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
   let [open, starting] = [0, 0];
   if (cartridge) {
     group.add(cartridge.group);
-    void cartridge.ready.then(([a, b]) => {
-      // Nur so groß, dass es neben die Schachtel passt.
-      const k = Math.min(1, (beside - 0.02) / a, (tall * 0.6) / b);
-      cartridge.group.scale.setScalar(k);
-      size = [a * k, b * k];
-      media = { object: cartridge.group, wide: a, high: b, scale: k };
-      place();
-    }, () => undefined);
+    void cartridge.ready.then(
+      ([a, b]) => {
+        // Nur so groß, dass es neben die Schachtel passt.
+        const k = Math.min(1, (beside - 0.02) / a, (tall * 0.6) / b);
+        cartridge.group.scale.setScalar(k);
+        size = [a * k, b * k];
+        media = { object: cartridge.group, wide: a, high: b, scale: k };
+        place();
+      },
+      () => undefined,
+    );
   }
 
   /** Hohe Schachteln sinken weiter, damit oben nichts aus dem Bild läuft. */
@@ -173,7 +179,11 @@ export function unpack(kit: Kit, item: Item, tall: number, [cover, spine]: T.Mat
   place();
 
   return {
-    group, across: unpacked(item.case), pace: [2, 1.5], media: () => media, write,
+    group,
+    across: unpacked(item.case),
+    pace: [2, 1.5],
+    media: () => media,
+    write,
     set(k) {
       open = k;
       place();

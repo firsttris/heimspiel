@@ -71,7 +71,10 @@ export function ReihePage() {
       tabs={
         <div className="hs-subs">
           <span className="hs-key">L1</span>
-          <b className="hs-place">{favorite ? "★  " : ""}{show.topic}</b>
+          <b className="hs-place">
+            {favorite ? "★  " : ""}
+            {show.topic}
+          </b>
           <span className="hs-key">R1</span>
           <span className="hs-hint">{apps ? `${show.sender}  ·  ${count === 1 ? "1 Sendung" : `${count} Sendungen`}  ·  ${sort === "name" ? "Von A bis Z" : "Neueste zuerst"}` : ""}</span>
         </div>

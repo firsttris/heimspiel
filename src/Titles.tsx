@@ -3,9 +3,7 @@ import { ReactNode, useEffect, useLayoutEffect, useReducer, useRef, useState } f
 
 import { bar, onUp, upward, useContent } from "./Bar";
 import { Art, FOCUSED } from "./common";
-import {
-  Title, TitleRow, aboutOf, curfew, dayOf, isMarked, isNew, kindWord, leaving, lengthOf, loadAbout, markable, namedPoster, numberOf, openTitle, restOf, setSeen, standOf, toggleMark, useRubriken, withAds,
-} from "./rubriken";
+import { Title, TitleRow, aboutOf, curfew, dayOf, isMarked, isNew, kindWord, leaving, lengthOf, loadAbout, markable, namedPoster, numberOf, openTitle, restOf, setSeen, standOf, toggleMark, useRubriken, withAds } from "./rubriken";
 import { picture } from "./mediathek";
 import { CSS } from "./styles";
 
@@ -22,8 +20,7 @@ export const forget = (area: string) => void delete places[area];
 
 const clamp = (n: number, max: number) => Math.max(0, Math.min(max, n));
 /** Poster nur, wo fast alle eines haben; Folgen und Nachrichten leben vom Standbild. */
-const shapeOf = (r: TitleRow): keyof typeof SHAPES =>
-  r.id !== "weiter" && r.id !== "neu" && r.titles.filter((t) => t.poster && !t.episode).length >= 0.6 * r.titles.length ? "poster" : "wide";
+const shapeOf = (r: TitleRow): keyof typeof SHAPES => (r.id !== "weiter" && r.id !== "neu" && r.titles.filter((t) => t.poster && !t.episode).length >= 0.6 * r.titles.length ? "poster" : "wide");
 
 /** Ein großes Bild, das weich ins nächste übergeht. */
 export function Backdrop({ url }: { url: string }) {
@@ -31,7 +28,11 @@ export function Backdrop({ url }: { url: string }) {
   useEffect(() => setShown((old) => (old[old.length - 1] === url ? old : [...(url ? old.slice(-1) : []), url])), [url]);
   return (
     <div className="hs-back">
-      {shown.map((u) => <div className="hs-backdrop" key={u}>{u && <Art urls={[u]} fallback={<div className="hs-nopic" />} />}</div>)}
+      {shown.map((u) => (
+        <div className="hs-backdrop" key={u}>
+          {u && <Art urls={[u]} fallback={<div className="hs-nopic" />} />}
+        </div>
+      ))}
       <div className="hs-stshade" />
     </div>
   );
@@ -42,13 +43,24 @@ export function Stage({ title: t, kicker, word = "Serie", children }: { title: T
   const about = aboutOf(t);
   const hot = about?.blocked ? curfew(t) || "gerade gesperrt" : curfew(t) || leaving(t);
   const above = kicker ?? (t.showTitle && !t.title.includes(t.showTitle) ? t.showTitle : "");
-  const facts = [t.line || (t.kind !== "series" ? "" : (t.seasons ?? 0) > 1 ? "Serie" : word), numberOf(t), t.seasons && t.seasons > 1 ? `${t.seasons} Staffeln` : "", lengthOf(t), t.fsk ? `ab ${t.fsk}` : "", isNew(t) ? dayOf(t) : "", t.sender, withAds(t) ? "mit Werbung" : ""];
+  const facts = [
+    t.line || (t.kind !== "series" ? "" : (t.seasons ?? 0) > 1 ? "Serie" : word),
+    numberOf(t),
+    t.seasons && t.seasons > 1 ? `${t.seasons} Staffeln` : "",
+    lengthOf(t),
+    t.fsk ? `ab ${t.fsk}` : "",
+    isNew(t) ? dayOf(t) : "",
+    t.sender,
+    withAds(t) ? "mit Werbung" : "",
+  ];
   return (
     <div className="hs-sttext">
       {above && <div className="hs-stkick">{above}</div>}
       <div className={`hs-title ${t.title.length > 42 ? "hs-long" : ""}`}>{t.title}</div>
       <div className="hs-stmeta">
-        {facts.filter(Boolean).map((f, i) => <span key={i}>{f}</span>)}
+        {facts.filter(Boolean).map((f, i) => (
+          <span key={i}>{f}</span>
+        ))}
         {hot && <b>{hot}</b>}
       </div>
       <div className="hs-text">{t.text || about?.text || ""}</div>
@@ -76,7 +88,11 @@ function Card({ title: t, poster, chosen, numbered }: { title: Title; poster: bo
         {bare && images.length > 0 && <div className="hs-tname">{name}</div>}
         {isMarked(t.ref) && <div className="hs-tstar">★</div>}
         {!poster && !stand && isNew(t) && <div className="hs-tnew">NEU</div>}
-        {progress !== undefined && <div className="hs-bar hs-stand"><i style={{ width: `${100 * progress}%` }} /></div>}
+        {progress !== undefined && (
+          <div className="hs-bar hs-stand">
+            <i style={{ width: `${100 * progress}%` }} />
+          </div>
+        )}
       </div>
       {!poster && <b>{name}</b>}
       <small className={hot ? "hs-hot" : ""}>{poster ? hot : hot || note.filter(Boolean).join("  ·  ")}</small>
@@ -119,7 +135,11 @@ export function Titles({ area, rows, from, tabs, onButtonDown, hints, onSearch, 
   }, []);
 
   // Tasten kommen schneller, als gezeichnet wird: immer frisch aus `place`.
-  const rowAt = () => Math.max(0, rows.findIndex((r) => r.id === place.row));
+  const rowAt = () =>
+    Math.max(
+      0,
+      rows.findIndex((r) => r.id === place.row),
+    );
   const colAt = (r: TitleRow) => clamp(place.cols[r.id] ?? 0, r.titles.length - 1);
   const fitsOf = (r: TitleRow) => Math.max(1, Math.floor((ratio * (100 - 2 * PAD_VW) + GAP) / SHAPES[shapeOf(r)].step));
   const at = rowAt();
@@ -231,11 +251,15 @@ export function Titles({ area, rows, from, tabs, onButtonDown, hints, onSearch, 
                   <h3>{r.title}</h3>
                   <div className="hs-ttrack" style={{ transform: `translateX(-${shift * step}vh)` }}>
                     {Math.abs(i - at) <= 1 &&
-                      r.titles.map((t, n) => n >= shift - 2 && n <= shift + fits + 3 && (
-                        <div key={t.id} className="hs-tslot" style={{ left: `${n * step}vh` }} onClick={(e) => (e.stopPropagation(), goCol(r, n), activate())}>
-                          <Card title={t} poster={shapeOf(r) === "poster"} chosen={i === at && n === col} />
-                        </div>
-                      ))}
+                      r.titles.map(
+                        (t, n) =>
+                          n >= shift - 2 &&
+                          n <= shift + fits + 3 && (
+                            <div key={t.id} className="hs-tslot" style={{ left: `${n * step}vh` }} onClick={(e) => (e.stopPropagation(), goCol(r, n), activate())}>
+                              <Card title={t} poster={shapeOf(r) === "poster"} chosen={i === at && n === col} />
+                            </div>
+                          ),
+                      )}
                   </div>
                 </div>
               );
@@ -254,10 +278,15 @@ export function Episodes({ titles, at, ratio }: { titles: Title[]; at: number; r
   const shift = clamp(at - 1, Math.max(0, titles.length - fits));
   return (
     <div className="hs-ttrack" style={{ transform: `translateX(-${shift * step}vh)` }}>
-      {titles.map((t, n) => n >= shift - 2 && n <= shift + fits + 3 && (
-        <div key={t.id} className="hs-tslot" style={{ left: `${n * step}vh` }}><Card title={t} poster={false} chosen={n === at} numbered /></div>
-      ))}
+      {titles.map(
+        (t, n) =>
+          n >= shift - 2 &&
+          n <= shift + fits + 3 && (
+            <div key={t.id} className="hs-tslot" style={{ left: `${n * step}vh` }}>
+              <Card title={t} poster={false} chosen={n === at} numbered />
+            </div>
+          ),
+      )}
     </div>
   );
 }
-

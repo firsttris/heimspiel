@@ -440,14 +440,32 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     return t;
   };
   const [wood, relief, gloss, marks, plaster, bumps, index, packed] = await Promise.all([
-    image("holz.webp"), image("holz-relief.webp"), image("holz-glanz.webp"), image("folie.webp"), image("putz.webp"), image("putz-relief.webp"),
+    image("holz.webp"),
+    image("holz-relief.webp"),
+    image("holz-glanz.webp"),
+    image("folie.webp"),
+    image("putz.webp"),
+    image("putz-relief.webp"),
     view.fetch(`${base}/licht.json`).then((r) => r.json() as Promise<Record<string, [number, number, number]>>),
     view.fetch(`${base}/licht.bin`).then((r) => r.arrayBuffer()),
   ]);
   const uniforms: Uniforms = {
-    focus: { value: 0 }, dim: { value: 0 }, seek: { value: 0 }, rowsN: { value: 0 }, HW: { value: 6 }, hall: { value: 0 }, cut: { value: 0 }, glow: { value: 1 }, beam: { value: new T.Vector4(0, 1, 0, 0) }, ends: { value: null },
-    hd: { value: tiled(wood, true) }, hn: { value: tiled(relief) }, hr: { value: tiled(gloss) }, fo: { value: tiled(marks) },
-    pd: { value: tiled(plaster, true) }, pn: { value: tiled(bumps) },
+    focus: { value: 0 },
+    dim: { value: 0 },
+    seek: { value: 0 },
+    rowsN: { value: 0 },
+    HW: { value: 6 },
+    hall: { value: 0 },
+    cut: { value: 0 },
+    glow: { value: 1 },
+    beam: { value: new T.Vector4(0, 1, 0, 0) },
+    ends: { value: null },
+    hd: { value: tiled(wood, true) },
+    hn: { value: tiled(relief) },
+    hr: { value: tiled(gloss) },
+    fo: { value: tiled(marks) },
+    pd: { value: tiled(plaster, true) },
+    pn: { value: tiled(bumps) },
   };
   const half = new Uint16Array(packed);
   const one = T.DataUtils.toHalfFloat(1);
@@ -483,8 +501,11 @@ export async function loadLight(view: Window & typeof globalThis, renderer: T.We
     room: keep(material(ROOM_SHADER)),
     body: keep(material(BODY_SHADER, {}, { defines: { ROUND } })),
     spine: (map, ground, mirror) =>
-      material(SPINE_SHADER, { map: { value: map }, old: { value: map }, blend: { value: 1 }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },
-        mirror ? { side: T.DoubleSide, depthTest: false, depthWrite: false, blending: T.AdditiveBlending, defines: { ROUND } } : { alphaToCoverage: true, defines: { ROUND } }),
+      material(
+        SPINE_SHADER,
+        { map: { value: map }, old: { value: map }, blend: { value: 1 }, ground: { value: ground }, mirror: { value: mirror ? 1 : 0 } },
+        mirror ? { side: T.DoubleSide, depthTest: false, depthWrite: false, blending: T.AdditiveBlending, defines: { ROUND } } : { alphaToCoverage: true, defines: { ROUND } },
+      ),
     cover: (map) => material(COVER_SHADER, { map: { value: map }, proud: { value: 0 } }),
     film: tiled(canvas),
     studio: env.texture,

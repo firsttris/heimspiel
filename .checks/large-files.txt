@@ -1,0 +1,23 @@
+# Files with more than 400 lines from before the check (checks file-size, firsttris/workflows).
+# They may grow; split them in a pull request of their own. `checks file-size --clean` removes the
+# ones that are gone or small again.
+main.py
+py/film.py
+py/konsolen.py
+py/pflege.py
+py/quellen.py
+py/rubriken.py
+py/sender.py
+py/stremio.py
+py/tv.py
+src/filme.ts
+src/konsolen.ts
+src/Laden.tsx
+src/Regal.tsx
+src/regal/index.ts
+src/regal/light.ts
+src/regal/print.ts
+src/regal/vitrine.ts
+src/steam.ts
+src/stremio.ts
+src/styles.ts

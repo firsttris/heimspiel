@@ -40,7 +40,10 @@ export function useInfo(w: Wanted | undefined): { info?: Info; loading: boolean 
     setLoading(!!w);
     if (w)
       loadInfo(w)
-        .then((x) => alive && setInfo(x), (e) => console.error("[heimspiel]", e))
+        .then(
+          (x) => alive && setInfo(x),
+          (e) => console.error("[heimspiel]", e),
+        )
         .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
@@ -74,25 +77,53 @@ const Panel = ({ className, children }: { className?: string; children: ReactNod
 const Requirements = ({ title, list }: { title: string; list: Requirement[] }) => (
   <Panel>
     <h3>{title}</h3>
-    <dl>{list.map((r, i) => <div key={i} className={r.name ? "" : "hs-whole"}>{r.name && <dt>{r.name}</dt>}<dd>{r.value}</dd></div>)}</dl>
+    <dl>
+      {list.map((r, i) => (
+        <div key={i} className={r.name ? "" : "hs-whole"}>
+          {r.name && <dt>{r.name}</dt>}
+          <dd>{r.value}</dd>
+        </div>
+      ))}
+    </dl>
   </Panel>
 );
 
 function More({ info }: { info: Info }) {
-  const facts = ([["Entwickler", info.developer], ["Publisher", info.publisher], ["Erschienen", info.release], ["Spielbar als", info.features.join(", ")], ["Sprachen", info.languages], ["Emulator", info.emulator ?? ""], ["Hinweise", info.notes.join(" · ")]] as const).filter(([, v]) => v);
+  const facts = (
+    [
+      ["Entwickler", info.developer],
+      ["Publisher", info.publisher],
+      ["Erschienen", info.release],
+      ["Spielbar als", info.features.join(", ")],
+      ["Sprachen", info.languages],
+      ["Emulator", info.emulator ?? ""],
+      ["Hinweise", info.notes.join(" · ")],
+    ] as const
+  ).filter(([, v]) => v);
   const about = split(info.about);
   return (
     <>
       {facts.length > 0 && (
         <section>
           <h2>Auf einen Blick</h2>
-          <Panel><dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Panel>
+          <Panel>
+            <dl>
+              {facts.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
         </section>
       )}
       {about.length > 0 && (
         <section>
           <h2>Über das Spiel</h2>
-          {about.map((part, i) => <Panel key={i}>{part.map((b, j) => (b.kind === "heading" ? <h3 key={j}>{b.text}</h3> : <p key={j}>{b.text}</p>))}</Panel>)}
+          {about.map((part, i) => (
+            <Panel key={i}>{part.map((b, j) => (b.kind === "heading" ? <h3 key={j}>{b.text}</h3> : <p key={j}>{b.text}</p>))}</Panel>
+          ))}
         </section>
       )}
       {(info.devices.length > 0 || info.minimum.length > 0 || info.recommended.length > 0) && (
@@ -104,7 +135,9 @@ function More({ info }: { info: Info }) {
                 <Panel key={d.name} className={`hs-device hs-${d.grade}`}>
                   <h3>{d.name}</h3>
                   <b>{d.verdict}</b>
-                  {d.reasons.map((r) => <p key={r}>{r}</p>)}
+                  {d.reasons.map((r) => (
+                    <p key={r}>{r}</p>
+                  ))}
                 </Panel>
               ))}
             </Focusable>
@@ -124,11 +157,37 @@ export function Ratings({ info }: { info: Info }) {
   if (!reviews && !metacritic && !proton && !score && !critics?.length) return null;
   return (
     <div className="hs-ratings">
-      {reviews && <span className={`hs-${reviews.grade}`}><b>{reviews.verdict}</b>{reviews.count}</span>}
-      {metacritic && <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}><b>{metacritic}</b>Metacritic</span>}
-      {score && <span className={score.percent >= 70 ? "hs-positive" : score.percent >= 45 ? "hs-mixed" : "hs-negative"}><b>{score.value}</b>{score.label}</span>}
-      {critics?.map((c) => <span key={c.source} className={c.percent >= 70 ? "hs-positive" : c.percent >= 50 ? "hs-mixed" : "hs-negative"}><b>{c.value}{c.of === "%" ? " %" : ""}</b>{c.source}</span>)}
-      {proton && <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}><b>{proton}</b>ProtonDB</span>}
+      {reviews && (
+        <span className={`hs-${reviews.grade}`}>
+          <b>{reviews.verdict}</b>
+          {reviews.count}
+        </span>
+      )}
+      {metacritic && (
+        <span className={metacritic >= 75 ? "hs-positive" : metacritic >= 50 ? "hs-mixed" : "hs-negative"}>
+          <b>{metacritic}</b>Metacritic
+        </span>
+      )}
+      {score && (
+        <span className={score.percent >= 70 ? "hs-positive" : score.percent >= 45 ? "hs-mixed" : "hs-negative"}>
+          <b>{score.value}</b>
+          {score.label}
+        </span>
+      )}
+      {critics?.map((c) => (
+        <span key={c.source} className={c.percent >= 70 ? "hs-positive" : c.percent >= 50 ? "hs-mixed" : "hs-negative"}>
+          <b>
+            {c.value}
+            {c.of === "%" ? " %" : ""}
+          </b>
+          {c.source}
+        </span>
+      ))}
+      {proton && (
+        <span className={proton === "Läuft nicht" ? "hs-negative" : proton === "Bronze" ? "hs-mixed" : "hs-positive"}>
+          <b>{proton}</b>ProtonDB
+        </span>
+      )}
     </div>
   );
 }
@@ -151,7 +210,13 @@ interface Props {
 }
 
 /** Aufbau der Spieleseite, gleich für Spiele aus Steam, aus Laufzeit und noch nicht installierte. */
-export interface Media { kind: "video" | "trailer" | "shot"; url: string; thumb: string; /** Die echte Rückseite der Verpackung. */ back?: boolean }
+export interface Media {
+  kind: "video" | "trailer" | "shot";
+  url: string;
+  thumb: string;
+  /** Die echte Rückseite der Verpackung. */
+  back?: boolean;
+}
 /** Erst die Trailer, dann die Bilder. */
 export const mediaOf = (info: Info): Media[] => [
   ...info.trailers.map((t): Media => ({ kind: t.direct ? "video" : "trailer", url: t.manifest, thumb: t.thumb })),
@@ -197,9 +262,19 @@ export function GamePage({ name, heroes, logos, meta, info, loading, status, but
     <div className={`hs-root hs-detail ${picked ? "hs-looking" : ""} ${below ? "hs-below" : ""} ${cinema && picked ? "hs-cinema" : ""}`} ref={root}>
       <style>{CSS}</style>
       <div className="hs-back">
-        <div className="hs-full"><Art urls={[...heroes, ...(info?.hero ? [info.hero] : [])]} /></div>
-        {picked?.kind === "shot" && <div className="hs-full" key={picked.url}><Art urls={[picked.url]} /></div>}
-        {picked && picked.kind !== "shot" && !quiet && <div className="hs-full" key={picked.url}><TrailerVideo url={picked.url} direct={picked.kind === "video"} /></div>}
+        <div className="hs-full">
+          <Art urls={[...heroes, ...(info?.hero ? [info.hero] : [])]} />
+        </div>
+        {picked?.kind === "shot" && (
+          <div className="hs-full" key={picked.url}>
+            <Art urls={[picked.url]} />
+          </div>
+        )}
+        {picked && picked.kind !== "shot" && !quiet && (
+          <div className="hs-full" key={picked.url}>
+            <TrailerVideo url={picked.url} direct={picked.kind === "video"} />
+          </div>
+        )}
         <div className="hs-dshade" />
       </div>
       <Focusable className="hs-scroll" ref={scroller} flow-children="column" {...(cinema ? { onCancelButton: () => setCinema(false), onCancelActionDescription: "Vollbild beenden" } : {})}>
@@ -210,18 +285,39 @@ export function GamePage({ name, heroes, logos, meta, info, loading, status, but
             {info && <Ratings info={info} />}
             {loading && <Lines />}
             {info?.text && <div className="hs-text">{info.text}</div>}
-            {!!info?.tags.length && <div className="hs-chips">{info.tags.map((t) => <span key={t}>{t}</span>)}</div>}
+            {!!info?.tags.length && (
+              <div className="hs-chips">
+                {info.tags.map((t) => (
+                  <span key={t}>{t}</span>
+                ))}
+              </div>
+            )}
             {status}
           </div>
-          <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>{buttons}</Focusable>
+          <Focusable className="hs-buttons" flow-children="row" {...({ navRef: start } as any)}>
+            {buttons}
+          </Focusable>
           <Focusable className="hs-lower" flow-children="row">
             {panels}
-            {loading && <div className="hs-shots">{[0, 1, 2, 3].map((i) => <div key={i} className="hs-shot hs-load" />)}</div>}
+            {loading && (
+              <div className="hs-shots">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="hs-shot hs-load" />
+                ))}
+              </div>
+            )}
             {media.length > 0 && (
               <Focusable className="hs-shots" flow-children="row">
                 {media.map((m) => (
-                  <Focusable key={m.url} className="hs-shot" focusClassName={FOCUSED} noFocusRing onActivate={() => setCinema((c) => !c)}
-                    onOKActionDescription={cinema ? "Verkleinern" : "Vollbild"} {...({ "data-kind": m.kind, "data-url": m.url } as any)}>
+                  <Focusable
+                    key={m.url}
+                    className="hs-shot"
+                    focusClassName={FOCUSED}
+                    noFocusRing
+                    onActivate={() => setCinema((c) => !c)}
+                    onOKActionDescription={cinema ? "Verkleinern" : "Vollbild"}
+                    {...({ "data-kind": m.kind, "data-url": m.url } as any)}
+                  >
                     <img src={m.thumb} draggable={false} />
                     {m.kind !== "shot" && <i className="hs-play" />}
                   </Focusable>

@@ -8,7 +8,12 @@ import { printFromConsole } from "./konsolen";
 import type { Entry } from "./laufzeit";
 
 /** `id`: Nummer bei Steam, 0: gibt es dort nicht. `at`: wann nachgesehen, in Tagen. */
-interface Print { id: number; rating?: number; year?: string; at: number }
+interface Print {
+  id: number;
+  rating?: number;
+  year?: string;
+  at: number;
+}
 
 const KEY = "heimspiel-noten";
 const ITEMS = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";

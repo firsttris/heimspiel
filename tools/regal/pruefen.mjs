@@ -47,33 +47,55 @@ await page.evaluate(async () => {
   const regal = await createRegal({ view: window, base: location.origin, onHeld: (h) => (window.held = h) });
   document.body.append(regal.canvas);
   regal.resize();
-// Die Maße echter Hüllen aus src/cases.ts
+  // Die Maße echter Hüllen aus src/cases.ts
   const dvd = { plastic: "#17171a", mark: "DVD", height: 1.9, depth: 1.32, width: 0.2, band: 0.035, foot: 0.035 };
   const game = { plastic: "#1c3550", mark: "STEAM", word: "STEAM", height: 1.84, depth: 1.19, width: 0.2, band: 0.1, foot: 0.03, discless: true };
-  const make = (count, from) => Array.from({ length: count }, (_, i) => ({ id: i, name: `${["Nacht", "Der lange Weg", "Insel", "Zwei Brüder", "Sturm"][i % 5]} ${(from + i) * 37}`, small: [`/cover/${from + i}`], large: [`/cover/${from + i}`], group: String.fromCharCode(65 + Math.floor(i / 9)), case: i % 3 ? game : dvd, year: "1999", rating: "7,4" }));
-  const consoles = [["n64", "n64"], ["snes", "snes"], ["psx", "psx"], ["gc", "gc"], [undefined, undefined]].map(([model, pad], i) => ({ model, pad, label: `Konsole ${i}`, sign: `Konsole ${i}`, group: "Test" }));
+  const make = (count, from) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: i,
+      name: `${["Nacht", "Der lange Weg", "Insel", "Zwei Brüder", "Sturm"][i % 5]} ${(from + i) * 37}`,
+      small: [`/cover/${from + i}`],
+      large: [`/cover/${from + i}`],
+      group: String.fromCharCode(65 + Math.floor(i / 9)),
+      case: i % 3 ? game : dvd,
+      year: "1999",
+      rating: "7,4",
+    }));
+  const consoles = [
+    ["n64", "n64"],
+    ["snes", "snes"],
+    ["psx", "psx"],
+    ["gc", "gc"],
+    [undefined, undefined],
+  ].map(([model, pad], i) => ({ model, pad, label: `Konsole ${i}`, sign: `Konsole ${i}`, group: "Test" }));
   Object.assign(window, { regal, films: make(150, 0), seasons: make(4, 200), consoles });
 });
 
 const wait = (ms) => page.waitForTimeout(ms);
 const act = (name, arg) => {
   steps.push(arg === undefined ? name : `${name}(${arg})`);
-  return page.evaluate(([name, arg]) => {
-    const stage = { backdrop: (i) => [`/cover/${i}`] };
-    const all = {
-      film: () => regal.show(films, arg),
-      inside: () => regal.show(films, arg, { inside: true }),
-      board: () => regal.show(films.slice(0, 9), arg, { stage: { ...stage, board: true } }),
-      vitrine: () => regal.exhibit(consoles, arg),
-      into: () => regal.carries(seasons, arg, true) && (regal.show(seasons, arg, { carry: "in", stage }), true),
-      out: () => regal.show(films, arg, { carry: "back" }),
-      open: () => regal.unfold({ title: "Titel", label: "Staffel", at: 1, lines: [1, 2, 3].map((n) => ({ n: `${n}`, text: `Folge ${n}` })) }),
-      shut: () => regal.unfold(),
-      near: () => regal.approach(true),
-      choose: () => regal.choose(arg), front: () => regal.present(arg), pull: () => regal.pull(), push: () => regal.push(),
-    };
-    return all[name]();
-  }, [name, arg]);
+  return page.evaluate(
+    ([name, arg]) => {
+      const stage = { backdrop: (i) => [`/cover/${i}`] };
+      const all = {
+        film: () => regal.show(films, arg),
+        inside: () => regal.show(films, arg, { inside: true }),
+        board: () => regal.show(films.slice(0, 9), arg, { stage: { ...stage, board: true } }),
+        vitrine: () => regal.exhibit(consoles, arg),
+        into: () => regal.carries(seasons, arg, true) && (regal.show(seasons, arg, { carry: "in", stage }), true),
+        out: () => regal.show(films, arg, { carry: "back" }),
+        open: () => regal.unfold({ title: "Titel", label: "Staffel", at: 1, lines: [1, 2, 3].map((n) => ({ n: `${n}`, text: `Folge ${n}` })) }),
+        shut: () => regal.unfold(),
+        near: () => regal.approach(true),
+        choose: () => regal.choose(arg),
+        front: () => regal.present(arg),
+        pull: () => regal.pull(),
+        push: () => regal.push(),
+      };
+      return all[name]();
+    },
+    [name, arg],
+  );
 };
 /** Wie hell das Bild ist, und von wo bis wo etwas orange ist (0 bis 1). */
 const look = async (name) => {

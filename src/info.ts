@@ -4,11 +4,27 @@ import { fetchNoCors } from "@decky/api";
 import { infoFromConsole } from "./konsolen";
 import { Entry, StoreInfo, storeInfo } from "./laufzeit";
 
-export interface Block { kind: "heading" | "text"; text: string }
+export interface Block {
+  kind: "heading" | "text";
+  text: string;
+}
 /** `back`: die echte Rückseite der Verpackung, `still`: ein Bild aus dem Spiel. */
-export interface Shot { small: string; full: string; back?: boolean; still?: boolean }
-export interface Trailer { name: string; thumb: string; manifest: string; direct?: boolean }
-export interface Requirement { name?: string; value: string }
+export interface Shot {
+  small: string;
+  full: string;
+  back?: boolean;
+  still?: boolean;
+}
+export interface Trailer {
+  name: string;
+  thumb: string;
+  manifest: string;
+  direct?: boolean;
+}
+export interface Requirement {
+  name?: string;
+  value: string;
+}
 export interface Info {
   steamId?: number;
   text: string;
@@ -38,9 +54,18 @@ export interface Info {
   recommended: Requirement[];
 }
 /** Wie ein Spiel auf einem Gerät läuft, nach Valves eigenem Test. */
-export interface Device { name: string; grade: "positive" | "mixed" | "negative" | "none"; verdict: string; reasons: string[] }
+export interface Device {
+  name: string;
+  grade: "positive" | "mixed" | "negative" | "none";
+  verdict: string;
+  reasons: string[];
+}
 /** Welches Spiel: mit Steam-Nummer, oder nach Namen gesucht. */
-export interface Wanted { steamId?: number; name: string; entry?: Entry }
+export interface Wanted {
+  steamId?: number;
+  name: string;
+  entry?: Entry;
+}
 
 const STORE = "https://store.steampowered.com";
 const MAX_SHOTS = 12;
@@ -70,11 +95,19 @@ function blocks(html: string): Block[] {
   doc.querySelectorAll("h1,h2,h3,h4").forEach((e) => (e.textContent = `\u0001${(e.textContent ?? "").replace(/\s+/g, " ").trim()}`));
   return (doc.body.textContent ?? "")
     .split("\n")
-    .map((l) => l.replace(/\uFEFF/g, "").replace(/\s+/g, " ").trim())
+    .map((l) =>
+      l
+        .replace(/\uFEFF/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
     .filter((l) => l && l !== "\u0001" && l !== "•")
     .map((l) => (l[0] === "\u0001" ? { kind: "heading", text: l.slice(1).trim() } : { kind: "text", text: l }));
 }
-const plain = (html: string) => blocks(html).map((b) => b.text).join(" ");
+const plain = (html: string) =>
+  blocks(html)
+    .map((b) => b.text)
+    .join(" ");
 
 function requirements(html: unknown): Requirement[] {
   if (typeof html !== "string") return [];
@@ -87,7 +120,11 @@ function requirements(html: unknown): Requirement[] {
     });
 }
 
-const plainName = (s: string) => s.replace(/&/g, " and ").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const plainName = (s: string) =>
+  s
+    .replace(/&/g, " and ")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
 const EDITION = /(gameoftheyearedition|gotyedition|goty|definitiveedition|enhancededition|completeedition|deluxeedition|standardedition|ultimateedition|directorscut|remastered)$/;
 const bare = (plainly: string) => plainly.replace(EDITION, "") || plainly;
 
@@ -151,7 +188,7 @@ async function opinion(id: number): Promise<Pick<Info, "reviews" | "tags">> {
 }
 
 async function fromSteam(id: number): Promise<Info | undefined> {
-  const optional = <T,>(p: Promise<T>) => p.catch((e) => (console.warn("[heimspiel]", e), undefined));
+  const optional = <T>(p: Promise<T>) => p.catch((e) => (console.warn("[heimspiel]", e), undefined));
   const [res, view, proton, tested] = await Promise.all([fetch(`${STORE}/api/appdetails?appids=${id}&l=german`), optional(opinion(id)), optional(protonTier(id)), optional(devices(id))]);
   if (!res.ok) throw new Error(`Steam-Shop: ${res.status}`);
   const d = (await res.json())?.[id]?.data;
@@ -165,9 +202,16 @@ async function fromSteam(id: number): Promise<Info | undefined> {
     developer: (d.developers ?? []).join(", "),
     publisher: (d.publishers ?? []).join(", "),
     release: d.release_date?.date ?? "",
-    languages: plain(String(d.supported_languages ?? "").split("<br>")[0].replace(/<strong>\*<\/strong>/g, "*")),
+    languages: plain(
+      String(d.supported_languages ?? "")
+        .split("<br>")[0]
+        .replace(/<strong>\*<\/strong>/g, "*"),
+    ),
     shots: (d.screenshots ?? []).slice(0, MAX_SHOTS).map((s: any) => ({ small: s.path_thumbnail, full: s.path_full })),
-    trailers: (d.movies ?? []).filter((m: any) => m.dash_av1).slice(0, MAX_TRAILERS).map((m: any) => ({ name: m.name, thumb: m.thumbnail, manifest: m.dash_av1 })),
+    trailers: (d.movies ?? [])
+      .filter((m: any) => m.dash_av1)
+      .slice(0, MAX_TRAILERS)
+      .map((m: any) => ({ name: m.name, thumb: m.thumbnail, manifest: m.dash_av1 })),
     hero: d.screenshots?.[0]?.path_full,
     metacritic: d.metacritic?.score,
     reviews: view?.reviews,
@@ -184,8 +228,21 @@ function fromStore(s: StoreInfo, name: string): Info | undefined {
   const text = plainName(s.text) === plainName(name) ? "" : s.text;
   if (!text && !s.hero && !s.shots.length) return undefined;
   return {
-    text, about: [], tags: s.tags, developer: "", publisher: "", release: "", languages: "", shots: s.shots, trailers: [],
-    hero: s.hero ?? undefined, features: [], notes: [], devices: [], minimum: [], recommended: [],
+    text,
+    about: [],
+    tags: s.tags,
+    developer: "",
+    publisher: "",
+    release: "",
+    languages: "",
+    shots: s.shots,
+    trailers: [],
+    hero: s.hero ?? undefined,
+    features: [],
+    notes: [],
+    devices: [],
+    minimum: [],
+    recommended: [],
   };
 }
 

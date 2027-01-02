@@ -8,94 +8,42 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://www.netflix.com/*"
-      ],
-      "js": [
-        "spieler.js"
-      ],
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["spieler.js"],
       "world": "MAIN",
       "run_at": "document_start"
     },
     {
-      "matches": [
-        "https://www.netflix.com/*"
-      ],
-      "js": [
-        "start.js",
-        "tastatur.js",
-        "netflix.js",
-        "bedienung.js"
-      ],
-      "css": [
-        "stil.css"
-      ],
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["start.js", "tastatur.js", "netflix.js", "bedienung.js"],
+      "css": ["stil.css"],
       "run_at": "document_start"
     },
     {
-      "matches": [
-        "https://www.amazon.de/*"
-      ],
-      "js": [
-        "start.js",
-        "tastatur.js",
-        "prime.js",
-        "bedienung.js"
-      ],
-      "css": [
-        "stil.css"
-      ],
+      "matches": ["https://www.amazon.de/*"],
+      "js": ["start.js", "tastatur.js", "prime.js", "bedienung.js"],
+      "css": ["stil.css"],
       "run_at": "document_start"
     },
     {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "youtube-seite.js"
-      ],
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["youtube-seite.js"],
       "world": "MAIN",
       "run_at": "document_start"
     },
     {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "start.js",
-        "tastatur.js",
-        "youtube-leiste.js",
-        "sponsorblock.js",
-        "youtube-player.js",
-        "youtube.js",
-        "bedienung.js"
-      ],
-      "css": [
-        "stil.css"
-      ],
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["start.js", "tastatur.js", "youtube-leiste.js", "sponsorblock.js", "youtube-player.js", "youtube.js", "bedienung.js"],
+      "css": ["stil.css"],
       "run_at": "document_start"
     },
     {
-      "matches": [
-        "https://accounts.google.com/*"
-      ],
-      "js": [
-        "start.js",
-        "tastatur.js",
-        "google.js",
-        "bedienung.js"
-      ],
-      "css": [
-        "stil.css"
-      ],
+      "matches": ["https://accounts.google.com/*"],
+      "js": ["start.js", "tastatur.js", "google.js", "bedienung.js"],
+      "css": ["stil.css"],
       "run_at": "document_start"
     }
   ],
-  "permissions": [
-    "cookies"
-  ],
-  "host_permissions": [
-    "https://*.youtube.com/*",
-    "https://sponsor.ajay.app/*"
-  ]
+  "permissions": ["cookies"],
+  "host_permissions": ["https://*.youtube.com/*", "https://sponsor.ajay.app/*"]
 }

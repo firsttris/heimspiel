@@ -17,7 +17,11 @@ const SHORTCUT = 1073741824;
 const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2 };
 
 /** Nur fürs Ladebild: die Konsole, die Nummer des Senders und das Cover. */
-interface Extra { system?: string; channel?: number; cover?: string }
+interface Extra {
+  system?: string;
+  channel?: number;
+  cover?: string;
+}
 /** Was zuletzt über den Eintrag startete; Steam kehrt danach auf dessen Seite zurück. */
 export const started: { key?: string; page?: "rom" | "film" | "stremio" | "tv" | "mediathek"; name?: string } & Extra = {};
 export const isJobRunning = (key: string) => started.key === key && Router.MainRunningApp?.display_name === ROM_LAUNCHER;

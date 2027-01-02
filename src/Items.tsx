@@ -66,10 +66,25 @@ const Item = memo(function Item({ app, layout, first, navs, onSort, sortLabel, o
       onMenuActionDescription={onLayout && (layoutLabel ?? (list ? "Als Raster" : "Als Liste"))}
       {...({ "data-appid": app.appid, navRef: nav } as any)}
     >
-      {list ? <span className="hs-name">{app.display_name}{app.own?.note && <small>{app.own.note}</small>}</span> : <Art urls={coverUrls(app)} wait={<div className="hs-noart hs-wait">{app.display_name}</div>} fallback={<div className="hs-noart">{app.display_name}</div>} />}
-      {!list && app.own?.caption && <div className="hs-cap"><b>{app.own.caption}</b></div>}
+      {list ? (
+        <span className="hs-name">
+          {app.display_name}
+          {app.own?.note && <small>{app.own.note}</small>}
+        </span>
+      ) : (
+        <Art urls={coverUrls(app)} wait={<div className="hs-noart hs-wait">{app.display_name}</div>} fallback={<div className="hs-noart">{app.display_name}</div>} />
+      )}
+      {!list && app.own?.caption && (
+        <div className="hs-cap">
+          <b>{app.own.caption}</b>
+        </div>
+      )}
       {tag && <div className="hs-badge">{tag}</div>}
-      {app.own?.progress !== undefined && <div className="hs-bar hs-stand"><i style={{ width: `${100 * app.own.progress}%` }} /></div>}
+      {app.own?.progress !== undefined && (
+        <div className="hs-bar hs-stand">
+          <i style={{ width: `${100 * app.own.progress}%` }} />
+        </div>
+      )}
     </Focusable>
   );
 });
@@ -87,7 +102,13 @@ function scrollTo(grid: HTMLElement, el: HTMLElement) {
 export const Ghosts = ({ layout }: { layout: Layout }) => (
   <>
     {Array.from({ length: layout === "list" ? 14 : 33 }, (_, i) =>
-      layout === "list" ? <div key={i} className="hs-row"><i className="hs-load" style={{ width: `${28 + ((i * 13) % 34)}%` }} /></div> : <div key={i} className="hs-card hs-load" />,
+      layout === "list" ? (
+        <div key={i} className="hs-row">
+          <i className="hs-load" style={{ width: `${28 + ((i * 13) % 34)}%` }} />
+        </div>
+      ) : (
+        <div key={i} className="hs-card hs-load" />
+      ),
     )}
   </>
 );
@@ -112,7 +133,11 @@ interface Props extends Actions {
 
 /** Raster oder Liste. Gezeichnet werden nur die Reihen um das gewählte Spiel, auch bei Tausenden bleibt es flott. */
 export function Items({ apps, layout, start, jump, ratio, loading, onPick, onSort, sortLabel, onLayout, layoutLabel, stars, mixed, passive, home }: Props) {
-  const indexOf = (appid?: number) => Math.max(0, apps.findIndex((a) => a.appid === appid));
+  const indexOf = (appid?: number) =>
+    Math.max(
+      0,
+      apps.findIndex((a) => a.appid === appid),
+    );
   const [picked, setPicked] = useState(() => apps[indexOf(start)].appid);
   const [size, setSize] = useState<{ cols: number; row: number }>();
   const [first] = useState(picked);

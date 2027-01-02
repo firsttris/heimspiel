@@ -113,13 +113,17 @@ export function Bar<V extends string, S extends string>({ views, view, subs, sub
       {/* Weiter hinauf geht es nicht: Steams Zurück spränge von hier durch die zuletzt besuchten Seiten. */}
       <Focusable className="hs-tabs" flow-children="row" onGamepadDirection={onTabs} onCancelButton={() => undefined} ref={root}>
         <span className="hs-key">L1</span>
-        {views.map((v) => <Chip key={v.id} kind="tab" on={v.id === view} label={v.label} onPick={() => onShow(v.id)} />)}
+        {views.map((v) => (
+          <Chip key={v.id} kind="tab" on={v.id === view} label={v.label} onPick={() => onShow(v.id)} />
+        ))}
         <span className="hs-key">R1</span>
         {children}
       </Focusable>
       {subs.length > 0 && (
         <Focusable className={`hs-subs ${subsClass}`} flow-children="row" onGamepadDirection={onSubs} onCancelButton={() => void focus(slots.tab)} onCancelActionDescription="Zu den Reitern">
-          {subs.map((x) => <Chip key={x.id || "alle"} kind="sub" on={x.id === sub} label={x.label} onPick={() => (rest(), onShow(view, x.id))} onFocus={() => follow(x.id)} />)}
+          {subs.map((x) => (
+            <Chip key={x.id || "alle"} kind="sub" on={x.id === sub} label={x.label} onPick={() => (rest(), onShow(view, x.id))} onFocus={() => follow(x.id)} />
+          ))}
         </Focusable>
       )}
     </>
