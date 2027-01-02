@@ -15,14 +15,14 @@ declare const SP_REACTDOM: any;
 
 const LOOK_MS = 400;
 
-function Media({ media }: { media: ReturnType<typeof mediaOf> }) {
+function Media({ media, whole }: { media: ReturnType<typeof mediaOf>; whole?: boolean }) {
   const [at, setAt] = useState(0);
   const [plays, setPlays] = useState(false);
   const now = media[at];
   const pick = (i: number) => (setAt(i), setPlays(media[i].kind !== "shot"));
   return (
     <div className="hs-i-media">
-      <div className="hs-i-big">
+      <div className={`hs-i-big ${whole ? "hs-i-whole" : ""}`}>
         <img src={now.kind === "shot" ? now.url : now.thumb} />
         {plays && <TrailerVideo key={now.url} url={now.url} direct={now.kind === "video"} onFail={() => setPlays(false)} onEnd={() => setPlays(false)} />}
         {now.kind !== "shot" && !plays && (
@@ -70,11 +70,12 @@ export function Facts({ info, loading }: ReturnType<typeof useInfo>) {
     ["Entwickler", info.developer],
     ["Erschienen", info.release],
     ["Spielbar", info.features.filter((f) => !CONTROLLER.test(f)).join(", ")],
+    ["Emulator", info.emulator ?? ""],
     ...info.devices.map((d): [string, string] => [d.name, d.verdict]),
   ];
   return (
     <div className={`hs-i ${media.length ? "" : "hs-i-only"}`}>
-      {media.length > 0 && <Media media={media} />}
+      {media.length > 0 && <Media media={media} whole={info.square} />}
       <div className="hs-i-side">
         <Ratings info={info} />
         {info.text && <p>{info.text}</p>}

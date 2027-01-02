@@ -79,6 +79,8 @@ export interface Own {
   shelf?: () => Shelved;
   /** Was in der Hülle steckt, etwa die Staffeln einer Serie. Spiele haben es von allein, siehe innen.ts. */
   inside?: () => Promise<Inside>;
+  /** Das Konsolenspiel, zu dem der Eintrag gehört. */
+  rom?: Rom;
   /** Modell für die Vitrine. */
   exhibit?: Exhibit;
   /** Was auf einer Konsole zuletzt lief. */
@@ -265,6 +267,11 @@ const SIGNS: Record<string, string | undefined> = {
   wiiu: "Wii U",
 };
 const signOf = (c: { label: string; maker?: string; group?: boolean }, model?: string) => (!c.group && SIGNS[model ?? ""]) || c.label.replace(/\s*\(.*?\)/g, "").replace(c.maker ? `${c.maker} ` : "", "");
+/** Die Konsolen mit kurzem Namen, nach Hersteller geordnet; Sammlungen und der Rest am Ende. */
+export function shortConsoles(): { id: string; label: string }[] {
+  const maker = (c: Console) => (MAKERS.findIndex((m) => m === c.maker) + MAKERS.length + 1) % (MAKERS.length + 1);
+  return [...consoles].sort((a, b) => Number(!!a.group) - Number(!!b.group) || maker(a) - maker(b) || Number(a.year ?? 0) - Number(b.year ?? 0)).map((c) => ({ id: c.id, label: c.id === "mame" ? "MAME" : signOf(c, MODELS[c.id]) }));
+}
 export function consoleApps(): App[] {
   const latest = new Map<string, Rom>();
   for (const r of mine) if (r.last && r.last > (latest.get(r.system)?.last ?? 0)) latest.set(r.system, r);
@@ -363,6 +370,7 @@ export function romApp(r: Rom, note?: string, mixed = false): App {
         return { player, case: consoleCase(r.system, r.name, c?.ratio ?? 0.71, c?.color), large: [media("covers", r), media("miximages", r)], rating: r.rating ? String(r.rating) : undefined, year: r.year, facts: note ? [note] : [] };
       },
       direct: false,
+      rom: r,
       open: () => {
         place.rom = r;
         Navigation.Navigate(ROM_ROUTE);

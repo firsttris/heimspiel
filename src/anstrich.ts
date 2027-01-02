@@ -5,7 +5,10 @@ import { NAMEN } from "./anstrich-namen";
 import { fits, sheetOf } from "./anstrich-stil";
 import { recolorAll } from "./farben";
 import { addGameInfo } from "./Spielinfo";
-import { addStores } from "./Stores";
+import { addShop } from "./ladenstil";
+import { addTab } from "./Reiter";
+import { Roms } from "./Roms";
+import { Stores } from "./Stores";
 
 declare const g_PopupManager: any;
 
@@ -54,7 +57,7 @@ function dress(doc: Document, main: boolean) {
   // Menüs gehen ständig auf und zu, ihnen genügt der Stil.
   const back = doc.body.classList.contains("ContextMenuPopupBody") ? undefined : recolorAll(doc);
   // Passt der Stil nicht, fehlt auch der Platz für die Zusätze.
-  const extras = state.css && main ? [addGameInfo(doc), addStores(doc)] : [];
+  const extras = state.css && main ? [addGameInfo(doc), addTab(doc, "Meine Stores", Stores), addTab(doc, "Konsolen", Roms), addShop()] : [];
   undo.set(doc, () => (extras.forEach((gone) => gone()), style.remove(), back?.()));
   doc.defaultView?.addEventListener("unload", () => undo.delete(doc), { once: true });
 }

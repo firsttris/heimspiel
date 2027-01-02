@@ -4,7 +4,6 @@
 Läuft als eigener Dienst neben Decky. So lässt sich die alte Fassung auch dann zurückholen, wenn die neue nicht startet.
 Nie während eines Spiels oder Films; Heimspiel lädt erst neu, wenn niemand eine Taste drückt.
 """
-import base64
 import fcntl
 import glob
 import hashlib
@@ -22,6 +21,10 @@ import time
 import urllib.error
 import urllib.request
 
+# Der Dienst startet Python ohne den eigenen Ordner.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import seite  # noqa: E402
+
 HOME = os.path.expanduser("~")
 PLUGIN = os.path.join(HOME, "homebrew/plugins/Heimspiel")
 DATA = os.path.join(HOME, "homebrew/data/Heimspiel")
@@ -32,7 +35,6 @@ HOOK = os.path.join(HOME, ".config/heimspiel/sicherung")
 COMPARE = os.path.join(HOME, ".config/heimspiel/vergleich")
 RELEASE = "https://api.github.com/repos/firsttris/heimspiel/releases/latest"
 ARCHIVE = "heimspiel.tar.gz"
-DEVTOOLS = "127.0.0.1", 8080
 
 # Dolphin sagt ohne Fenster nichts zu seiner Version, wird also aktualisiert, aber nicht geprüft.
 FLATPAKS = {"io.mpv.Mpv": True, "com.brave.Browser": True, "org.libretro.RetroArch": True, "org.azahar_emu.Azahar": True,
@@ -108,7 +110,7 @@ def quiet(seconds: float) -> bool:
 
 def steam_runs() -> bool:
     try:
-        socket.create_connection(DEVTOOLS, timeout=3).close()
+        socket.create_connection(seite.DEVTOOLS, timeout=3).close()
         return True
     except OSError:
         return False
@@ -365,48 +367,11 @@ def install(source: str, target: str):
         shutil.copyfile(os.path.join(source, name), os.path.join(target, name))
 
 
-# Steams Entwicklerschnittstelle: darüber lädt Decky das Plugin neu
-
-def evaluate(expression: str, timeout: float = 60):
-    host, port = DEVTOOLS
-    with urllib.request.urlopen(f"http://{host}:{port}/json", timeout=10) as r:
-        page = next((p for p in json.load(r) if p["title"] == "SharedJSContext"), None)
-    if not page:
-        raise RuntimeError("Steam läuft nicht")
-    path = page["webSocketDebuggerUrl"].split("/", 3)[3]
-    with socket.create_connection((host, port), timeout=timeout) as s:
-        key = base64.b64encode(os.urandom(16)).decode()
-        s.sendall(f"GET /{path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                  f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
-        f = s.makefile("rb")
-        if b" 101 " not in f.readline():
-            raise RuntimeError("Steam lässt keine Verbindung zu")
-        while f.readline().strip():
-            pass
-        body = json.dumps({"id": 1, "method": "Runtime.evaluate",
-                           "params": {"expression": expression, "awaitPromise": True, "returnByValue": True}}).encode()
-        mask = os.urandom(4)
-        s.sendall(b"\x81" + bytes([0x80 | 126]) + struct.pack(">H", len(body)) + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(body)))
-        text = b""
-        while True:
-            first, size = f.read(2)
-            size &= 127
-            if size > 125:
-                size = int.from_bytes(f.read(2 if size == 126 else 8), "big")
-            text += f.read(size)
-            if not first & 0x80:
-                continue
-            message, text = (json.loads(text) if first & 15 in (0, 1) else {}), b""
-            if message.get("id") == 1:
-                result = message["result"]
-                if "exceptionDetails" in result:
-                    raise RuntimeError((result["exceptionDetails"].get("exception") or {}).get("description", "Fehler")[:200])
-                return result["result"].get("value")
-
+# Über Steams Entwicklerschnittstelle lädt Decky das Plugin neu
 
 def reload(version: str) -> str | None:
     """Lädt das Plugin neu. Gibt zurück, was danach nicht stimmt: Oberfläche, Hintergrunddienst oder Startseite."""
-    return evaluate("""(async () => {
+    return seite.evaluate("SharedJSContext", """(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const version = %s;
       window.heimspiel = undefined;

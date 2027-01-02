@@ -12,6 +12,7 @@ import shutil
 import signal
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -19,6 +20,9 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import decky
+
+sys.path.insert(0, os.path.join(decky.DECKY_PLUGIN_DIR, "dist"))
+import ladenstil  # noqa: E402
 
 HOME = decky.DECKY_USER_HOME
 LAUFZEIT = os.path.join(HOME, ".local/bin/laufzeit")
@@ -554,6 +558,7 @@ class Plugin:
         loop = asyncio.get_running_loop()
         tell = lambda *key: asyncio.run_coroutine_threadsafe(decky.emit("fernbedienung", *key), loop)
         threading.Thread(target=self.service.remote, args=(tell,), daemon=True).start()
+        self.shop = ladenstil.Shop(lambda links: asyncio.run_coroutine_threadsafe(decky.emit("ladenstile", links), loop))
         try:
             await self._console(care_setup)
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
@@ -565,10 +570,17 @@ class Plugin:
 
     async def _unload(self):
         self.service.close()
+        self.shop.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
 
     async def _console(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(self.pool, fn, *args)
+
+    async def shop_open(self, css: str) -> bool:
+        return await self._console(self.shop.open, css)
+
+    async def shop_close(self):
+        await self._console(self.shop.close)
 
     async def version(self) -> str:
         return read_json(os.path.join(decky.DECKY_PLUGIN_DIR, "package.json"), {}).get("version", "")

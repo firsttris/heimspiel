@@ -183,6 +183,7 @@ export const SPIELINFO = `
 .hs-i-big video.hs-playing { opacity: 1; background: #000 }
 .hs-i .hs-i-play { position: absolute; left: 16px; bottom: 16px; padding: 10px 20px; border-radius: 99px; background: var(--hs-a); color: #1a0d05; font-weight: 700 }
 .hs-i .hs-i-stop { position: absolute; right: 12px; top: 12px; width: 36px; height: 36px; border-radius: 50%; background: #000a; color: #fff }
+.hs-i-whole > img { object-fit: contain }
 .hs-i-strip { display: flex; gap: 8px; margin-top: 10px; padding-bottom: 6px; overflow-x: auto }
 .hs-i-strip button { position: relative; isolation: isolate; flex: 0 0 120px; aspect-ratio: 16/9; padding: 0; border-radius: 10px; overflow: hidden; background: var(--hs-h); opacity: .6 }
 .hs-i-strip button:hover, .hs-i-strip button.hs-i-at { opacity: 1 }
@@ -207,28 +208,30 @@ export const SPIELINFO = `
 .hs-i dt { color: var(--hs-l) } .hs-i dd { margin: 0 }
 `;
 
-/** Der Reiter „Meine Stores“ und seine Seite. */
+/** Die eigenen Reiter und ihre Seiten. */
 const STORES = `
 .hs-reiter { appearance: none; border: 0; background: none; border-radius: 99px; padding: 5px 14px; margin: 0 2px; height: 32px; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--hs-l); cursor: pointer; -webkit-app-region: no-drag }
 .hs-reiter:hover { background: var(--hs-f) }
-.hs-stores-open .hs-reiter { background: var(--hs-h); color: var(--hs-t) }
+.hs-reiter.hs-reiter-open { background: var(--hs-h); color: var(--hs-t) }
 .hs-stores-open .Reiter.ReiterAktiv { background: none }
 .hs-stores-open .Reiter.ReiterAktiv .ReiterText { color: var(--hs-l)!important }
 .hs-stores { position: absolute; inset: 0; z-index: 5; background: var(--hs-f); color: var(--hs-t); font-size: 14px }
 .hs-s-page { position: absolute; isolation: isolate; inset: 0; overflow-y: auto; background: var(--hs-f) }
 .hs-stores button { appearance: none; border: 0; cursor: pointer; font: inherit; color: inherit }
-.hs-s-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 18px 28px; background: var(--hs-f) }
-.hs-s-head h1 { margin: 0 14px 0 0; font-size: 22px; font-weight: 700 }
+.hs-s-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 8px; padding: 18px 28px; background: var(--hs-f) }
+.hs-s-head h1 { flex: none; margin: 0 14px 0 0; line-height: 36px; font-size: 22px; font-weight: 700 }
+.hs-s-choices { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 0 }
 .hs-s-head button, .hs-stores .hs-s-button { padding: 8px 16px; border-radius: 99px; background: var(--hs-h); color: var(--hs-l) }
 .hs-s-head button:hover, .hs-stores .hs-s-button:hover { background: var(--hs-h2) }
 .hs-s-head button.hs-s-at { background: var(--hs-t); color: var(--hs-g); font-weight: 600 }
-.hs-s-head input { flex: 0 1 280px; margin-left: auto; padding: 9px 16px; border: 0; outline: 0; border-radius: 99px; background: var(--hs-h); color: var(--hs-t); font: inherit }
+.hs-s-head input { flex: 0 1 280px; order: 1; margin-left: auto; padding: 9px 16px; border: 0; outline: 0; border-radius: 99px; background: var(--hs-h); color: var(--hs-t); font: inherit }
 .hs-s-head input:focus { box-shadow: inset 0 0 0 2px var(--hs-a) }
-.hs-s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; padding: 6px 28px 40px }
+.hs-s-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(150px * max(1, var(--hs-ratio) * 1.15)), 1fr)); align-items: start; gap: 22px 16px; padding: 6px 28px 40px }
 .hs-stores .hs-s-game { padding: 0; background: none; text-align: left; content-visibility: auto; contain-intrinsic-size: 150px 265px }
-.hs-s-cover { position: relative; display: grid; place-items: center; aspect-ratio: 2/3; padding: 12px; box-sizing: border-box; overflow: hidden; border-radius: 14px; background: var(--hs-h); color: var(--hs-l); text-align: center; transition: transform .15s }
+.hs-s-cover { position: relative; display: grid; place-items: center; aspect-ratio: var(--hs-ratio); padding: 12px; box-sizing: border-box; overflow: hidden; border-radius: 14px; background: var(--hs-h); color: var(--hs-l); text-align: center; transition: transform .15s }
 .hs-s-game:hover .hs-s-cover { transform: scale(1.03) }
 .hs-s-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.hs-s-whole img { object-fit: contain }
 .hs-s-cover b { position: absolute; left: 8px; bottom: 8px; padding: 3px 10px; border-radius: 99px; background: var(--hs-a); color: #1a0d05; font-size: 12px }
 .hs-s-name { margin-top: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .hs-s-store { color: var(--hs-l); font-size: 12px }

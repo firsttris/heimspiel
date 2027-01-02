@@ -9,21 +9,22 @@ const EXTRA = `
 .DialogButton.gpfocus { background: #ff6a1f !important; color: #140800 !important; }
 `;
 
-/** Leuchtendes Blau wird orange, blaugraue Flächen und Schriften werden neutral; alles andere bleibt. */
-export function recolor(r: number, g: number, b: number): [number, number, number] | undefined {
+/** Leuchtendes Blau wird orange, blaugraue Flächen und Schriften werden neutral; alles andere bleibt. `deep`: für den Shop, dort ist fast jeder
+ * Link hellblau und bleibt deshalb neutral, dafür wird auch sattes Dunkelblau grau. */
+export function recolor(r: number, g: number, b: number, deep = false): [number, number, number] | undefined {
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   if (b !== max || g < r || b - min < 3) return undefined;
-  if (max > 120 && (max - min) / max > 0.55) return [255, 106, 31];
-  if ((max - min) / max > 0.55 && max > 60) return undefined;
+  if (max > 120 && (max - min) / max > (deep ? 0.7 : 0.55)) return [255, 106, 31];
+  if (!deep && (max - min) / max > 0.55 && max > 60) return undefined;
   // Die dunkelsten Flächen sollen so schwarz sein wie bei uns.
   const grey = max < 32 ? 11 : Math.round((r + g + b) / 3) - (max < 90 ? 3 : 0);
   return [grey, grey, Math.min(255, grey + 2)];
 }
 
-const swap = (css: string) =>
+export const swap = (css: string, deep = false) =>
   css.replace(COLOR, (all, r, g, b, alpha = "") => {
-    const c = recolor(Number(r), Number(g), Number(b));
+    const c = recolor(Number(r), Number(g), Number(b), deep);
     return c ? `rgb${alpha ? "a" : ""}(${c.join(", ")}${alpha})` : all;
   });
 
