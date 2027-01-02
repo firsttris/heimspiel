@@ -95,7 +95,7 @@ export async function playTrailer(video: HTMLVideoElement, url: string, signal: 
   filled.then(() => !signal.aborted && source.readyState === "open" && source.endOfStream()).catch(() => {});
   try {
     await video.play();
-  } catch (e) {
+  } catch {
     if (signal.aborted) return;
     video.muted = true;
     await video.play();

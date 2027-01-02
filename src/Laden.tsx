@@ -1,3 +1,4 @@
+// biome-ignore-all lint/correctness/useJsxKeyInIterable: Zeilen als [Zeitpunkt, Inhalt]; den Schlüssel bekommt erst die Zeile drumherum
 // Der Bildschirm, solange etwas startet: Statt Steams Zeichen geht ein alter Röhrenfernseher an und zeigt, was zum
 // Gestarteten passt. Was Steam sonst dort tut (Tasten, Abbrechen mit B, Weggehen, sobald das Spiel da ist), bleibt.
 import { Router } from "@decky/ui";
@@ -396,6 +397,7 @@ function rewrap(el: El, change: (out: El) => ReactNode): El {
   if (typeof inner !== "function") return el;
   let Outer = wrapped.get(inner);
   if (!Outer) {
+    // biome-ignore lint/correctness/noComponentHookFactories: eine Hülle je Steam-Bauteil, gemerkt in `wrapped`
     Outer = (props) => {
       const out = inner(props);
       return isValidElement(out) ? change(out as El) : out;

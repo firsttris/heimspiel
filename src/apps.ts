@@ -62,6 +62,7 @@ async function useGamepad(appid: number) {
 
 /** Öffnet ein Programm aus der Leiste. */
 export async function openApp(app: App) {
+  // biome-ignore lint/correctness/useHookAtTopLevel: kein Hook, stellt nur Steams Controllerbelegung ein
   if (isOurs(app.display_name)) await useGamepad(app.appid).catch((e) => console.warn("[heimspiel] Belegung", e));
   play(app);
 }
@@ -75,6 +76,7 @@ export function startApps() {
     const now = app ? [app.appid, ...controllerConfiguratorStore.m_controllerList.map((c: any) => `${c.nControllerIndex}:${c.eControllerType}`)].join() : "";
     if (now === known) return;
     known = now;
+    // biome-ignore lint/correctness/useHookAtTopLevel: kein Hook, stellt nur Steams Controllerbelegung ein
     if (app) void useGamepad(app.appid).catch((e) => console.warn("[heimspiel] Belegung", e));
   }, WATCH_MS);
 }

@@ -40,6 +40,7 @@ export interface Knopf {
   /** Steht statt des Textes da, wenn es eng wird. */
   icon?: IconType;
   starts?: boolean;
+  // biome-ignore lint/suspicious/noConfusingVoidType: `run` darf auch eine Funktion ohne Rückgabe sein
   run?: () => Promise<unknown> | void;
   look?: number;
   opens?: boolean;
