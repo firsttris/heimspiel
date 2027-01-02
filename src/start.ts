@@ -2,10 +2,10 @@
 import { toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 
+import { ownShortcuts } from "./eintraege";
 import { ROM_LAUNCHER, type App, getApp, play } from "./steam";
 
 declare const SteamClient: any;
-declare const appStore: any;
 
 export interface Job {
   error?: string;
@@ -13,7 +13,6 @@ export interface Job {
   art?: Record<string, { data: string; type: string }>;
 }
 
-const SHORTCUT = 1073741824;
 const ART_TYPES: Record<string, number> = { cover: 0, hero: 1, logo: 2 };
 
 /** Nur fürs Ladebild: die Konsole, die Nummer des Senders und das Cover. */
@@ -29,7 +28,7 @@ export const isJobRunning = (key: string) => started.key === key && Router.MainR
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 async function launcher(script: string): Promise<App> {
-  const found = [...appStore.allApps].find((a: any) => a.app_type === SHORTCUT && a.display_name === ROM_LAUNCHER);
+  const found = ownShortcuts().find((a) => a.display_name === ROM_LAUNCHER);
   let appid: number | undefined = found?.appid;
   if (!appid) {
     appid = (await SteamClient.Apps.AddShortcut(ROM_LAUNCHER, '"/usr/bin/python3"', '"/usr/bin/"', script)) as number;

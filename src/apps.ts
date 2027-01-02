@@ -1,12 +1,13 @@
 // Streaming-Seiten neben den Reitern: YouTube, Netflix und Prime Video, je ein eigener Steam-Eintrag. Sie laufen in Brave,
 // bedient von unserer Erweiterung (browser/, py/netz.py).
 import { callable } from "@decky/api";
+import { useEffect, useState } from "react";
 
+import { ownShortcuts } from "./eintraege";
 import { type App, NETFLIX, PRIME, YOUTUBE, play } from "./steam";
 
 declare const SteamClient: any;
 declare const SteamUIStore: any;
-declare const appStore: any;
 declare const controllerConfiguratorStore: any;
 
 const apps = callable<[], { name: string; exe: string; options: string }[]>("apps");
@@ -14,15 +15,30 @@ const apps = callable<[], { name: string; exe: string; options: string }[]>("app
 const SETTLE_MS = 20_000;
 /** So lange wartet der Start höchstens auf Steams Liste der Belegungen. */
 const LAYOUT_MS = 2000;
+const SHOWN_MS = 1500;
 const WATCH_MS = 1500;
 const OURS = [YOUTUBE, NETFLIX, PRIME];
 let timer: number | undefined;
 let watch: number | undefined;
 const isOurs = (name: string) => OURS.some((ours) => ours.test(name));
 
+const listeners = new Set<() => void>();
+/** Zeichnet neu, sobald die Einträge für die Leiste da sind. */
+export function useApps() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const l = () => tick((n) => n + 1);
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, []);
+}
+
 async function sync() {
-  for (const { name, exe, options } of await apps()) {
-    const known = [...appStore.allApps].find((a: any) => a.app_type === 1073741824 && a.display_name?.toLowerCase() === name.toLowerCase());
+  const wanted = await apps();
+  const find = (name: string) => ownShortcuts().find((a) => a.display_name?.toLowerCase() === name.toLowerCase());
+  const complete = wanted.every(({ name }) => find(name));
+  for (const { name, exe, options } of wanted) {
+    const known = find(name);
     const appid: number = known?.appid ?? (await SteamClient.Apps.AddShortcut(name, `"${exe}"`, '"/usr/bin/"', options));
     if (!appid) throw new Error("Steam hat keinen Eintrag angelegt");
     // Ältere Einträge öffneten noch ein anderes Programm.
@@ -32,6 +48,10 @@ async function sync() {
     // Spiele rechnet Steam von sich aus auf 1080p hoch; Videos sollen jeden Bildpunkt nutzen.
     SteamClient.Apps.SetAppResolutionOverride(appid, "Native");
   }
+  if (complete) return;
+  // Steam führt neue Einträge erst einen Moment später in der Bibliothek.
+  await new Promise((done) => window.setTimeout(done, SHOWN_MS));
+  listeners.forEach((l) => l());
 }
 
 /** Der neue Steam Controller hat keine eigenen Vorlagen, für ihn gelten die des Steam Decks. */

@@ -1,6 +1,7 @@
 // Zugriff auf Steams interne Objekte. Vorgehen angelehnt an decky-ps5-dashboard (MIT, kromossomo).
 import { Navigation, Router } from "@decky/ui";
 
+import { LOCAL_CLIENT, SHORTCUT, isForeign } from "./eintraege";
 import { type Shelved, gameCase } from "./cases";
 import type { Own } from "./konsolen";
 import type { FilmSub } from "./filme";
@@ -37,8 +38,6 @@ declare const collectionStore: any;
 declare const appStore: any;
 declare const SteamClient: any;
 
-const SHORTCUT = 1073741824;
-const LOCAL_CLIENT = "0";
 const LAUNCH_FROM_LIBRARY = 100;
 const CDN = "https://shared.steamstatic.com/store_item_assets/steam/apps";
 
@@ -69,13 +68,6 @@ export const startSubs = (watching: { id: Sub; label: string }[]): { id: Sub; la
 
 export const isShortcut = (a: App) => a.app_type === SHORTCUT;
 export const isPlayable = (a: App) => a.installed || isShortcut(a);
-
-/** Steam zeigt auch steamfremde Einträge anderer Geräte im Netz; die gehören hier nicht hin. */
-function isForeign(a: App): boolean {
-  const clients = a.per_client_data;
-  if (!isShortcut(a) || !clients || clients.length === 0) return false;
-  return !clients.some((c) => String(c.clientid) === LOCAL_CLIENT);
-}
 
 function collection(id: string): App[] {
   try {
