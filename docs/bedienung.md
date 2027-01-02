@@ -104,4 +104,4 @@ Schultertasten liegt. Unten stehen dann ihre Tasten, bis jemand wieder einen Con
 - **Im Sender:** ▲ ▼ schaltet um, Mitte öffnet das Programm, Play/Pause hält an, Zurück beendet.
 - **In Spielen** bleibt die Fernbedienung aus.
 
-Am Fernseher muss CEC an sein, bei Samsung heißt es „Anynet+“.
+Die Fernbedienung geht nur im Game Mode, also nicht in Big Picture auf dem Desktop. Am Fernseher muss CEC an sein, bei Samsung heißt es „Anynet+“.

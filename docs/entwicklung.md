@@ -20,15 +20,19 @@ description: Aufbau, Befehle, Tests und Aufspielen für alle, die an Heimspiel m
 
 ```bash
 npm ci
+pip install -r requirements-dev.txt        # ruff, in einer venv
 npm run typecheck                          # TypeScript prüfen
 npm run build                              # nach dist/ bauen
 npm run lint                               # Biome und Checks
 npm test                                   # Logik der Oberfläche
 ruff check main.py py tests                # Python prüfen
 python3 -m unittest discover -s tests      # Hintergrunddienst
+npm run checks -- pr                       # was ein Branch wachsen lässt (nur Hinweise)
+python3 -m py_compile main.py py/*.py
 npm run regal                              # gebautes Regal im unsichtbaren Browser prüfen
 ```
 
+`npm run lint` und `npm run checks` brauchen Bun. Die CI führt das in drei Jobs aus (Bauen und Testen, Lint, Python).
 `npm run regal` braucht Chrome oder einen Pfad in `CHROME`; `RUNDEN=1` macht es kürzer, `BILDER=<Ordner>` legt Bilder ab.
 
 ## Aufs Gerät { #aufs-geraet }
@@ -46,6 +50,12 @@ SSH_OPTS="-i ~/.ssh/mein_schluessel"
 
 `tools/fernseher.sh aus` schaltet den Fernseher aus und lässt das Gerät wach; `an` macht beides rückgängig, `normal` nur die
 Einstellung, `stand` zeigt sie. Es ist der HDMI-CEC-Schalter aus Steams Einstellungen; die Fernbedienung geht weiter.
+
+## Mit Agenten { #agenten }
+
+Die Regeln für Coding-Agenten stehen in [AGENTS.md](https://github.com/firsttris/heimspiel/blob/main/AGENTS.md). Unter
+[`.agents/skills`](https://github.com/firsttris/heimspiel/tree/main/.agents/skills) liegen `checks`, `tdd-review`,
+`fehler-eingrenzen`, `doku-pruefen`, `design-pruefen` und `sicherheit-pruefen`.
 
 ## Mitwirken { #mitwirken }
 

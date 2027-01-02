@@ -1,7 +1,7 @@
 ---
-title: Startseite für den SteamOS Game Mode
+title: Startseite für SteamOS und Bazzite
 description: >-
-  Spiele, Konsolen, Filme, Live-TV, Radio und Mediathek auf einer Startseite: Heimspiel für den SteamOS Game Mode in
+  Spiele, Konsolen, Filme, Live-TV, Radio und Mediathek auf einer Startseite: Heimspiel für SteamOS und Bazzite in
   Bildern.
 image: bilder/start.png
 hide:
@@ -11,7 +11,7 @@ hide:
 
 <div class="showcase-hero" markdown>
 
-<p class="showcase-kicker">Decky-Plugin für den SteamOS Game Mode</p>
+<p class="showcase-kicker">Decky-Plugin für SteamOS und Bazzite</p>
 
 # Dein Wohnzimmer, eine Startseite.
 
@@ -20,7 +20,7 @@ Controller oder der Fernbedienung des Fernsehers.</p>
 
 [Installieren](installation.md){ .md-button .md-button--primary } [Quellcode auf GitHub](https://github.com/firsttris/heimspiel){ .md-button }
 
-<p class="showcase-hinweis" markdown>Ein kleines Projekt, auf wenigen Geräten erprobt, Oberfläche auf Deutsch. [Bedienung](bedienung.md)</p>
+<p class="showcase-hinweis" markdown>Ein kleines Projekt, auf wenigen Geräten erprobt, Oberfläche auf Deutsch, in Steams Game Mode oder Big Picture. [Bedienung](bedienung.md)</p>
 
 </div>
 
@@ -141,7 +141,7 @@ Sichern, aktualisieren, prüfen, mit Rückweg. [Mehr](updates.md)
 
 ## Anpfiff auf dem <span class="showcase-akzent">Sofa.</span>
 
-<p class="showcase-claim">Ein Gerät mit SteamOS und Decky Loader, mehr braucht es für den Anfang nicht.</p>
+<p class="showcase-claim">SteamOS oder Bazzite mit Steam und Decky Loader, mehr braucht es für den Anfang nicht.</p>
 
 [Installieren](installation.md){ .md-button .md-button--primary } [Fehlersuche](fehlersuche.md){ .md-button }
 

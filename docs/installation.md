@@ -1,5 +1,5 @@
 ---
-description: Heimspiel auf einem Gerät mit SteamOS einrichten, mit Voraussetzungen, optionalen Programmen und Abschalten.
+description: Heimspiel unter SteamOS oder Bazzite einrichten, mit Voraussetzungen, optionalen Programmen und Abschalten.
 ---
 
 # Installation
@@ -8,7 +8,9 @@ description: Heimspiel auf einem Gerät mit SteamOS einrichten, mit Voraussetzun
 
 **Pflicht**
 
-- Ein Gerät mit SteamOS im Game Mode. Heimspiel ist auf wenigen Geräten am Fernseher erprobt.
+- Ein Gerät mit SteamOS oder Bazzite, mit Steam im Game Mode oder in Big Picture. Erprobt ist Heimspiel auf wenigen Geräten am
+  Fernseher, Bazzite (KDE) auf zweien. Dort gibt es keinen echten Game Mode, und die
+  [Fernbedienung des Fernsehers](bedienung.md#fernbedienung) geht nicht.
 - [Decky Loader](https://decky.xyz). `einrichten.sh` installiert ihn, falls er fehlt.
 - `sudo` für die einmalige Einrichtung. Unter SteamOS vergibst du vorher mit `passwd` ein Passwort.
 
@@ -16,8 +18,8 @@ description: Heimspiel auf einem Gerät mit SteamOS einrichten, mit Voraussetzun
 
 | Programm oder Dienst | Wofür |
 |---|---|
-| [mpv](https://flathub.org/apps/io.mpv.Mpv) | Filme, Serien, Live-TV und Mediathek: `flatpak install --user flathub io.mpv.Mpv` |
-| [Brave](https://flathub.org/apps/com.brave.Browser) | YouTube, Netflix, Prime Video: `flatpak install --user flathub com.brave.Browser` |
+| [mpv](https://flathub.org/apps/io.mpv.Mpv) | Filme, Serien, Live-TV und Mediathek: `flatpak install --user flathub io.mpv.Mpv` (nur mit `--user`) |
+| [Brave](https://flathub.org/apps/com.brave.Browser) | YouTube, Netflix, Prime Video: `flatpak install --user flathub com.brave.Browser` (auch systemweit) |
 | [ES-DE](https://es-de.org) mit Emulatoren | Reiter **Konsolen** |
 | [Laufzeit](https://github.com/firsttris/laufzeit) | Spiele von Epic, GOG, Amazon und aus eigenen Installationen |
 | [Namarr](https://github.com/firsttris/namarr) | eigene Filme und Serien |

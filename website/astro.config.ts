@@ -41,7 +41,7 @@ export default defineConfig(
         },
       ],
       legal: {
-        text: "© firsttris und Mitwirkende. Genannte Namen sind Marken ihrer Inhaber; Heimspiel steht mit ihnen nicht in Verbindung.",
+        text: "© Tristan Teufel und Mitwirkende · GPL-3.0. Genannte Namen sind Marken ihrer Inhaber; Heimspiel steht mit ihnen nicht in Verbindung.",
         links: [],
       },
     },

@@ -6,14 +6,15 @@
 
 <img src="docs/bilder/start.png" alt="Startseite von Heimspiel mit den zuletzt gespielten Spielen und den Reitern Start, PC-Spiele, Konsolen, Filme, Live-TV, Radio und Mediathek" width="900">
 
-Heimspiel ist ein Decky-Plugin, das im SteamOS Game Mode Steams Startseite ersetzt: PC-Spiele und Konsolen, Filme und
+Heimspiel ist ein Decky-Plugin, das unter SteamOS und Bazzite in Steams Game Mode oder Big Picture die Startseite ersetzt: PC-Spiele und Konsolen, Filme und
 Serien, Live-TV, Radio und Mediathek an einem Ort, bedient mit Controller oder der Fernbedienung des Fernsehers. Ohne
 News und Werbekacheln. Dazu ein Regal und eine Konsolen-Vitrine in 3D.
 
 ![Status: Beta](https://img.shields.io/badge/Status-Beta-orange)
 [![CI](https://github.com/firsttris/heimspiel/actions/workflows/test.yml/badge.svg)](https://github.com/firsttris/heimspiel/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/heimspiel?logo=github&label=release)](https://github.com/firsttris/heimspiel/releases/latest)
-[![SteamOS: Decky Plugin](https://img.shields.io/badge/SteamOS-Decky%20Plugin-1a9fff?logo=steamdeck&logoColor=white)](https://decky.xyz)
+[![Lizenz: GPL-3.0](https://img.shields.io/badge/Lizenz-GPL--3.0-blue)](LICENSE)
+[![SteamOS | Bazzite: Decky Plugin](https://img.shields.io/badge/SteamOS%20%7C%20Bazzite-Decky%20Plugin-1a9fff?logo=steamdeck&logoColor=white)](https://decky.xyz)
 [![Doku](https://img.shields.io/badge/Doku-firsttris.github.io%2Fheimspiel-ff6a1f?logo=astro&logoColor=white)](https://firsttris.github.io/heimspiel/)
 
 [Warum?](#warum-heimspiel) •
@@ -25,7 +26,7 @@ News und Werbekacheln. Dazu ein Regal und eine Konsolen-Vitrine in 3D.
 
 🖼️ **[Rundgang in Bildern](https://firsttris.github.io/heimspiel/)**: Regal, Vitrine, Programm und Mediathek, ohne Installation
 
-<sub>English: Heimspiel is a Decky Loader plugin that replaces the SteamOS Game Mode home screen with PC games, emulated consoles, films and series, live TV, radio and German public broadcaster media libraries, with a 3D shelf and console cabinet. The interface and the [documentation](https://firsttris.github.io/heimspiel/) are in German only.</sub>
+<sub>English: Heimspiel is a Decky Loader plugin that replaces the Steam home screen in Game Mode or Big Picture (SteamOS, Bazzite) with PC games, emulated consoles, films and series, live TV, radio and German public broadcaster media libraries, with a 3D shelf and console cabinet. The interface and the [documentation](https://firsttris.github.io/heimspiel/) are in German only.</sub>
 
 </div>
 
@@ -33,7 +34,7 @@ News und Werbekacheln. Dazu ein Regal und eine Konsolen-Vitrine in 3D.
 Gerät und sag: „Richte Heimspiel auf meinem Gerät ein, nach der [Installationsanleitung](https://firsttris.github.io/heimspiel/installation.html).“
 
 > [!WARNING]
-> **Beta:** Ein kleines Projekt, auf wenigen Geräten erprobt. Die Oberfläche gibt es nur auf Deutsch, sie setzt
+> **Beta:** Ein kleines Projekt, unter SteamOS und Bazzite auf wenigen Geräten erprobt. Die Oberfläche gibt es nur auf Deutsch, sie setzt
 > [Decky Loader](https://decky.xyz) voraus und greift in Steams Oberfläche ein: Ein Steam-Update kann etwas brechen.
 > Abschalten geht jederzeit im Schnellmenü unter Decky → Heimspiel.
 
@@ -45,7 +46,7 @@ Der Game Mode von SteamOS ist für Steam-Spiele gemacht. Wer an derselben Maschi
 und das Fernsehen haben will, wechselt Programme und Oberflächen. Heimspiel bringt das auf eine Startseite, mit denselben
 Tasten überall.
 
-**Für wen?** Für alle, die ein Gerät mit SteamOS am Fernseher stehen haben, auf Deutsch unterwegs sind und nichts dagegen
+**Für wen?** Für alle, die ein Gerät mit SteamOS oder Bazzite am Fernseher stehen haben, auf Deutsch unterwegs sind und nichts dagegen
 haben, ein junges Plugin auszuprobieren. Wer nur Steam-Spiele spielt, braucht es nicht.
 
 - **Eine Oberfläche für alles**: Spiele, Konsolen, Filme, Live-TV, Radio und Mediathek als Reiter
@@ -131,8 +132,8 @@ Stand Januar 2027, nach den jeweiligen READMEs. Mehrere davon ergänzen sich ehe
 
 ## Schnellstart
 
-Du brauchst ein Gerät mit SteamOS im Game Mode. [Decky Loader](https://decky.xyz) installiert `einrichten.sh`, falls er
-fehlt; vorher einmal mit `passwd` ein Passwort für `sudo` vergeben.
+Du brauchst ein Gerät mit SteamOS oder Bazzite, mit Steam im Game Mode oder in Big Picture. [Decky Loader](https://decky.xyz)
+installiert `einrichten.sh`, falls er fehlt. Unter SteamOS vorher einmal mit `passwd` ein Passwort für `sudo` vergeben.
 
 Such dir den Weg aus, der zu dir passt:
 
@@ -167,13 +168,13 @@ Danach das Gerät neu starten. Filme, Konsolen, YouTube und Co. erscheinen, soba
 <details>
 <summary><b>Was kostet Heimspiel?</b></summary>
 
-Nichts. Der Code ist öffentlich.
+Nichts. Heimspiel ist freie Software unter der [GPL-3.0](LICENSE); die Bedingungen stehen auch in [NOTICE](NOTICE).
 </details>
 
 <details>
 <summary><b>Brauche ich Namarr, ES-DE oder Laufzeit?</b></summary>
 
-Nein. Pflicht sind nur SteamOS und Decky Loader. Ohne Namarr und Stremio fehlt der Reiter Filme & Serien, ohne ES-DE bleiben
+Nein. Pflicht sind nur SteamOS oder Bazzite mit Steam und Decky Loader. Ohne Namarr und Stremio fehlt der Reiter Filme & Serien, ohne ES-DE bleiben
 die Konsolen leer, ohne Laufzeit gibt es nur Steam-Spiele. Live-TV, Mediathek, Filme und Serien brauchen mpv, YouTube,
 Netflix und Prime Video brauchen Brave.
 </details>
@@ -181,7 +182,10 @@ Netflix und Prime Video brauchen Brave.
 <details>
 <summary><b>Läuft es auf meinem Gerät?</b></summary>
 
-Gedacht ist es für SteamOS am Fernseher. Erprobt ist es nur auf wenigen Geräten; auf dem Steam Deck in der Hand noch nicht. Erfahrungen gern als [Issue](https://github.com/firsttris/heimspiel/issues/new).
+Gedacht ist es für den Fernseher: unter SteamOS im Game Mode oder unter Bazzite in Steams Big Picture. Bazzite (KDE) ist auf
+zwei Geräten erprobt; dort gibt es keinen echten Game Mode, und die Fernbedienung des Fernsehers geht nicht. Auf dem Steam
+Deck in der Hand ist Heimspiel noch nicht erprobt. Brave darf für den Benutzer oder systemweit installiert sein, mpv nur
+mit `--user`. Erfahrungen gern als [Issue](https://github.com/firsttris/heimspiel/issues/new).
 </details>
 
 <details>
@@ -223,7 +227,8 @@ Alles im Detail, mit Suche: **https://firsttris.github.io/heimspiel/**. Zum Eins
 [![Rollup](https://img.shields.io/badge/Rollup-ec4a3f?logo=rollupdotjs&logoColor=white)](https://rollupjs.org)
 
 ```bash
-npm ci
+npm ci                                     # für `lint` braucht es auch Bun
+pip install -r requirements-dev.txt        # ruff, in einer venv
 npm run typecheck
 npm run build                              # nach dist/
 npm run lint                               # Biome und Checks
@@ -234,7 +239,8 @@ npm run regal                              # Regal im unsichtbaren Browser prüf
 ./deploy.sh                                # aufs Gerät, Ziel in .deploy.env
 ```
 
-Die Tests laufen ohne Gerät und ohne Netz. Aufbau, Aufspielen und Fernseher-Steuerung beschreibt
+Die Tests laufen ohne Gerät und ohne Netz. Die Regeln für Coding-Agenten stehen in [AGENTS.md](AGENTS.md), die Skills
+(etwa `checks` und `tdd-review`) in [`.agents/skills`](.agents/skills). Aufbau, Aufspielen und Fernseher-Steuerung beschreibt
 [Entwicklung](https://firsttris.github.io/heimspiel/entwicklung.html).
 
 | Teil | Inhalt |
@@ -261,7 +267,9 @@ berichtet, hilft genauso.
 
 🐛 [Fehler melden](https://github.com/firsttris/heimspiel/issues/new) &nbsp;·&nbsp; 💡 [Idee vorschlagen](https://github.com/firsttris/heimspiel/issues/new)
 
-<sub>© firsttris und Mitwirkende · Der Umgang mit Steams internen Objekten ist angelehnt an <a href="https://github.com/kromossomom-debug/decky-ps5-dashboard">decky-ps5-dashboard</a> (MIT, © 2026 kromossomo).<br>
+<sub>Lizenz: <a href="LICENSE">GPL-3.0</a> · © Tristan Teufel und Mitwirkende<br>
+Wer eine veränderte Fassung weitergibt, muss ihren Quellcode unter der GPL anbieten.<br>
+Der Umgang mit Steams internen Objekten ist angelehnt an <a href="https://github.com/kromossomom-debug/decky-ps5-dashboard">decky-ps5-dashboard</a> (MIT, © 2026 kromossomo)<br>
 Steam, SteamOS, Steam Machine und Steam Deck sind Marken der Valve Corporation; Netflix, Prime Video, YouTube, Stremio, Epic Games, GOG, Amazon sowie die Namen von Konsolen und Herstellern sind Marken ihrer Inhaber. Heimspiel steht mit keinem von ihnen in Verbindung.</sub>
 
 </div>

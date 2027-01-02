@@ -26,7 +26,7 @@ mehr, erscheint an manchen Stellen Steams eigenes. Mit der nächsten Fassung ode
 **Im Reiter Konsolen steht „ES-DE wurde nicht gefunden“ oder „noch nicht eingerichtet“.** ES-DE muss einmal gestartet und
 eingerichtet sein, die Einstellungen liegen in `~/ES-DE`. Liegt der Spieleordner auf einem Server, muss der an sein.
 
-**Die Fernbedienung tut nichts.** HDMI-CEC am Fernseher und in Steam (Einstellungen → Anzeige) einschalten. In Spielen bleibt
+**Die Fernbedienung tut nichts.** Sie geht nur im Game Mode, nicht in Big Picture auf dem Desktop. Dort HDMI-CEC am Fernseher und in Steam (Einstellungen → Anzeige) einschalten. In Spielen bleibt
 sie mit Absicht aus.
 
 **Netflix oder Prime zeigt kein Video.** Beim ersten Mal lädt Brave das Widevine-Modul; ein paar Minuten warten und die App

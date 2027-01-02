@@ -4,6 +4,7 @@
   "description": "Startseite für den SteamOS Game Mode: die Bibliothek direkt als Raster, ohne News",
   "type": "module",
   "private": true,
+  "license": "GPL-3.0-only",
   "scripts": {
     "build": "rollup -c",
     "typecheck": "tsc --noEmit",
