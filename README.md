@@ -57,6 +57,8 @@ Decky-Plugin für den SteamOS Game Mode: Die Bibliothek ist die Startseite, dazu
 - YouTube hat eine eigene Leiste: Suche, Start, Abos, Live, Nachrichten, Trends, Verlauf, Später ansehen, Playlists. L1/R1 wechselt,
   X merkt ein Video für später. Rechts steht, wer schaut; dort wechselt man die Person oder meldet eine weitere an. Im Video gibt es
   eine eigene Steuerleiste mit Zeitleiste, Untertiteln und „Als Nächstes“, B führt zurück zur Liste
+  Werbung, die im Video selbst steckt, wird übersprungen (Daten von [SponsorBlock](https://sponsor.ajay.app)); gleich danach holt ◀
+  den Abschnitt zurück, in der Steuerleiste lässt es sich ausschalten. Welches Video läuft, erfährt der Dienst nicht
 - L1/R1 wechseln überall den Bereich (Reiter oder Konsole), L2/R2 springen zum nächsten Buchstaben oder drehen das Karussell, die Ansicht-Taste wechselt die Auswahl unter den Reitern
 - Suche (Lupe oben): findet Spiele aus Steam, Stores und allen Konsolen und dazu Filme und Serien, am Ende geht es weiter in den Steam-Shop
 - Solange etwas startet, geht statt Steams Zeichen ein alter Röhrenfernseher an: mit Modul und Ladebalken, drehender Disc, PC-Start wie früher, DVD-Player oder Rauschen mit Sendernummer, je nachdem, was startet. YouTube, Netflix und Prime Video zeigen ihr Logo, bis die Seite bedienbar ist

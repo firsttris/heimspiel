@@ -11,7 +11,8 @@ async function quit() {
   for (const w of await chrome.windows.getAll()) chrome.windows.remove(w.id);
 }
 
-const SB_CATEGORIES = ["sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "music_offtopic"];
+/** Nur Werbung; Intros, Vorschauen und Teile von Musikvideos bleiben. */
+const SB_CATEGORIES = ["sponsor", "selfpromo", "interaction"];
 const sbCache = new Map();
 
 /** Fragt SponsorBlock nur mit den ersten vier Zeichen des SHA-256-Hashs an (Video-ID bleibt lokal). */

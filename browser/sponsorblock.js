@@ -1,4 +1,4 @@
-// SponsorBlock für YouTube in Heimspiel: überspringt Werbung, Eigenwerbung, Intros & Co. und markiert sie auf der Zeitleiste.
+// Überspringt Werbung, die im Video selbst steckt, und markiert sie auf der Zeitleiste. Wo sie ist, weiß SponsorBlock.
 var heimspielSponsorBlock = (() => {
   const KEY = "heimspiel-sponsorblock";
   const TOAST_MS = 4500;
@@ -6,10 +6,6 @@ var heimspielSponsorBlock = (() => {
     sponsor: ["Sponsor", "#00d400"],
     selfpromo: ["Eigenwerbung", "#ffff00"],
     interaction: ["Abo-Hinweis", "#cc00ff"],
-    intro: ["Intro", "#00ffff"],
-    outro: ["Abspann", "#0202ed"],
-    preview: ["Vorschau", "#008fd6"],
-    music_offtopic: ["Nicht-Musik", "#ff9900"],
   };
 
   let currentId = "";
@@ -60,7 +56,7 @@ var heimspielSponsorBlock = (() => {
     const text = document.createElement("span");
     text.textContent = `${label} übersprungen`;
     const hint = document.createElement("small");
-    hint.textContent = "L1  Rückgängig";
+    hint.textContent = "◀  Rückgängig";
     toast.append(dot, text, hint);
     toast.classList.add("da");
     lastSkipped = seg;

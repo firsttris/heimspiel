@@ -58,7 +58,7 @@ var heimspielPlayer = (() => {
     [video()?.paused ? "Abspielen" : "Pause", toggle],
     live() ? ["Zum Live-Bild", () => state("live")] : ["Von vorn", () => state(0)],
     ...(subtitles ? [[`Untertitel: ${subtitles}`, () => dispatchEvent(new CustomEvent("heimspiel-untertitel", { detail: "weiter" }))]] : []),
-    ...(!live() ? [[`SponsorBlock: ${heimspielSponsorBlock.enabled() ? "Ein" : "Aus"}`, () => heimspielSponsorBlock.toggle()]] : []),
+    ...(!live() ? [[`Werbung überspringen: ${heimspielSponsorBlock.enabled() ? "Ein" : "Aus"}`, () => heimspielSponsorBlock.toggle()]] : []),
     ["Später ansehen", () => heimspielLeiste.remember(videoId())],
     ["Zum Kanal", () => (hide(), document.querySelector("ytd-watch-metadata #owner a[href]")?.click())],
   ];
@@ -162,7 +162,8 @@ var heimspielPlayer = (() => {
     // „Video pausiert. Weiterschauen?“ und Werbung zum Überspringen
     const ask = what === "A" && [...document.querySelectorAll("yt-confirm-dialog-renderer #confirm-button button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button")].find(seen);
     if (ask) return ask.click();
-    if (what === "L1" && !open() && heimspielSponsorBlock.undo()) return;
+    // ◀ hat auch die Fernbedienung; gleich nach einem Sprung heißt es „doch ansehen“.
+    if ((what === "L1" || what === "links") && !open() && heimspielSponsorBlock.undo()) return;
     if (what === "X") return heimspielLeiste.remember(videoId());
     if (what === "Y") return show(), dispatchEvent(new CustomEvent("heimspiel-untertitel", { detail: "weiter" }));
     if (what === "start") return open() ? hide() : show(BUTTONS);
